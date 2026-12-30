@@ -326,7 +326,7 @@ private enum Stopped {
     }
 
     /// The app is force quit at every step of archiving, undoing and restoring, and at moments in between.
-    @Test(arguments: ["archive", "undo", "restore"]) func aForceQuitNeverLosesAProject(_ what: String) async throws {
+    @Test(.serialized, arguments: ["archive", "undo", "restore"]) func aForceQuitNeverLosesAProject(_ what: String) async throws {
         let p = try Place(), shop = try p.shop(), before = try p.picture(shop)
         var steps = 0, home = 0, away = 0, said: Set<String> = []
         func ready() async throws { if what == "restore" { _ = try await Place(again: p.root.path).archives().archive(try await p.look("shop"), to: p.mac) } }
@@ -351,11 +351,14 @@ private enum Stopped {
     /// Clearing up can be force quit too, and never touches work that's still going on.
     @Test func clearingUpIsAsSafe() async throws {
         let p = try Place(), shop = try p.shop(), before = try p.picture(shop)
-        var last = 0
-        for step in 1..<200 { let was = try await Self.quit(p, "archive", step: step); _ = try await Self.startAgain(p, before, "count"); try await Self.bringHome(p, before, "count"); if !was { last = step - 1; break } }
         // Just before the original leaves is when there's most to clear up.
+        let steps = Tally(), bin = p.bin; var counted = p.archives(trash: { url in
+            steps.add(url.lastPathComponent == "shop"); let to = bin.appendingPathComponent(UUID().uuidString); try FileManager.default.moveItem(at: url, to: to); return to
+        }); counted.reached = { steps.add(false) }
+        try counted.undo(try await counted.archive(try await p.look("shop"), to: p.mac) { _, _ in steps.add(false) })
+        let last = try #require(steps.all.firstIndex(of: true)) + 1
         for tidy in 1..<20 {
-            #expect(try await Self.quit(p, "archive", step: last - 2)); #expect(p.names(p.mac.folder) == ["shop.aar"])
+            #expect(try await Self.quit(p, "archive", step: last)); #expect(p.names(p.mac.folder) == ["shop.aar"])
             let wasQuit = try await Self.quit(p, "tidy", step: tidy)
             _ = try await Self.startAgain(p, before, "clearing up, step \(tidy)"); try await Self.bringHome(p, before, "clearing up, step \(tidy)")
             if !wasQuit { #expect(tidy > 3); break }
