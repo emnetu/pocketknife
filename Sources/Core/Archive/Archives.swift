@@ -59,6 +59,8 @@ public final class ArchiveList: @unchecked Sendable {
         self.file = file
         kept = (try? Data(contentsOf: file)).flatMap { try? Archives.reader.decode([ArchivedProject].self, from: $0) } ?? []
     }
+    /// Where jobs in progress are noted.
+    var notes: URL { file.deletingLastPathComponent().appendingPathComponent("Archiving", isDirectory: true) }
     /// Newest first.
     public var all: [ArchivedProject] { lock.withLock { kept }.sorted { $0.archived > $1.archived } }
     func add(_ project: ArchivedProject) throws { try change { $0.removeAll { $0.id == project.id }; $0.append(project) } }
@@ -77,13 +79,16 @@ public final class ArchiveList: @unchecked Sendable {
 ///
 /// The order is what keeps them safe: pack, read the whole archive back against the original, make sure nothing changed meanwhile,
 /// write the stub and the list, and only then move the original to the Trash. Stopping anywhere before the end leaves the project where it was.
+/// Being force quit is no different: the note each job keeps lets the next start finish it or take it back.
 public struct Archives: Sendable {
     public static let folderName = "Archived Projects", stubEnding = "archived"
     public enum Step: Sendable { case packing, checking, fetching, unpacking }
 
     public let list: ArchiveList
+    /// Told each time a step is over. Only tests listen, to force quit there.
+    var reached: @Sendable () -> Void = {}
     let limits: Limits, trash: @Sendable (URL) throws -> URL, open: @Sendable () -> OpenFiles, places: @Sendable () -> [ArchivePlace]
-    public init(list: ArchiveList = ArchiveList(), limits: Limits = .standard) { self.init(list: list, limits: limits, places: { ArchivePlace.all() }, trash: Self.toTrash) }
+    public init(list: ArchiveList = ArchiveList(), limits: Limits = .standard) { self.init(list: list, limits: limits, places: { ArchivePlace.all() }, trash: { try Self.toTrash($0) }) }
     /// - Parameter trash: only checks change this, so that nothing of theirs ends up in the real Trash.
     public init(list: ArchiveList, limits: Limits, places: @escaping @Sendable () -> [ArchivePlace], open: @escaping @Sendable () -> OpenFiles = { OpenFiles.now() }, trash: @escaping @Sendable (URL) throws -> URL) {
         self.list = list; self.limits = limits; self.places = places; self.open = open; self.trash = trash
@@ -116,7 +121,10 @@ public struct Archives: Sendable {
         let part = place.folder.appendingPathComponent(".packing-\(UUID().uuidString)")
         // Half an archive is this app's own, and no use to anyone. The project hasn't moved.
         defer { unlink(part.path) }
-        Self.sweep(place.folder)
+        let id = UUID(), half = beside.appendingPathComponent(".\(id.uuidString).\(Self.stubEnding)")
+        let note = try JobNote(in: list.notes, .init(act: .away, name: folder.lastPathComponent, folder: folder.path, inode: tree.items[""]?.inode, pieces: [part.path, half.path]))
+        defer { note.finish() }
+        Self.sweep(place.folder); reached()
         try Packer.pack(folder, tree, to: part, halt: halt) { progress(.packing, $0) }
         try Packer.check(part, against: folder, tree, halt: halt) { progress(.checking, $0) }
         let sum = try Packer.hash(part, halt: halt), packed = Self.size(part)
@@ -124,20 +132,26 @@ public struct Archives: Sendable {
         try halt.check()
 
         // From here on it's a few quick steps, and each is taken back if a later one fails.
+        func record(_ archive: URL) -> ArchivedProject {
+            ArchivedProject(id: id, name: folder.lastPathComponent, kind: old.project.kind, folder: folder.path, worked: old.weight.worked, archived: .now, size: old.size, files: tree.files,
+                            place: place.kind, placeName: place.name, archive: archive.path, packed: packed, sha256: sum, holds: Self.names(tree), stub: "")
+        }
+        try note.change { $0.project = record(place.folder.appendingPathComponent("\(folder.lastPathComponent).\(Packer.ending)")) }; reached()
         let archive = try Placer.place(part, in: place.folder, name: folder.lastPathComponent, extension: Packer.ending)
         var stub: URL?, listed: UUID?
         func takeBack() { unlink(archive.path); if let stub { unlink(stub.path) }; if let listed { try? list.remove(listed) } }
         do {
-            var project = ArchivedProject(id: UUID(), name: folder.lastPathComponent, kind: old.project.kind, folder: folder.path, worked: old.weight.worked, archived: .now, size: old.size, files: tree.files,
-                                          place: place.kind, placeName: place.name, archive: archive.path, packed: packed, sha256: sum, holds: Self.names(tree), stub: "")
-            let left = try Self.leave(project, in: beside); stub = left
+            reached()
+            var project = record(archive)
+            let left = try leave(project, in: beside); stub = left; reached()
             project.stub = left.path
-            try list.add(project); listed = project.id
+            try list.add(project); listed = project.id; reached()
             try stillFree(folder)
             var info = stat()
             guard lstat(folder.path, &info) == 0, info.st_ino == tree.items[""]?.inode else { throw Problem("It changed while it was being archived, so it was left where it is.") }
             let inTrash: URL
             do { inTrash = try trash(folder) } catch { throw Problem("macOS wouldn’t move the original to the Trash, so nothing was changed.") }
+            reached()
             return PutAway(project: project, inTrash: inTrash, inode: info.st_ino, device: info.st_dev)
         } catch { takeBack(); throw error }
     }
@@ -148,7 +162,7 @@ public struct Archives: Sendable {
     }
     /// The names at the top, the ones people would remember. A search for any of them finds the small file.
     private static func names(_ tree: Tree) -> [String] { Array(tree.items.keys.filter { !$0.isEmpty && !$0.contains("/") && !$0.hasPrefix(".") && !Projects.isMadeAgain($0) }.sorted().prefix(60)) }
-    private static func size(_ url: URL) -> Int64 { var info = stat(); return lstat(url.path, &info) == 0 ? info.st_size : 0 }
+    static func size(_ url: URL) -> Int64 { var info = stat(); return lstat(url.path, &info) == 0 ? info.st_size : 0 }
     /// Pieces of archives that a crash or a power cut left behind.
     private static func sweep(_ folder: URL) {
         for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where name.hasPrefix(".packing-") {
@@ -160,13 +174,14 @@ public struct Archives: Sendable {
     // MARK: The small file left behind
 
     private struct Stub: Codable { let about: String, project: ArchivedProject }
-    private static func leave(_ project: ArchivedProject, in folder: URL) throws -> URL {
+    private func leave(_ project: ArchivedProject, in folder: URL) throws -> URL {
         let place = switch project.place { case .mac: "on this Mac"; case .cloud: "in iCloud Drive"; case .drive: "on the drive “\(project.placeName)”" }
         let words = "The folder “\(project.name)” was archived by Pocketknife on \(project.archived.formatted(date: .long, time: .omitted)). Open this file to bring it back. Everything in it is packed in one file \(place): \(project.archive). Finder can open that file too, without Pocketknife."
-        let part = folder.appendingPathComponent(".\(project.id.uuidString).\(stubEnding)")
+        let part = folder.appendingPathComponent(".\(project.id.uuidString).\(Self.stubEnding)")
         defer { unlink(part.path) }
-        do { try writer.encode(Stub(about: words, project: project)).write(to: part, options: .withoutOverwriting) } catch { throw Problem("“\(folder.lastPathComponent)” can’t be written to, so there’d be nothing to find the project by.") }
-        return try Placer.place(part, in: folder, name: project.name, extension: stubEnding)
+        do { try Self.writer.encode(Stub(about: words, project: project)).write(to: part, options: .withoutOverwriting) } catch { throw Problem("“\(folder.lastPathComponent)” can’t be written to, so there’d be nothing to find the project by.") }
+        reached()
+        return try Placer.place(part, in: folder, name: project.name, extension: Self.stubEnding)
     }
     /// Reads a small file someone opened. It may have come from anywhere, so it only ever says what to look for.
     public static func read(stub: URL) throws -> ArchivedProject {
@@ -182,7 +197,12 @@ public struct Archives: Sendable {
     public func undo(_ done: PutAway) throws {
         let folder = URL(fileURLWithPath: done.project.folder, isDirectory: true)
         guard done.isInTrash else { throw Problem("The original has left the Trash. Use Restore instead.") }
+        // Without a note it can still be undone, only not tidied up after being force quit.
+        let note = try? JobNote(in: list.notes, .init(act: .back, name: done.project.name, folder: folder.deletingLastPathComponent().path, inode: done.inode, project: done.project))
+        defer { note?.finish() }
+        reached()
         guard Mover.rename(done.inTrash, folder) == 0 else { throw Problem("Something else is called “\(folder.lastPathComponent)” there now, so the original stays in the Trash. The archive is untouched.") }
+        reached()
         putAwayCopies(done.project, archive: URL(fileURLWithPath: done.project.archive))
     }
 
@@ -230,28 +250,47 @@ public struct Archives: Sendable {
         let space = try Placer.workspace(near: home)
         defer { Self.clear(space) }
         let made = space.appendingPathComponent("project", isDirectory: true)
+        let note = try JobNote(in: list.notes, .init(act: .back, name: project.name, folder: home.path, pieces: [space.path], project: project.kept(at: archive)))
+        defer { note.finish() }
+        reached()
         try Packer.unpack(archive, to: made, expecting: project.size, halt: halt) { progress(.unpacking, $0) }
         try Packer.check(archive, against: made, Tree.read(made), details: false, halt: halt) { progress(.checking, $0) }
         // An archive that was downloaded keeps macOS's warning on what comes out of it.
         try Unzip.passOnWarning(from: archive, to: made)
         try halt.check()
-        let back = try Placer.place(made, in: home, name: project.name, extension: "")
+        try note.change { $0.inode = Self.inode(made.path) }; reached()
+        let back = try Placer.place(made, in: home, name: project.name, extension: ""); reached()
         putAwayCopies(project, archive: archive)
         return back
     }
 
     /// Nothing is lost if one of these stays behind, so that isn't an error.
-    private func putAwayCopies(_ project: ArchivedProject, archive: URL) {
+    func putAwayCopies(_ project: ArchivedProject, archive: URL) {
         if Self.size(archive) == project.packed { _ = try? trash(archive) }
+        reached()
         let stub = URL(fileURLWithPath: project.stub)
         if (try? Self.read(stub: stub))?.id == project.id { _ = try? trash(stub) }
-        try? list.remove(project.id)
+        reached()
+        try? list.remove(project.id); reached()
     }
     private static func nearest(_ folder: URL) -> URL { var at = folder; while at.path != "/", !FileManager.default.fileExists(atPath: at.path) { at.deleteLastPathComponent() }; return at }
-    /// Half an unpacked project can hold read-only folders, which refuse to be emptied until they're opened up.
-    private static func clear(_ space: URL) {
+    /// Half an unpacked project can hold locked files, read-only folders and access rules against deleting, so those come off first.
+    static func clear(_ space: URL) {
         if (try? FileManager.default.removeItem(at: space)) != nil { return }
-        for case let url as URL in FileManager.default.enumerator(at: space, includingPropertiesForKeys: nil) ?? .init() { lchflags(url.path, 0); var info = stat(); if lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR { chmod(url.path, 0o755) } }
+        func loosen(_ path: String) {
+            lchflags(path, 0)
+            if let none = acl_init(0) { acl_set_link_np(path, ACL_TYPE_EXTENDED, none); acl_free(UnsafeMutableRawPointer(none)) }
+            var info = stat(); if lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR { chmod(path, 0o700) }
+        }
+        loosen(space.path)
+        // Each folder is opened up before what's in it is looked at.
+        var folders = [space.path]
+        while let folder = folders.popLast() {
+            for name in (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [] {
+                let path = folder + "/" + name; loosen(path)
+                var info = stat(); if lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR { folders.append(path) }
+            }
+        }
         try? FileManager.default.removeItem(at: space)
     }
 

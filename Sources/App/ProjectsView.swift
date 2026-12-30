@@ -21,6 +21,9 @@ import UniformTypeIdentifiers
     @Published private(set) var kept: [ArchivedProject] = []
     @Published private(set) var job: Job?
     @Published var outcome: Outcome?
+    /// What became of work the app was closed in the middle of.
+    @Published var news: [String] = []
+    private var isTidying = false
     /// A small file someone opened, or the list of everything that's been archived.
     @Published var opened: ArchivedProject?
     @Published var isShowingKept = false
@@ -46,6 +49,12 @@ import UniformTypeIdentifiers
     var total: Int64 { picked.reduce(0) { $0 + $1.size } }
     var isBusy: Bool { job != nil }
 
+    /// Finishes or takes back what was going on when the app was last closed. Asked at every start, and again when a drive arrives.
+    func tidy() {
+        guard !isBusy, !isTidying else { return }
+        isTidying = true
+        Task { let found = await archives.finishInterrupted(); isTidying = false; if !found.isEmpty { news += found.map(\.words); if !isBusy { refresh() } } }
+    }
     func refresh() {
         places = everywhere(); kept = archives.list.all
         // A drive that has gone can't stay chosen.
@@ -158,11 +167,20 @@ struct ProjectsView: View {
                 }
             }
         }
-        .onAppear { projects.refresh(); if let given = model.attached.first { model.attached = []; projects.look(in: given) } }
-        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification).merge(with: NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didUnmountNotification))) { _ in if !projects.isBusy { projects.refresh() } }
+        .onAppear { projects.refresh(); projects.tidy(); if let given = model.attached.first { model.attached = []; projects.look(in: given) } }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification).merge(with: NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didUnmountNotification))) { _ in if !projects.isBusy { projects.refresh(); projects.tidy() } }
     }
 
-    @ViewBuilder private var result: some View { if let outcome = projects.outcome { ProjectsResult(projects: projects, outcome: outcome).padding(.horizontal, 20).padding(.top, 12) } }
+    @ViewBuilder private var result: some View {
+        if !projects.news.isEmpty {
+            HStack(alignment: .top, spacing: 14) {
+                Image(systemName: "info.circle.fill").font(.system(size: 24)).foregroundStyle(Color.accentColor).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 6) { ForEach(Array(projects.news.enumerated()), id: \.offset) { Text($1).fixedSize(horizontal: false, vertical: true) } }.font(.system(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
+                Button("Done") { projects.news = [] }
+            }.padding(16).card().padding(.horizontal, 20).padding(.top, 12)
+        }
+        if let outcome = projects.outcome { ProjectsResult(projects: projects, outcome: outcome).padding(.horizontal, 20).padding(.top, 12) }
+    }
 
     @ViewBuilder private var finding: some View {
         switch projects.state {

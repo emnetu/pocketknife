@@ -568,6 +568,13 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         await press(window, "Restore"); let back = await waitFor(30) { !model.isBusy && files.fileExists(atPath: shop.path) }, said = await sees(window, "is back")
         check(back && said && (try? Data(contentsOf: shop.appendingPathComponent("art.raw"))) == art && !files.fileExists(atPath: stub.path), "Archive Old Projects: restored from its small file"); photo(window, "projects-restored", pictures)
         model.outcome = nil; model.state = .idle
+        // As if the app had been force quit while packing: a note nobody is working on, and half an archive.
+        let half = root.appendingPathComponent("Archived Projects/.packing-check"), notes = root.appendingPathComponent("Archiving"), number = (try? files.attributesOfItem(atPath: shop.path))?[.systemFileNumber] as? UInt64 ?? 0
+        let note: [String: Any] = ["act": "away", "name": "shop", "folder": shop.path, "inode": number, "pieces": [half.path], "wasTold": false]
+        try? files.createDirectory(at: notes, withIntermediateDirectories: true); try? Data("half".utf8).write(to: half); try? JSONSerialization.data(withJSONObject: note).write(to: notes.appendingPathComponent("check.json"))
+        model.tidy(); let explained = await sees(window, "was closed while it was archiving")
+        check(explained && !files.fileExists(atPath: half.path) && ((try? files.contentsOfDirectory(atPath: notes.path)) ?? ["?"]).isEmpty && files.fileExists(atPath: shop.path), "Archive Old Projects: clears up after being force quit, and says so"); photo(window, "projects-forcequit", pictures)
+        await press(window, "Done"); check(model.news.isEmpty, "Archive Old Projects: the message goes away")
     }
 
     /// Next steps for made-up files that just arrived, on Home and in the panel.

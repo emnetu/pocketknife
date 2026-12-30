@@ -92,6 +92,8 @@ Tested only on projects made for the tests, never on anyone's real ones.
 
 - A project with links, a named pipe, locks, access rules, tags, read-only folders, odd names and an empty file came back identical, down to the nanosecond of each date. Apple's own `aa` tool unpacked the same archive to the same result. Pipes are left out, since they hold nothing.
 - The original stayed put when a file changed during packing, when it was stopped, when the drive filled up halfway, when the Trash refused it and when a program was using it. A damaged archive was never restored or trusted, and archives made to write outside their folder were refused.
+- A helper running the app's own code was force quit at every step of archiving (22), undoing (9) and restoring (25), at 24 timed moments, and while clearing up afterwards. The project was always whole in one place, the next start cleared the rest and said what happened, and archiving and restoring went on working.
+- Not tested: the Mac losing power or crashing. A force quit can't show what the disk itself would have kept.
 - An external drive was stood in for by an ExFAT disk image, unplugged and plugged back in. No real drive has been used.
 - In the app: listed, ticked, archived, undone, archived again and restored by opening the small file, with `--self-check --screens` and `PK_ONLY=archive-projects`.
 - 30,000 files and 1.25 GB, on this M3 Pro's own disk, were packed and checked in 5.4 seconds and restored in 7.3. One run each, with `PK_BIG=1`. A slow drive will take longer.
@@ -166,7 +168,7 @@ Estimate at the start (29 December 2026): about two to three hours of working ti
 
 ### How to run the checks
 
-- `Scripts/test.sh`: 374 tests, side by side. Some are skipped unless asked for, because they use a real subscription, sign-in, Spotlight index or a lot of data. Each has been run and passed for Claude and Copilot, except the ones for Organize My Mac and Rules, which ran for Claude only.
+- `Scripts/test.sh`: 380 tests, side by side. Some are skipped unless asked for, because they use a real subscription, sign-in, Spotlight index or a lot of data. Each has been run and passed for Claude and Copilot, except the ones for Organize My Mac and Rules, which ran for Claude only.
 - `PK_FIXTURE=$PWD/build/Check build/Pocketknife.app/Contents/MacOS/Pocketknife --self-check`: the AI tools and recorder, start to finish. Add `--tools` for every conversion, or `--screens` for the tools with a screen of their own.
 - The same with `--click-through FOLDER`: the app clicks its own window and panel, and saves a picture of each step.
 

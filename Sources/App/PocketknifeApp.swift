@@ -3,7 +3,17 @@ import Core
 import Registry
 import SwiftUI
 
-@main struct PocketknifeApp: App {
+/// Comes before the app itself, so a refusal happens before any window, setting or rule.
+@main enum Launch {
+    @MainActor static func main() {
+        #if !DEBUG
+        if let why = StartUp.refusal(CommandLine.arguments, ProcessInfo.processInfo.environment) { fputs(why + "\n", stderr); exit(64) }
+        #endif
+        PocketknifeApp.main()
+    }
+}
+
+struct PocketknifeApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     var body: some Scene {
         Settings { SettingsView().environmentObject(AppModel.shared) }
@@ -74,7 +84,7 @@ final class FloatingPanel: NSPanel {
         preparePanel()
         Self.mark("panel ready")
         model.checkFinder()
-        MacModel.shared.resume()
+        MacModel.shared.resume(); CleanUp.shared.projects.tidy()
         SlowModel.shared.start()
         RuleNotice.shared.anchor = { [weak self] in
             guard let button = self?.status?.button, let bar = button.window, let screen = bar.screen else { return nil }
