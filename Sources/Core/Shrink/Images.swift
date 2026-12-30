@@ -34,10 +34,12 @@ private struct Shrinking: @unchecked Sendable {
     var full: Int { max(size.w, size.h) }
     /// A quarter of each side, or 640 pixels, whichever is larger. Any smaller and it's a thumbnail of the picture.
     var smallest: Int { min(full, max(640, full / 4)) }
-    func note(_ side: Int) -> String? {
+    /// Read back from the finished picture, because ImageIO can round the shorter side either way.
+    func note(_ file: URL, _ side: Int) throws -> String? {
         guard side < full else { return nil }
-        let k = Double(side) / Double(full)
-        return "Now \(Int((Double(size.w) * k).rounded())) × \(Int((Double(size.h) * k).rounded())) to fit."
+        let info = Pictures.properties(try Pictures.open(file)), turned = (info[kCGImagePropertyOrientation] as? Int ?? 1) >= 5
+        guard let w = info[kCGImagePropertyPixelWidth] as? Int, let h = info[kCGImagePropertyPixelHeight] as? Int else { return nil }
+        return "Now \(turned ? h : w) × \(turned ? w : h) to fit."
     }
 
     func lossy(ext: String, _ encode: (_ side: Int, _ quality: Double, _ out: URL) async throws -> Void) async throws -> Smaller {
@@ -57,7 +59,7 @@ private struct Shrinking: @unchecked Sendable {
         progress(0.3)
         let fixed = side
         file = try await closest(under: aim.limit, from: (at, file), step: { progress(0.3 + 0.1 * Double($0 + 1)) }) { try await make(fixed, $0) }
-        return Smaller(file: file, note: note(side))
+        return Smaller(file: file, note: try note(file, side))
     }
 
     /// Straight from the file, which keeps its details and colour profile.
@@ -116,6 +118,6 @@ private struct Shrinking: @unchecked Sendable {
         }
         // Guesses that kept landing over still have the smallest size to fall back on.
         if best == nil { let file = try await pack(smallest); guard file.weight <= aim.limit else { throw aim.tooFar(file.weight) }; best = (smallest, file) }
-        return Smaller(file: best!.file, note: note(best!.side))
+        return Smaller(file: best!.file, note: try note(best!.file, best!.side))
     }
 }
