@@ -60,6 +60,18 @@ public enum Peek {
         return try await Clip(length: media.duration, hasPicture: media.video != nil, wave: wave, frames: stills)
     }
 
+    /// A frame from a film macOS can't show itself, such as an MKV. A little way in, because many start black.
+    public static func frame(_ film: URL, longest: Int = 1400) async throws -> CGImage {
+        let media = try await Media.read(film)
+        guard media.video != nil else { throw Problem("“\(film.lastPathComponent)” has no picture.") }
+        let still = FileManager.default.temporaryDirectory.appendingPathComponent("frame-\(UUID().uuidString).png"); defer { try? FileManager.default.removeItem(at: still) }
+        try await FFmpeg.run(["-ss", "\(min(media.duration * 0.1, 10))", "-i", FFmpeg.file(film), "-map", "0:V:0", "-frames:v", "1", "-vf", "scale=iw*sar:ih,setsar=1,scale='min(\(longest),iw)':'min(\(longest),ih)':force_original_aspect_ratio=decrease", FFmpeg.file(still)])
+        // Copied out, because the file goes away.
+        let image = try Pictures.still(still), c = try Pictures.canvas(image.width, image.height, like: image)
+        c.draw(image, in: CGRect(x: 0, y: 0, width: c.width, height: c.height))
+        return try c.finished()
+    }
+
     private static func loudness(_ file: URL, _ length: Double, _ bars: Int, _ folder: URL) async throws -> [Float] {
         // Eight thousand samples a second is plenty for a picture of the sound, and small even for hours of it.
         let raw = folder.appendingPathComponent("sound.raw")

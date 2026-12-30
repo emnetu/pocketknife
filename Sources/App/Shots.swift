@@ -97,10 +97,10 @@ import SwiftUI
             Fixtures.week(); await take("activity") { model.go(.activity) }; History.shared.clear()
             await take("tool-empty") { model.openTool = Tools.find("compress-video") }
             let out = folder.deletingLastPathComponent().appendingPathComponent("made")
-            for (name, set) in [("tool-single", Array(named("Hills").prefix(1))), ("tool-many", files)] where name.hasPrefix(only) || only.hasPrefix(name) {
+            for (name, set, id) in [("tool-single", Array(named("Hills").prefix(1)), "convert-images"), ("tool-many", files, "convert-images"), ("tool-mkv", Array(named("Talk").prefix(1)), "convert-video")] where name.hasPrefix(only) || only.hasPrefix(name) {
                 ClickThrough.ready(); try? FileManager.default.removeItem(at: out)
                 let kept = model.resultsFolder; model.resultsFolder = out.path; defer { model.resultsFolder = kept }
-                model.openTool = nil; await settle(0.3); model.attached = set; model.openTool = Tools.find("convert-images"); await settle(4); shoot(window, "\(name)-\(look)", folder)
+                model.openTool = nil; await settle(0.3); model.attached = set; model.openTool = Tools.find(id); await settle(4); shoot(window, "\(name)-\(look)", folder)
                 JobQueue.pace = 4; _ = await ClickThrough.click(window, "Convert"); await settle(2.2); shoot(window, "\(name)-during-\(look)", folder)
                 JobQueue.pace = 0; await settle(12); shoot(window, "\(name)-after-\(look)", folder)
             }

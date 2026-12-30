@@ -30,3 +30,17 @@ import Testing
         #expect(abs(pile.moved(pile.top(1, 570) - 4, from: 570, to: 1140) - (pile.top(1, 1140) - 4)) < 1e-6)
     }
 }
+
+@Suite struct FrameTests {
+    /// macOS can't show an MKV, so the app takes a frame itself. Wide pixels are drawn at the shape they play at.
+    @Test func showsAFrameOfAnMKV() async throws {
+        let f = try Fixture(), film = f.folder.appendingPathComponent("Talk.mkv"), tall = f.folder.appendingPathComponent("Wide pixels.mkv"), sound = f.folder.appendingPathComponent("Song.mkv")
+        try await FFmpeg.run(["-f", "lavfi", "-i", "color=red:s=640x360:d=2:r=10", "-c:v", "mpeg4", FFmpeg.file(film)])
+        try await FFmpeg.run(["-f", "lavfi", "-i", "color=red:s=360x360:d=1:r=10,setsar=2", "-c:v", "mpeg4", FFmpeg.file(tall)])
+        try await FFmpeg.run(["-f", "lavfi", "-i", "sine=d=1", "-c:a", "flac", FFmpeg.file(sound)])
+        let image = try await Peek.frame(film); #expect(image.width == 640 && image.height == 360)
+        let small = try await Peek.frame(film, longest: 320); #expect(small.width == 320 && small.height == 180)
+        let wide = try await Peek.frame(tall); #expect(abs(Double(wide.width) / Double(wide.height) - 2) < 0.02)
+        await #expect(throws: (any Error).self) { try await Peek.frame(sound) }
+    }
+}

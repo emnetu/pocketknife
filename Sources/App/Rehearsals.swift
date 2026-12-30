@@ -120,7 +120,9 @@ struct Picture: Equatable {
     static func load(_ url: URL, side: Double = 2400) async -> Picture? {
         if FileKind(url: url) == .image, let found = await Task.detached(priority: .userInitiated, operation: { decode(url, side) }).value { return found }
         let request = QLThumbnailGenerator.Request(fileAt: url, size: .init(width: 700, height: 700), scale: 2, representationTypes: .thumbnail)
-        guard let image = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request).cgImage else { return nil }
+        var image = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request).cgImage
+        if image == nil, FileKind(url: url) == .video { image = try? await Peek.frame(url) }
+        guard let image else { return nil }
         return Picture(image: image, pixels: .init(width: image.width, height: image.height), isReal: false)
     }
     private static func decode(_ url: URL, _ side: Double) -> Picture? {

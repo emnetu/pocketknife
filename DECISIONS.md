@@ -213,3 +213,6 @@ Test clicks on "Keep One of Each" and Undo were sometimes lost. Pressed the inst
 
 ## A file that can't be opened gets one message and one button
 The editors used to show their empty tools around the error, with Save a Copy still lit. Now the reason stands alone, with a button to choose another file.
+
+## Films macOS can't show still get a picture
+Formats such as MKV have no preview in macOS, which left Convert Video with an empty space. The app takes a frame from the film itself, a little way in because many start black. A file with no picture at all shows its icon.

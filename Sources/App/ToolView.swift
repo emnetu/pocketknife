@@ -40,6 +40,8 @@ struct ToolView: View {
     private var run: Run? { watch.run }
     @State private var before: Picture?
     @State private var after: Picture?
+    /// Whether a picture of the file has been tried for, so its icon stands in only once there isn't one.
+    @State private var looked = false
     @State private var seam = 0.5
     @Environment(\.accessibilityReduceMotion) private var still
 
@@ -64,7 +66,7 @@ struct ToolView: View {
         }
         .onChange(of: files) { watch.run = nil; suggest(); rehearse() }
         .onChange(of: values) { if run?.isActive != true { watch.run = nil; seam = min(seam, 1) == 0 ? 0.5 : seam; rehearse() } }
-        .task(id: files.count == 1 ? files.first : nil) { before = nil; after = nil; seam = 0.5; if files.count == 1 { before = await Picture.load(files[0]) } }
+        .task(id: files.count == 1 ? files.first : nil) { before = nil; after = nil; looked = false; seam = 0.5; if files.count == 1 { before = await Picture.load(files[0]); looked = !Task.isCancelled } }
         .task(id: shownAfter) { if let shownAfter { let new = await Picture.load(shownAfter); if let new { after = new } } }
     }
     private func rehearse() { ahead.update(tool, tool.sizeSetting == nil ? files : target == nil ? [] : going, values) }
@@ -115,12 +117,12 @@ struct ToolView: View {
         return VStack(spacing: 14) {
             Group {
                 if Rehearsals.plans(tool) { Playback(original: url, made: done ? run?.outputs.first : nil, poster: before, isSound: FileKind(url: url) == .audio) }
-                else if let before {
+                else if let before = before ?? after {
                     Compare(before: before, after: after, seam: Binding { active ? 1 - (run?.progress ?? 0) : seam } set: { seam = $0 },
                             leading: after == nil ? nil : tag(url), trailing: done ? run?.outputs.first.map(tag) : entry?.outcome?.file.map(tag), stale: entry?.fresh == false, held: active || done)
                     .animation(still ? nil : .easeInOut(duration: 0.35), value: active).animation(still ? nil : .easeOut(duration: 0.2), value: run?.progress)
                     .modifier(Carry(url: done ? run?.outputs.first : nil))
-                } else { Color.clear }
+                } else if looked { FileIcon(url: url, size: 128).frame(maxWidth: .infinity, maxHeight: .infinity) } else { Color.clear }
             }
             HStack(spacing: 10) {
                 if Rehearsals.plans(tool), done, let made = run?.outputs.first { FileIcon(url: made, size: 30).modifier(Carry(url: made)).help("Drag this to where you want it") }

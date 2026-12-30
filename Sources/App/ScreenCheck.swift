@@ -418,7 +418,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         do { try await SelfCheck.arrivals(root) } catch { check(false, "Next steps: making files, \(error)"); return }
         func wait(_ seconds: Double = 20, _ done: () -> Bool) async -> Bool { let end = Date.now + seconds; while !done(), .now < end { try? await Task.sleep(for: .milliseconds(50)) }; return done() }
         // The checks before this one leave finished work and a window as narrow as the panel behind.
-        model.queue.clearFinished(); window.setContentSize(.init(width: 900, height: 620))
+        model.queue.clearFinished(); window.setContentSize(.init(width: 1060, height: 720))
         model.showTool = { model.openTool = $0 }; model.attached = []; model.openTool = nil; model.place = .home
         window.contentView = CheckHost(rootView: AnyView(HomeView(queue: model.queue).environmentObject(model))); window.orderBack(nil)
         recents.refresh()
