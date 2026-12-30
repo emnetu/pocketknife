@@ -307,6 +307,13 @@ The files are the owners' own, unaltered, in `Resources/Logos`, with their sourc
 ## What's Slowing My Mac leads with what to do
 The readings look like Activity Monitor because they are the same readings, and the advice was one grey line under a button. The advice now has a card: what you can quit, what each one uses, and the button. "Processes" became "programs". Each leftover also says why it can go, from what the app knows. Once a provider has reviewed them, its finding stands there in one sentence, for as long as the same things are still ticked.
 
+## Login Items suggests only what there's proof for
+Something is suggested when its program is gone, when its app was last opened over 30 days ago, when macOS has no such date but nothing the app saves has changed for 90 days, or when an app that opens at every login wasn't in front on any of 14 days this app ran. macOS sets "last opened" at every login for apps that open by themselves, and loses all these dates when it builds its search index again, so a missing date is never a reason. For the last case the app remembers one day for each app that opens at login, on this Mac only.
+Whatever works unseen is never suggested: sync, backup, security, passwords, VPN, drivers and updaters go by name, and anything that listens on a port, talks to another computer or keeps the Mac awake goes by what it does. Updaters mend security holes, so they are suggested only once their app is gone. The price is that some things nobody needs aren't suggested.
+
+## Login Items shows what macOS really started
+A file in the startup folders doesn't mean it runs: System Settings can hold it back, and the old page showed those as on. What wasn't loaded at this login is now listed apart. Apps under "Open at Login" are there too. macOS has no current way to read or change that list, so an old one is used that still works and asks for no permission. An app taken off it is written down first, so it can be put back. What an app registered itself, and what runs for the whole Mac, is switched in System Settings. Processor use is the average since each one started, because that's what an item costs over a day.
+
 ## Battery Health leads with the real figure
 It was a drawing over four rows of text, and the drawing said 88% on every Mac. The figure is now the page, with macOS's own verdict beside it, then charge cycles against what the battery is made for, and the charge now. Temperature is gone, since there's nothing to do about it.
 
