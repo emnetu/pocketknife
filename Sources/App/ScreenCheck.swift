@@ -1,8 +1,19 @@
 #if DEBUG
 import AppKit
+import AVFoundation
 import Core
+import PDFKit
 import Registry
 import SwiftUI
+
+/// Says it's the active window, so drags reach it without the app coming to the front of the real screen.
+private final class CheckWindow: NSWindow {
+    override var isKeyWindow: Bool { true }
+    override var canBecomeKey: Bool { true }
+}
+
+/// Takes a first drag while the app is in the background, which a window normally leaves for the active app.
+private final class CheckHost: NSHostingView<AnyView> { override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true } }
 
 /// Opens the screens of tools that don't go through the queue, fills them in, and reads back what they show.
 /// PK_FIXTURE=folder Pocketknife --self-check --screens [PICTURES]
@@ -59,7 +70,7 @@ import SwiftUI
     private static func open(_ window: NSWindow, _ id: String, _ files: [URL] = []) async {
         let model = AppModel.shared
         model.openTool = nil; model.attached = files; model.openTool = Tools.find(id)
-        window.contentView = NSHostingView(rootView: WindowView().environmentObject(model)); window.orderBack(nil)
+        window.contentView = CheckHost(rootView: AnyView(WindowView().environmentObject(model))); window.orderBack(nil)
         try? await Task.sleep(for: .milliseconds(150))
     }
     private static func photo(_ window: NSWindow, _ name: String, _ folder: URL?) {
@@ -115,11 +126,122 @@ import SwiftUI
     }
     private static func waitFor(_ seconds: Double = 6, _ done: () -> Bool) async -> Bool { let end = Date.now + seconds; while !done(), .now < end { try? await Task.sleep(for: .milliseconds(40)) }; return done() }
 
+    // MARK: Editors
+
+    /// Finds something by the start of its name, in the window's own coordinates.
+    private static func place(_ window: NSWindow, _ label: String) async -> CGRect? {
+        let end = Date.now + 8
+        while .now < end {
+            var left: [AnyObject] = window.contentView.map { [$0] } ?? [], seen = 0
+            while let next = left.popLast(), seen < 4_000 {
+                seen += 1
+                if read(next, "accessibilityLabel")?.hasPrefix(label) == true, let frame = next.accessibilityFrame?(), frame.width > 0 { return window.convertFromScreen(frame) }
+                left += ((next.accessibilityChildren?() ?? nil) ?? []).map { $0 as AnyObject }
+            }
+            try? await Task.sleep(for: .milliseconds(60))
+        }
+        check(false, "No “\(label)” on screen. There is: \(words(window).suffix(25))"); return nil
+    }
+    /// A real press, drag and release, given to this window alone.
+    private static func drag(_ window: NSWindow, _ from: CGPoint, _ to: CGPoint) async {
+        func send(_ type: NSEvent.EventType, _ at: CGPoint) { if let e = NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { window.sendEvent(e) } }
+        send(.leftMouseDown, from); try? await Task.sleep(for: .milliseconds(30))
+        for i in 1...6 { let t = Double(i) / 6; send(.leftMouseDragged, CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t)); try? await Task.sleep(for: .milliseconds(16)) }
+        send(.leftMouseUp, to); try? await Task.sleep(for: .milliseconds(80))
+    }
+    /// Presses Save and waits for the file.
+    private static func saved(_ window: NSWindow, _ id: String, _ button: String = "Save a copy") async -> URL? {
+        let before = Set(AppModel.shared.queue.jobs.map(\.id))
+        await press(window, button)
+        var job: Job? { AppModel.shared.queue.jobs.first { $0.tool.id == id && !before.contains($0.id) } }
+        _ = await waitFor(40) { job.map { !$0.isActive } ?? false }
+        check(job?.state == .done, "\(Tools.find(id)?.name ?? id): \(job?.detail ?? "nothing started. \(AppModel.shared.notice ?? "")")")
+        return job?.outputs.first?.url
+    }
+    private static func shade(_ url: URL, _ x: Double, _ y: Double) -> Double {
+        guard let data = try? Data(contentsOf: url), let bits = NSBitmapImageRep(data: data) else { return -1 }
+        let color = bits.colorAt(x: Int(x * Double(bits.pixelsWide)), y: Int(y * Double(bits.pixelsHigh)))
+        return Double(color?.usingColorSpace(.sRGB)?.brightnessComponent ?? -1)
+    }
+
+    private static func editing(_ window: NSWindow, _ root: URL, _ pictures: URL?) async {
+        window.setContentSize(.init(width: 1080, height: 720))
+        // Three pages: a cover, one with something to hide and a form to fill in, and an end.
+        let paper = root.appendingPathComponent("Lease.pdf"), picture = root.appendingPathComponent("Shot.png"), clip = root.appendingPathComponent("Clip.mp4"), song = root.appendingPathComponent("Song.m4a")
+        var box = CGRect(x: 0, y: 0, width: 612, height: 792)
+        if let c = CGContext(paper as CFURL, mediaBox: &box, nil) {
+            for lines in [["Lease"], ["Name", "Door code Seagull99"], ["The end"]] {
+                c.beginPDFPage(nil); NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = .init(cgContext: c, flipped: false)
+                for (i, line) in lines.enumerated() { (line as NSString).draw(at: .init(x: 72, y: 700 - i * 60), withAttributes: [.font: NSFont.systemFont(ofSize: 20)]) }
+                NSGraphicsContext.restoreGraphicsState(); c.endPDFPage()
+            }
+            c.closePDF()
+        }
+        if let d = PDFDocument(url: paper) {
+            let field = PDFAnnotation(bounds: .init(x: 160, y: 695, width: 260, height: 30), forType: .widget, withProperties: nil); field.widgetFieldType = .text; field.fieldName = "tenant"; field.font = .systemFont(ofSize: 16)
+            d.page(at: 1)?.addAnnotation(field)
+            // Built in full before it's saved, because it's read from the very file it replaces.
+            try? d.dataRepresentation()?.write(to: paper)
+        }
+        let drawn = NSImage(size: .init(width: 800, height: 500), flipped: false) { r in NSColor(white: 0.95, alpha: 1).setFill(); r.fill(); ("A screenshot" as NSString).draw(at: .init(x: 60, y: 400), withAttributes: [.font: NSFont.systemFont(ofSize: 40)]); return true }
+        try? drawn.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:))?.representation(using: .png, properties: [:])?.write(to: picture)
+        do {
+            try await Helper.run(Helper.url("ffmpeg"), ["-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=640x360:d=4:r=30", "-f", "lavfi", "-i", "sine=d=4,volume='abs(sin(t*3))':eval=frame", "-c:v", "h264_videotoolbox", "-c:a", "aac", clip.path])
+            try await Helper.run(Helper.url("ffmpeg"), ["-nostdin", "-v", "error", "-i", clip.path, "-vn", song.path])
+        } catch { check(false, "Making a clip: \(error)") }
+        let before = [paper, picture, clip, song].map { try? Data(contentsOf: $0) }
+
+        let only = ProcessInfo.processInfo.environment["PK_ONLY"], wants = { (id: String) in only == nil || only == "editors" || only == id }
+        if wants("mark-up") { await open(window, "mark-up", [picture]) }
+        if wants("mark-up"), let r = await place(window, "Page 1") {
+            await drag(window, .init(x: r.minX + r.width * 0.2, y: r.midY), .init(x: r.minX + r.width * 0.5, y: r.minY + r.height * 0.3))
+            let marked = await sees(window, "1 marks"); check(marked, "Mark Up: an arrow is drawn"); photo(window, "mark-up", pictures)
+            if let out = await saved(window, "mark-up") { check(shade(out, 0.5, 0.7) > 0 && (try? Data(contentsOf: out)) != before[1], "Mark Up: the copy has it") }
+        }
+        if wants("redact") { await open(window, "redact", [paper]) }
+        if wants("redact"), await place(window, "Page 1") != nil {
+            await press(window, "Find emails, phones and cards"); let none = await sees(window, "Nothing like that"); check(none, "Redact: says when nothing was found")
+            await press(window, "Next page")
+            if let r = await place(window, "Page 2") {
+                // Over the second line, by hand.
+                await drag(window, .init(x: r.minX + r.width * 0.1, y: r.minY + r.height * 0.85), .init(x: r.minX + r.width * 0.6, y: r.minY + r.height * 0.79)); photo(window, "redact", pictures)
+                if let out = await saved(window, "redact") { let words = PDFDocument(url: out)?.string ?? "Seagull99"; check(!words.contains("Seagull") && words.contains("The end"), "Redact: the words are gone from the copy") }
+            }
+        }
+        if wants("organize-pdf") { await open(window, "organize-pdf", [paper]) }
+        if wants("organize-pdf"), let r = await place(window, "Page 2, was page 2") {
+            await drag(window, .init(x: r.midX, y: r.midY), .init(x: r.midX, y: r.midY)); let chosen = await sees(window, "1 of 3 chosen"); check(chosen, "Organize PDF: a click chooses a page")
+            await press(window, "Turn right"); await press(window, "Move earlier"); photo(window, "organize-pdf", pictures)
+            if let out = await saved(window, "organize-pdf"), let d = PDFDocument(url: out) { check(d.pageCount == 3 && d.page(at: 0)?.string?.contains("Seagull99") == true && d.page(at: 0)?.rotation == 90, "Organize PDF: the page moved and turned") }
+            if let out = await saved(window, "organize-pdf", "Save chosen as a new PDF") { check(PDFDocument(url: out)?.pageCount == 1, "Organize PDF: one page on its own") }
+        }
+        if wants("fill-sign") { await open(window, "fill-sign", [paper]) }
+        if wants("fill-sign"), await place(window, "Page 1") != nil {
+            await press(window, "Next page")
+            if let r = await place(window, "tenant") {
+                // A click in a text field waits for a real mouse to let go, so this puts the cursor there directly.
+                var left = window.contentView.map { [$0] } ?? [], field: NSTextField?
+                while let view = left.popLast() { if let f = view as? NSTextField, f.isEditable, f.convert(f.bounds, to: nil).intersects(r.insetBy(dx: 4, dy: 4)) { field = f }; left += view.subviews }
+                if let field, window.makeFirstResponder(field), let text = window.firstResponder as? NSTextView { text.insertText("Åse Reed", replacementRange: text.selectedRange()) } else { check(false, "Fill & Sign: the field can't be typed in") }
+                photo(window, "fill-sign", pictures)
+                if let out = await saved(window, "fill-sign") { let d = PDFDocument(url: out); check(d?.string?.contains("Reed") == true && d?.page(at: 1)?.annotations.isEmpty == true, "Fill & Sign: the answer is part of the page") }
+            }
+        }
+        for (id, file) in [("trim-video", clip), ("trim-audio", song)] where wants(id) {
+            await open(window, id, [file])
+            let name = Tools.find(id)?.name ?? id
+            guard let r = await place(window, "Start of part 1"), let e = await place(window, "End of part 1") else { continue }
+            await drag(window, .init(x: r.midX, y: r.midY), .init(x: r.midX + (e.midX - r.midX) / 2, y: r.midY)); photo(window, id, pictures)
+            if let out = await saved(window, id), let long = try? await AVURLAsset(url: out).load(.duration).seconds { check(abs(long - 2) < 0.25, "\(name): half is left, \(long) s") }
+        }
+        check(zip([paper, picture, clip, song], before).allSatisfy { (try? Data(contentsOf: $0)) == $1 }, "Editors: no original changed")
+    }
+
     static func run(_ root: URL, pictures: URL?) async -> Int32 {
         let model = AppModel.shared
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let note = root.appendingPathComponent("Note.txt"); try? Data("abc".utf8).write(to: note)
-        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 900, height: 620), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = CheckWindow(contentRect: .init(x: 0, y: 0, width: 900, height: 620), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         // SwiftUI names what's on screen only once something asks for it. This asks, for this app alone.
         for name in ["AXManualAccessibility", "AXEnhancedUserInterface"] { (NSApp as NSObject).perform(NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: NSNumber(true), with: name) }
@@ -134,7 +256,7 @@ import SwiftUI
         for sample in samples where ProcessInfo.processInfo.environment["PK_ONLY"] == nil {
             guard let tool = Tools.find(sample.id) else { check(false, "\(sample.id) is missing"); continue }
             model.attached = []; model.openTool = tool
-            window.contentView = NSHostingView(rootView: WindowView().environmentObject(model))
+            window.contentView = CheckHost(rootView: AnyView(WindowView().environmentObject(model)))
             window.orderBack(nil)
             try? await Task.sleep(for: .milliseconds(150))
             let boxes = editors(window)
@@ -145,14 +267,15 @@ import SwiftUI
             photo(window, sample.id, pictures)
         }
         // A file handed over from Finder or the drop zone.
-        for (id, shows) in [("hash-generator", "ba7816bf"), ("word-counter", "Time to read")] {
+        for (id, shows) in [("hash-generator", "ba7816bf"), ("word-counter", "Time to read")] where ProcessInfo.processInfo.environment["PK_ONLY"] == nil {
             guard let tool = Tools.find(id) else { continue }
             model.openTool = nil; model.attached = [note]; model.openTool = tool
-            window.contentView = NSHostingView(rootView: WindowView().environmentObject(model))
+            window.contentView = CheckHost(rootView: AnyView(WindowView().environmentObject(model)))
             let named = await sees(window, "Note.txt"), answered = await sees(window, shows)
             check(named && answered, "Screen, \(tool.name) with a file")
         }
         await mac(window, root, pictures)
+        if ProcessInfo.processInfo.environment["PK_ONLY"].map({ only in only == "editors" || Tools.find(only)?.hasEditor == true }) ?? true { await editing(window, root, pictures) }
         model.openTool = nil; window.close()
         return failures == 0 ? 0 : 1
     }

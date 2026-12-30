@@ -170,7 +170,7 @@ func instructions(_ url: URL, page: Int) throws -> Data {
         let done = try #require(PDFDocument(url: made(job))), sheet = try #require(done.page(at: 0))
         #expect(sheet.annotations.isEmpty); #expect(try Reader.text(in: PDFs.picture(of: sheet, dpi: 200)).contains("29 December")); #expect(sheet.string?.contains("Reed") == true && sheet.string?.contains("29 December") == true, "\(sheet.string ?? "")")
         if let keep = ProcessInfo.processInfo.environment["PK_KEEP"] { try Pictures.write(PDFs.picture(of: sheet, dpi: 100), type: .png, to: URL(fileURLWithPath: keep).appendingPathComponent("form.png")) }
-        let picture = try PDFs.picture(of: sheet, dpi: 100), empty = try PDFs.picture(of: page, dpi: 100), tick = CGRect(x: 200 / 612.0, y: 1 - 674 / 792.0, width: 24 / 612.0, height: 24 / 792.0)
+        let picture = try PDFs.picture(of: sheet, dpi: 100), empty = try PDFs.picture(of: page, dpi: 100), tick = CGRect(x: 205 / 612.0, y: 1 - 669 / 792.0, width: 14 / 612.0, height: 14 / 792.0)
         func dark(_ image: CGImage, _ r: CGRect) throws -> Int { try (0..<400).filter { try pixel(image, r.minX + r.width * Double($0 % 20) / 20, r.minY + r.height * Double($0 / 20) / 20).reduce(0, +) < 380 }.count }
         #expect(try dark(picture, tick) > dark(empty, tick) + 5, "the tick can't be seen"); #expect(try dark(picture, CGRect(x: 0.3, y: 0.7, width: 0.3, height: 0.1)) > 3)
         let open = try await finish("fill-sign", [file], ["edits": Edits(fields: answers).setting, "flatten": .flag(false)])
