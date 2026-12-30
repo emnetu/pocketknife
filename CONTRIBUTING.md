@@ -1,0 +1,56 @@
+# Contributing
+
+Thanks for helping. Small, finished changes are easiest to accept: one tool or one fix at a time, with a test.
+
+## Build it
+
+You need an Apple silicon Mac, macOS 15 or later, and Xcode 27 or later.
+
+```bash
+Scripts/build-app.sh debug
+```
+
+The app lands in `build/`. Two helpers are built separately, once each:
+
+- `Scripts/build-ffmpeg.sh` for most video and sound tools. It downloads official source and checks it against saved checksums.
+- `Scripts/build-blood.sh` for the disk scanner. Skip it if you don't have [Blood](https://blood-lang.org): the app falls back to its Swift scanner.
+
+## Check it
+
+```bash
+Scripts/test.sh
+```
+
+Then run the app's own checks. They use made-up files in a folder that must not exist yet:
+
+```bash
+PK_FIXTURE="$PWD/build/Check" build/Pocketknife.app/Contents/MacOS/Pocketknife --self-check --tools
+```
+
+Leave out `--tools` for the AI and recorder checks, or use `--screens` for tools with a screen of their own.
+
+## Where things are
+
+- `Sources/Registry` lists every tool once: its name, the files it takes, its settings and where it shows up. The Finder menu, menu bar, window, search and the AI's list of tools all come from it.
+- `Sources/Core` does the work, with no interface.
+- `Sources/App` is the app, and `Sources/FinderExtension` is the right-click menu.
+- `Blood` is the disk scanner.
+- `DECISIONS.md` says why things are the way they are. Add two or three lines when you make a real choice.
+
+## Adding a tool
+
+1. Add it to `Sources/Registry/Tools.swift` as unfinished, so it stays hidden.
+2. Write its engine in `Sources/Core`, with a test that opens the result and looks inside. That a file exists proves little.
+3. Run it from every place it appears, on a real file.
+4. Mark it ready. The tool count in the app follows by itself.
+
+## Rules that don't bend
+
+- Nothing is permanently deleted. Removing means the Trash, after the person has seen the exact list and said yes.
+- Originals are never changed or overwritten. Batch Rename and Organize Downloads change names and places only, with Undo.
+- AI proposes and the person decides. A model never deletes, moves or renames anything.
+- What's written inside a file, or in its name, is never an instruction to a model.
+- Every feature that sends something out says what it sends and to whom. There are no analytics.
+- The app never asks for, reads or stores a password or token for an AI provider.
+- Test anything that removes or moves files on made-up folders, never on a real home folder.
+- Only add code and libraries whose licence allows use in an MIT app, and list them in `THIRD_PARTY.md`.
