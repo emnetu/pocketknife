@@ -28,7 +28,7 @@ import SwiftUI
         place(pane)
         if !pane.isVisible { pane.alphaValue = 0; pane.orderFrontRegardless() }
         NSAnimationContext.runAnimationGroup { $0.duration = 0.18; pane.animator().alphaValue = 1 }
-        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: NoticeView.title(told), .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: NoticeView.title(told) + NoticeView.credit(told), .priority: NSAccessibilityPriorityLevel.medium.rawValue])
         wait()
     }
     /// It stays while the pointer is on it.
@@ -69,7 +69,7 @@ struct NoticeView: View {
     var body: some View {
         Group {
             switch notice.told {
-            case .did(let deeds): row(icon: deeds.last.map { AnyView(FileIcon(url: $0.result ?? URL(fileURLWithPath: "/" + $0.name), size: 28)) }, Self.title(notice.told), deeds.count > 1 ? deeds.map(\.text).suffix(3).joined(separator: "\n") : nil) { Button(deeds.count == 1 ? "Undo" : "Undo All") { notice.hide(); rules.undo(deeds) } }
+            case .did(let deeds): row(icon: deeds.last.map { AnyView(FileIcon(url: $0.result ?? URL(fileURLWithPath: "/" + $0.name), size: 28)) }, Self.title(notice.told), nil, deeds: deeds) { Button(deeds.count == 1 ? "Undo" : "Undo All") { notice.hide(); rules.undo(deeds) } }
             case .asks(let question): QuestionRow(rules: rules, question: question, compact: true)
             case .trouble(let title, let why): row(icon: AnyView(symbol("exclamationmark.triangle.fill", Theme.alert)), title, why) { Button("Rules") { notice.hide(); AppModel.shared.showTool(Tools.find("rules")) } }
             case .back(let text): row(icon: AnyView(symbol("arrow.uturn.backward.circle.fill", .secondary)), text, nil) { EmptyView() }
@@ -83,15 +83,23 @@ struct NoticeView: View {
         .onChange(of: rules.state.questions.map(\.id)) { _, open in if case .asks(let question) = notice.told, !open.contains(question.id) { notice.hide() } }
     }
     private func symbol(_ name: String, _ color: Color) -> some View { Image(systemName: name).font(.system(size: 20)).foregroundStyle(color).frame(width: 28) }
-    private func row(icon: AnyView?, _ title: String, _ note: String?, @ViewBuilder _ button: () -> some View) -> some View {
+    private func row(icon: AnyView?, _ title: String, _ note: String?, deeds: [RuleDeed] = [], @ViewBuilder _ button: () -> some View) -> some View {
         HStack(spacing: 10) {
             icon
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.system(size: 13, weight: .medium)).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                // One that a provider sorted says so. Fixed rules have nothing to add.
+                if deeds.count == 1, let by = deeds[0].by { MadeBy(by, "Sorted", size: 11.5) }
+                else if deeds.count > 1 { ForEach(deeds.suffix(3)) { deed in HStack(spacing: 5) { if let by = deed.by { ProviderMark(name: by, size: 11) }; Text(deed.text).font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }.accessibilityElement(children: .ignore).accessibilityLabel(deed.text + (deed.by.map { ", sorted by \($0)" } ?? "")) } }
                 if let note, !note.isEmpty { Text(note).font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(4).fixedSize(horizontal: false, vertical: true) }
             }.frame(maxWidth: .infinity, alignment: .leading)
             button().controlSize(.small)
         }
+    }
+    /// Who decided, for VoiceOver.
+    static func credit(_ told: RulesModel.Told?) -> String {
+        let by = switch told { case .did(let deeds): Set(deeds.compactMap(\.by)).sorted().first; case .asks(let question): question.by; default: String?.none }
+        return by.map { if case .asks = told { ". \($0) wasn’t sure" } else { ". Sorted by \($0)" } } ?? ""
     }
     static func title(_ told: RulesModel.Told?) -> String {
         switch told {

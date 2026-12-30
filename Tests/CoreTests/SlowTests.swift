@@ -101,6 +101,11 @@ import Testing
     private func list() -> [Running] {
         Array(Dictionary(sort([program(10, "npm run dev --token hunter2", folder: "/w/shop"), program(20, "gopls serve"), program(30, "python3 webhook_listener.py") { $0.ports = [9000] }, program(40, "npm run dev", folder: "/w/open")]).values.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }).values).sorted { ($0.group.rawValue, $0.root.pid) < ($1.group.rawValue, $1.root.pid) }
     }
+    @Test func whatItFoundIsOneShortLineAndCanBeMissing() throws {
+        func said(_ text: String) throws -> String { try SlowAI.check(Data(text.utf8), sent: [], by: "Claude").finding }
+        #expect(try said(#"{"finding":"Most of this is left from this morning.","programs":[]}"#) == "Most of this is left from this morning."); #expect(try said(#"{"programs":[]}"#) == "")
+        #expect(try said("{\"finding\":\"\(String(repeating: "word ", count: 90))\",\"programs\":[]}").count <= 141)
+    }
     private func reply(_ picks: [(Int, String)]) -> Data { Data("{\"programs\":[\(picks.map { "{\"id\":\($0.0),\"group\":\"\($0.1)\",\"reason\":\"Because.\"}" }.joined(separator: ","))]}".utf8) }
 
     @Test func aiSeesNoSecretsAndNothingInUse() throws {

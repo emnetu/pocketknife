@@ -236,7 +236,7 @@ public actor RuleRunner {
                 switch pick { case .into(let to, let why): .moves(to, why); case .stays(let why): .stays(why); case .unsure(let guesses, let why): .asks(guesses, why) }
             }
         }
-        return Rehearsed(rows: zip(some, outcomes).map { Rehearsed.Row(item: $0, outcome: $1) }, more: items.count - some.count, by: provider?.name)
+        return Rehearsed(rows: zip(some, outcomes).map { Rehearsed.Row(item: $0, outcome: $1, by: provider?.name) }, more: items.count - some.count, by: provider?.name)
     }
     private func map() async throws -> FolderMap { try await FolderMap.read(setup.home, home: setup.home, limits: setup.limits, weighing: false) }
 
@@ -246,7 +246,7 @@ public actor RuleRunner {
             guard let rule = book.rules.first(where: { $0.id == id }), !rule.isPaused else { break }
             guard let now = Arrival(row.item.url), now.mark == row.item.mark, now.size == row.item.size, now.changed == row.item.changed, setup.inUse().user(of: now.url) == nil else { continue }
             switch (row.outcome, rule.action) {
-            case (.moves(let to, _), .move), (.moves(let to, _), .sort): done += await act(rule, now) { try self.hands.move(now, to: to, makes: rule.makes) }
+            case (.moves(let to, _), .move), (.moves(let to, _), .sort): done += await act(rule, now) { try self.hands.move(now, to: to, makes: rule.makes, by: row.by) }
             case (.renames(let name), .name): done += await act(rule, now) { try self.hands.rename(now, to: (name as NSString).deletingPathExtension) }
             case (.becomes, .tool(let tool, let settings, let replaces)): done += await use(rule, tool, settings, replaces, now)
             default: continue
@@ -413,11 +413,11 @@ public actor RuleRunner {
             guard book.rules.first(where: { $0.id == id })?.isPaused == false else { settle(item); continue }
             guard let same = Arrival(item.url), same.mark == item.mark, same.size == item.size, same.changed == item.changed, setup.inUse().user(of: item.url) == nil else { pending[item.url.path]?.since = now; continue }
             switch pick {
-            case .into(let folder, _): done += await act(rule, item) { try self.hands.move(item, to: folder) }
+            case .into(let folder, _): done += await act(rule, item) { try self.hands.move(item, to: folder, by: provider?.name) }
             case .stays: book.touched[item.mark, default: .init()].rules.insert(id); settle(item)
             case .unsure(let guesses, let reason):
                 book.touched[item.mark, default: .init()].rules.insert(id); settle(item)
-                let question = RuleQuestion(id: UUID(), rule: id, url: item.url, guesses: guesses, reason: reason, date: now, mark: item.mark)
+                let question = RuleQuestion(id: UUID(), rule: id, url: item.url, guesses: guesses, reason: reason, date: now, mark: item.mark, by: provider?.name)
                 book.questions.append(question); onNews?(.asks(question))
             }
         }
@@ -439,6 +439,8 @@ public struct Rehearsed: Sendable {
     public struct Row: Identifiable, Sendable {
         let item: Arrival
         public let outcome: Outcome
+        /// The provider that chose, if one did.
+        var by: String? = nil
         public var id: String { item.url.path }
         public var url: URL { item.url }
         public var kind: String { RulePicker.kind(item) }

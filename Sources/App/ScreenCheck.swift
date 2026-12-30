@@ -431,8 +431,8 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         let before = PretendHome.everything(in: home), downloads = home.appendingPathComponent("Downloads"); func there(_ path: String) -> Bool { FileManager.default.fileExists(atPath: home.appendingPathComponent(path).path) }
 
         ai.stand = PretendRules.provider { heard.add($0) }
-        await open(window, "rules"); let opens = await sees(window, "never what’s in them"); check(opens && heard.all.isEmpty, "Rules: opens without sending anything, and says what it would send"); photo(window, "rules", pictures)
-        rules.sentence = "Keep my Downloads tidy"; await press(window, "Make Rule"); let card = await sees(window, "Things right inside"), would = await sees(window, "Your other lease is there") || words(window).contains { $0.contains("It’s a picture from Lisbon") }
+        await open(window, "rules"); let opens = await sees(window, "never what’s in your files"); check(opens && heard.all.isEmpty, "Rules: opens without sending anything, and says what it would send"); photo(window, "rules", pictures)
+        rules.sentence = "Keep my Downloads tidy"; await press(window, "Make Rule with Claude"); let card = await sees(window, "Things right inside"), would = await sees(window, "Your other lease is there") || words(window).contains { $0.contains("It’s a picture from Lisbon") }
         check(card && would && rules.state.rules.isEmpty && PretendHome.everything(in: home) == before, "Rules: the card says what it watches and would do, and nothing is on or moved yet"); photo(window, "rules-card", pictures)
         check(!heard.all.isEmpty && heard.all.allSatisfy { !$0.data.contains(home.path) && !$0.data.contains("made up") }, "Rules: only names, kinds, sizes and dates went out")
         await press(window, "Turn On"); let on = await sees(window, "Your rules"); check(on && rules.state.rules.map(\.name) == ["Tidy Downloads"] && PretendHome.everything(in: home) == before, "Rules: it’s on, and what was there stays")
@@ -441,21 +441,21 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         let arrived = PretendHome.everything(in: home), moved = await waitFor(20) { there("Documents/lease 2026.pdf") && notice.pane?.isVisible == true }
         check(moved && !there("Downloads/lease 2026.pdf"), "Rules: a new file goes where it belongs by itself")
         if let pane = notice.pane {
-            let says = await sees(pane, "lease 2026.pdf moved to Documents"); check(says && !pane.isKeyWindow && !pane.canBecomeKey, "Rules: a notice says so without taking the keyboard"); photo(pane, "rules-notice", pictures)
+            let says = await sees(pane, "lease 2026.pdf moved to Documents"); let credits = await sees(pane, "Sorted by Claude"); check(says && !pane.isKeyWindow && !pane.canBecomeKey, "Rules: a notice says so without taking the keyboard"); check(credits, "Marks: the notice says Claude sorted it"); photo(pane, "rules-notice", pictures)
             await press(pane, "Undo"); let back = await waitFor(10) { there("Downloads/lease 2026.pdf") }; check(back && PretendHome.everything(in: home) == arrived, "Rules: Undo in the notice restores it exactly")
         }
         try? await Task.sleep(for: .seconds(3)); check(there("Downloads/lease 2026.pdf"), "Rules: what was put back is left alone")
         let faded = await waitFor(12) { notice.pane?.isVisible == false }; check(faded, "Rules: the notice fades by itself")
 
         _ = try? PretendRules.drop("scan0001.pdf", in: downloads); let asks = await sees(window, "Where do these belong?", seconds: 20); check(asks && there("Downloads/scan0001.pdf") && rules.state.questions.count == 1, "Rules: when it isn’t sure, the file stays and it asks once"); photo(window, "rules-asks", pictures)
-        if let pane = notice.pane { let says = await sees(pane, "Where does scan0001.pdf go?"); check(says, "Rules: the notice asks too"); photo(pane, "rules-notice-asks", pictures) }
+        if let pane = notice.pane { let says = await sees(pane, "Where does scan0001.pdf go?"), credits = await sees(pane, "Claude wasn’t sure"); check(says, "Rules: the notice asks too"); check(credits, "Marks: the question says Claude wasn’t sure"); photo(pane, "rules-notice-asks", pictures) }
         await press(window, "taxes-2023"); let put = await waitFor(10) { there("Documents/taxes-2023/scan0001.pdf") && rules.state.questions.isEmpty }; check(put, "Rules: the answer moves it")
 
         // With nothing connected, a fixed rule still works from start to finish.
         ai.stand = nil; ai.alone = true; let sent = heard.all.count
         rules.sentence = "convert any HEIC I download to JPG"; await press(window, "Make Rule"); let fixed = await sees(window, "Put the original in the Trash"); check(fixed && rules.draft?.rule.does == "Convert to JPEG, and put the original in the Trash", "Rules: a plain sentence works without AI"); photo(window, "rules-card-fixed", pictures); await press(window, "Turn On"); _ = await sees(window, "Your rules")
         _ = try? PretendRules.photo("IMG_1.heic", in: downloads); let photoed = PretendHome.everything(in: home), became = await waitFor(25) { there("Downloads/IMG_1.jpg") && !there("Downloads/IMG_1.heic") && rules.deeds.first?.name == "IMG_1.heic" }
-        check(became && heard.all.count == sent && (FileManager.default.subpaths(atPath: bin.path) ?? []).contains { $0.hasSuffix("IMG_1.heic") }, "Rules: a new HEIC becomes a JPG, the original goes to the Trash, and nothing is sent")
+        check(rules.deeds.first { $0.text.contains("became") }?.by == nil && rules.deeds.contains { $0.by == "Claude" }, "Marks: only what Claude chose has its name, not the fixed rule or the person’s own answer"); check(became && heard.all.count == sent && (FileManager.default.subpaths(atPath: bin.path) ?? []).contains { $0.hasSuffix("IMG_1.heic") }, "Rules: a new HEIC becomes a JPG, the original goes to the Trash, and nothing is sent")
         await press(window, "Undo, IMG_1.heic became IMG_1.jpg"); let whole = await waitFor(10) { there("Downloads/IMG_1.heic") && !there("Downloads/IMG_1.jpg") }; check(whole && PretendHome.everything(in: home) == photoed, "Rules: Undo in the list restores the HEIC exactly"); photo(window, "rules-list", pictures)
 
         let panel = NSWindow(contentRect: .init(x: -4000, y: 0, width: 348, height: 900), styleMask: [.borderless], backing: .buffered, defer: false); panel.isReleasedWhenClosed = false
@@ -701,7 +701,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         let closed = await waitFor { window.attachedSheet == nil }, ready = await sees(window, "Suggest with Claude"); check(closed && ready && ai.provider?.id == "claude", "Connect: one press connects, and the page is ready to use it")
         // Something leaves the Mac only through a provider, so only that is ever marked.
         ai.stand = MockProvider { _ in "" }; Fixtures.slow(.memory); await open(window, "slow-mac"); let offered = await sees(window, "Let Claude Explain"), early = words(window).contains { $0.contains("by Claude") }; check(offered && !early, "Marks: Claude is offered, and gets no credit for what rules on this Mac picked")
-        Fixtures.slow(.explained); let credited = await sees(window, "Reviewed by Claude"); check(credited, "Marks: what Claude sent back says so"); SlowModel.shared.unstage(); ai.stand = nil
+        Fixtures.slow(.explained); let credited = await sees(window, "Claude says: "); check(credited, "Marks: what Claude sent back says so"); SlowModel.shared.unstage(); ai.stand = nil
         for name in ["Claude", "ChatGPT", "GitHub Copilot"] { check(Logo.image(name, dark: false) != nil && Logo.image(name, dark: true) != nil, "Marks: \(name) has its logo, in light and dark") }
         window.contentView = CheckHost(rootView: AnyView(AISettings())); let on = await sees(window, "Claude is connected"); check(on, "Settings: says who is connected")
         await press(window, "Disconnect"); let off = await sees(window, "Connect an AI"); check(off && ai.provider == nil, "Settings: Disconnect disconnects")

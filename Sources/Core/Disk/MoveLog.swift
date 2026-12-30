@@ -30,6 +30,8 @@ public final class MoveLog: @unchecked Sendable {
         var seconds: Int?, nanoseconds: Int?
         /// For the end of an undo: how many couldn't be put back.
         var left: Int?
+        /// The provider that decided this, if one did.
+        var by: String?
     }
 
     public static var place: URL { URL.applicationSupportDirectory.appending(path: "Pocketknife/Moves", directoryHint: .isDirectory) }
@@ -39,14 +41,14 @@ public final class MoveLog: @unchecked Sendable {
 
     /// - Parameter folder: where the log itself is kept.
     /// - Parameter trash: only tests change this, so that nothing of theirs ends up in the real Trash.
-    public init(tool: String, title: String, in folder: URL = MoveLog.place, limits: Limits = .standard, trash: ((URL) throws -> URL)? = nil) throws {
+    public init(tool: String, title: String, by: String? = nil, in folder: URL = MoveLog.place, limits: Limits = .standard, trash: ((URL) throws -> URL)? = nil) throws {
         let id = UUID()
         self.limits = limits; self.trash = trash ?? Self.toTrash
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         file = folder.appendingPathComponent("\(id.uuidString).jsonl")
         guard FileManager.default.createFile(atPath: file.path, contents: nil, attributes: [.posixPermissions: 0o600]) else { throw Refused("The list of moves couldn’t be saved, so nothing was moved.") }
         handle = try FileHandle(forWritingTo: file)
-        try write(Line(kind: .began, id: id, tool: tool, title: title, date: .now))
+        try write(Line(kind: .began, id: id, tool: tool, title: title, date: .now, by: by))
     }
     static func toTrash(_ url: URL) throws -> URL {
         var place: NSURL?

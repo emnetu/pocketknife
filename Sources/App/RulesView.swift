@@ -49,13 +49,13 @@ private struct SentenceBox: View {
             HStack(spacing: 8) {
                 TextField("What should happen to new files?", text: $rules.sentence).textFieldStyle(.plain).font(.system(size: 15)).onSubmit { rules.write() }.disabled(rules.reading != nil)
                 if rules.reading != nil { ProgressView().controlSize(.small); Button("Stop") { rules.cancel() } }
-                else { Button { rules.write() } label: { if let provider = ai.provider { AILabel("Make Rule", provider, filled: true) } else { Text("Make Rule") } }.main().disabled(rules.sentence.trimmingCharacters(in: .whitespaces).isEmpty) }
+                else { Button { rules.write() } label: { Text(ai.provider.map { "Make Rule with \($0.name)" } ?? "Make Rule") }.main().disabled(rules.sentence.trimmingCharacters(in: .whitespaces).isEmpty) }
             }.padding(.leading, 14).padding(.trailing, 8).frame(height: 46).background(Theme.field, in: .rect(cornerRadius: 12, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.edge))
             if let note = rules.note { Text(note).font(Theme.Text.body).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true) }
             if let name = ai.provider?.name {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     ProviderMark(name: name, size: 13)
-                    Text("Sends your sentence and folder names to \(name). A rule that judges also sends the names, sizes and dates of files it watches, never what’s in them. Naming files reads them on this Mac only.").font(Theme.Text.small).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text("\(name) gets your sentence and folder names, never what’s in your files.").font(Theme.Text.small).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }.frame(maxWidth: examples ? 440 : .infinity, alignment: .leading)
             }
             if examples {
@@ -73,7 +73,7 @@ struct NamingSwitch: View {
         Toggle(isOn: Binding { rules.naming.map { !$0.isPaused } ?? false } set: { rules.nameDownloads($0) }) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Name downloads by what’s in them")
-                Text(rules.namingProblem.map { "This uses Apple’s model on this Mac. \($0)" } ?? "Files called IMG_2041 or document(3) get a name that says what they are. They’re read on this Mac, and names that already fit stay.").font(Theme.Text.small).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(rules.namingProblem.map { "This uses Apple’s model on this Mac. \($0)" } ?? "IMG_2041 and document(3) get names that say what they are. The files are read on this Mac.").font(Theme.Text.small).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }.frame(maxWidth: .infinity, alignment: .leading)
         }.toggleStyle(.switch).disabled(rules.namingProblem != nil && rules.naming == nil)
     }
@@ -176,10 +176,10 @@ private struct RuleCard: View {
             Toggle("Put the original in the Trash", isOn: Binding { replaces } set: { on in rules.change { $0.action = .tool(id: id, settings: settings, replaces: on) } }).font(Theme.Text.body)
         case .name:
             Text(rule.does).font(Theme.Text.body).fixedSize(horizontal: false, vertical: true)
-            Text("Apple’s model on this Mac reads the file or looks at the picture. What’s in it is never sent. A name that already says what it is stays, and so does one where it isn’t clear.").font(Theme.Text.small).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text("Files are read on this Mac, and what’s in them is never sent. A name that already fits stays.").font(Theme.Text.small).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         case .sort:
             HStack(spacing: 6) { if let provider = ai.provider { ProviderMark(name: provider.name) }; Text(rule.does).font(Theme.Text.body) }
-            Text(ai.provider.map { "\($0.name) picks among the folders you have. It gets each new file’s name, folder, size, date and kind, your folder names and a few file names from each, never what’s in them. If it isn’t sure, the file stays and you’re asked once." }
+            Text(ai.provider.map { "\($0.name) gets each new file’s name, folder, size, date and kind, and some of your folder and file names. Never what’s in them. If it isn’t sure, it asks you." }
                 ?? "Picks among the folders you have, and asks about the rest.").font(Theme.Text.small).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -190,10 +190,12 @@ private struct RuleCard: View {
 
     private var preview: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 6) {
-                Text("What’s there now").font(Theme.Text.heading)
-                if case .ready(let seen) = rules.preview, let by = seen.by { MadeBy(by, "Sorted") }
-                Spacer()
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text("What’s there now").font(Theme.Text.heading).fixedSize()
+                    Spacer(minLength: 4)
+                    if case .ready(let seen) = rules.preview, let by = seen.by { MadeBy(by, "Sorted") }
+                }
                 if case .ready(let seen) = rules.preview, !seen.rows.isEmpty { Text(sum(seen)).font(Theme.Text.small).foregroundStyle(.secondary) }
             }.padding(.horizontal, 16).padding(.vertical, 12)
             Divider()
@@ -262,15 +264,19 @@ struct QuestionRow: View {
                 FileIcon(url: question.url, size: 28)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(compact ? "Where does \(question.name) go?" : question.name).font(Theme.Text.strong).lineLimit(compact ? 2 : 1).truncationMode(.middle)
-                    Text(question.reason).font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(2)
+                    HStack(spacing: 5) { if let by = question.by { ProviderMark(name: by, size: 12).help("\(by) wasn’t sure") }; Text(question.reason.isEmpty && question.by != nil ? "\(question.by!) wasn’t sure." : question.reason).font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(2) }
+                        .accessibilityElement(children: .ignore).accessibilityLabel((question.by.map { "\($0) wasn’t sure. " } ?? "") + question.reason)
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
-            Flow(spacing: 6) {
-                ForEach(question.guesses.prefix(compact ? 2 : 3), id: \.path) { folder in Button(folder.lastPathComponent) { rules.answer(question, folder) }.help("Move to \(rules.short(folder))") }
-                Button("Choose…") { rules.choose(for: question) }
-                Button("Leave It") { rules.answer(question, nil) }.help("It stays where it is, and isn’t asked about again")
-            }.controlSize(.small).padding(.leading, 38)
+            // In the menu bar it stays on one line, with fewer folders if it has to.
+            if compact { ViewThatFits(in: .horizontal) { HStack(spacing: 6) { choices(2) }; HStack(spacing: 6) { choices(1) }; Flow(spacing: 6) { choices(1) } }.controlSize(.small) }
+            else { Flow(spacing: 6) { choices(3) }.controlSize(.small).padding(.leading, 38) }
         }
+    }
+    @ViewBuilder private func choices(_ most: Int) -> some View {
+        ForEach(question.guesses.prefix(most), id: \.path) { folder in Button(folder.lastPathComponent) { rules.answer(question, folder) }.help("Move to \(rules.short(folder))") }
+        Button("Choose…") { rules.choose(for: question) }
+        Button("Leave It") { rules.answer(question, nil) }.help("It stays where it is, and isn’t asked about again")
     }
 }
 
@@ -283,7 +289,8 @@ struct DeedRow: View {
             FileIcon(url: deed.result ?? URL(fileURLWithPath: "/" + deed.name), size: 26).opacity(deed.isUndone ? 0.5 : 1)
             VStack(alignment: .leading, spacing: 1) {
                 Text(deed.text).font(.system(size: 12.5)).lineLimit(2).truncationMode(.middle).foregroundStyle(deed.isUndone ? .secondary : .primary)
-                Text(deed.date.formatted(.relative(presentation: .named)).capitalizedFirst).font(.system(size: 11)).foregroundStyle(.secondary)
+                HStack(spacing: 5) { if let by = deed.by { ProviderMark(name: by, size: 11).help("\(by) chose the folder") }; Text(deed.date.formatted(.relative(presentation: .named)).capitalizedFirst).font(.system(size: 11)).foregroundStyle(.secondary) }
+                    .accessibilityElement(children: .ignore).accessibilityLabel((deed.by.map { "Sorted by \($0). " } ?? "") + deed.date.formatted(.relative(presentation: .named)).capitalizedFirst)
             }.frame(maxWidth: .infinity, alignment: .leading)
             if deed.isUndone { Text("Undone").font(.system(size: 11)).foregroundStyle(.secondary) }
             else {

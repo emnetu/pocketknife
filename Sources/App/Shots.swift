@@ -97,7 +97,7 @@ import SwiftUI
             }
             await take("home-files", { model.attached = named("IMG_2041") }, wait: 4)
             model.attached = []
-            for (name, words) in [("search", ""), ("search-jpg", "heic to jpg"), ("search-missing", "pdf to excel"), ("search-smaller", "smaller"), ("search-claude", "how do I make a gif")] where name.hasPrefix(only) {
+            for (name, words) in [("search", ""), ("search-jpg", "heic to jpg"), ("search-missing", "pdf to excel"), ("search-smaller", "smaller"), ("search-claude", "why is the sky blue")] where name.hasPrefix(only) {
                 if name == "search-claude" { AIModel.shared.stand = MockProvider { _ in "" } }; defer { AIModel.shared.stand = nil }
                 let over = NSHostingView(rootView: WindowView().overlay { SearchOverlay(text: words) }.environmentObject(model).environment(\.controlActiveState, .key))
                 over.sizingOptions = []; over.sceneBridgingOptions = [.toolbars, .title]; model.go(.home); let stage = Self.stage(over); await settle(1.6); shoot(stage, "\(name)-\(look)", folder); stage.orderOut(nil)

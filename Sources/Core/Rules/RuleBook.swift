@@ -7,6 +7,8 @@ public struct RuleQuestion: Codable, Identifiable, Equatable, Sendable {
     public let guesses: [URL]
     public let reason: String, date: Date
     let mark: String
+    /// The provider that wasn't sure, saved when it was asked. Nil when this Mac worked it out.
+    public var by: String?
     public var name: String { url.lastPathComponent }
 }
 

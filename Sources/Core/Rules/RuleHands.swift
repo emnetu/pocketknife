@@ -7,6 +7,8 @@ public struct RuleDeed: Identifiable, Sendable {
     public var id: UUID { record.id }
     public var date: Date { record.date }
     public var isUndone: Bool { record.isUndone }
+    /// The provider that chose the place, saved when it did. Nil for fixed rules, for this Mac's own choices and for the person's.
+    public var by: String? { record.lines.first?.by }
     /// What it was called before.
     public var name: String { record.title }
     /// Where the result is, as far as this knows.
@@ -46,10 +48,10 @@ struct RuleHands: Sendable {
     /// Nothing this rule tries can work until someone changes something.
     struct Stuck: LocalizedError { let errorDescription: String? }
 
-    func move(_ item: Arrival, to folder: URL, makes: Bool = false) throws -> MoveRecord {
+    func move(_ item: Arrival, to folder: URL, makes: Bool = false, by: String? = nil) throws -> MoveRecord {
         guard folder.resolvingSymlinksInPath().path != item.url.deletingLastPathComponent().resolvingSymlinksInPath().path else { throw Nothing() }
         if !MoveLog.exists(folder), !makes { throw Stuck(errorDescription: "The folder “\(folder.lastPathComponent)” isn’t there any more.") }
-        return try logged(item) { log in
+        return try logged(item, by: by) { log in
             if !MoveLog.exists(folder) { try log.make(folder: folder) }
             try log.move(item.url, to: Self.free(item.name, isFolder: item.isFolder, in: folder))
         }
@@ -94,8 +96,8 @@ struct RuleHands: Sendable {
     }
 
     /// If any step is refused, the ones before it are taken back.
-    private func logged(_ item: Arrival, _ steps: (MoveLog) throws -> Void) throws -> MoveRecord {
-        let log = try MoveLog(tool: Self.tool, title: item.name, in: logs, limits: limits, trash: trash)
+    private func logged(_ item: Arrival, by: String? = nil, _ steps: (MoveLog) throws -> Void) throws -> MoveRecord {
+        let log = try MoveLog(tool: Self.tool, title: item.name, by: by, in: logs, limits: limits, trash: trash)
         do { try steps(log) } catch {
             let record = log.finish(); _ = record.back(trash); record.forget()
             throw error

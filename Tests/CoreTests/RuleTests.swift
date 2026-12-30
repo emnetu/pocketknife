@@ -175,6 +175,8 @@ struct RulesHome {
         // Asked once, however often it looks, and after a restart too.
         await r.rounds(3); let later = RuleRunner(RulesHome.setup(r.f, r.home, r.bin, r.limits, r.box, 0)); await later.open(); await later.step(); await later.step()
         #expect(r.box.asked.count == 1 && r.box.prompts.count == 1); #expect(await later.state.questions.count == 1)
+        // Who decided is saved with each, so it's still right after a restart or with someone else connected. The person's own answer isn't the provider's.
+        let name = try #require(r.box.deeds.first?.by); #expect(r.box.deeds.allSatisfy { $0.by == name && MoveRecord(file: $0.record.file)?.lines.first?.by == name }); #expect(await later.state.questions.first?.by == name)
         // Undo puts each one back, exactly.
         _ = await r.runner.undo(r.box.deeds); #expect(differences(before, everything(in: r.home)).isEmpty, "\(differences(before, everything(in: r.home)))")
     }

@@ -33,7 +33,7 @@ enum AIUse: String, CaseIterable, Identifiable {
         case .freeUp: "Names, folders, sizes and dates of up to 200 files."
         case .slow: "Names, commands, projects and load of programs. Passwords and keys are taken out first."
         case .organize: "Names, folders, sizes, dates and kinds of up to 260 items, and what you ask about them."
-        case .rules: "Your sentence and the names of your folders. Rules that judge also send names, sizes, dates and kinds of new files as they arrive, and a few file names from each folder. Never what’s in a file: naming files reads them on this Mac. A name it gives is a name like any other after that."
+        case .rules: "Your sentence and folder names. A rule that sorts also sends each new file’s name, size, date and kind, and a few file names from each folder. Never what’s in a file. Naming files happens on this Mac, but if a rule that sorts watches the same folder, the new name is sent too."
         case .document: "Nothing, unless you pick it for a document. Then the text in it."
         }
     }
@@ -93,6 +93,8 @@ private struct AITile: View {
 /// The AI page in Settings.
 struct AISettings: View {
     @ObservedObject var ai = AIModel.shared
+    /// What gets sent, feature by feature, for whoever wants to read it.
+    @State var open = false
     var body: some View {
         Form {
             Section { ProviderRows() } header: {
@@ -100,17 +102,19 @@ struct AISettings: View {
                     AITile()
                     VStack(spacing: 4) {
                         Text(ai.provider.map { "\($0.name) is connected" } ?? "Connect an AI").font(.system(size: 20, weight: .bold)).foregroundStyle(.primary)
-                        Text(ai.provider == nil ? "\(AppInfo.name) works without one. The sparkle shows where one can help." : "Its logo shows where it helps.")
+                        Text(ai.provider == nil ? "\(AppInfo.name) works without one." : "You’ll see its logo wherever something is sent to it.")
                             .font(.system(size: 13)).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                     }
                 }.frame(maxWidth: 400).frame(maxWidth: .infinity).padding(.top, 6).padding(.bottom, 12).accessibilityElement(children: .combine)
             } footer: { Text("You sign in on the provider’s own page. \(AppInfo.name) never sees your password or a key.").font(.system(size: 11.5)).foregroundStyle(.secondary) }
-            Section("What gets sent") {
+            Section {
+                DisclosureGroup("What gets sent", isExpanded: $open) {
                 ForEach(AIUse.allCases) { use in fact(use.name, use.sends) { if let tool = use.tool { ToolIcon(tool, size: 26) } } }
                 fact("Everything else", "Nothing. No other tool sends anything to a provider.") { Image(systemName: "lock.fill").font(.system(size: 14)).foregroundStyle(.secondary) }
+                }
             }
         }
-        .formStyle(.grouped).frame(width: 540, height: 720)
+        .formStyle(.grouped).frame(width: 540, height: open ? 720 : 470)
         .task { if ai.stand == nil, Finders.fixture == nil { await ai.refresh() } }
     }
 
