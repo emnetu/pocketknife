@@ -70,7 +70,9 @@ private final class FakeSite: URLProtocol, @unchecked Sendable {
         #expect(try size(file) == [960, 1280]); #expect(Pictures.properties(try Pictures.open(file))[kCGImagePropertyOrientation] as? Int == 1)
         #expect(try Data(contentsOf: photo) == before)
         let new = try Pixels(Pictures.upright(Pictures.open(file), name: "")).colour, old = try Pixels(Pictures.upright(Pictures.open(photo), name: "")).colour
-        for c in 0..<3 { #expect(abs(Int(new[(640 * 960 + 480) * 3 + c]) - Int(old[(80 * 120 + 60) * 3 + c])) < 4) }
+        // Both are one flat colour, and it has to stay that colour overall.
+        func average(_ d: Data, _ c: Int) -> Double { stride(from: c, to: d.count, by: 3).reduce(0) { $0 + Double(d[$1]) } / Double(d.count / 3) }
+        for c in 0..<3 { #expect(abs(average(new, c) - average(old, c)) < 1.5) }
     }
 
     @Test func seeThroughPicturesStaySeeThrough() async throws {
