@@ -377,7 +377,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
             await press(window, "Undo"); let back = await sees(window, "put back"); check(back && there() == before, "Batch Rename: Undo puts the names back")
             if Writer.macProblem == nil {
                 let scan = root.appendingPathComponent("Scan 14.txt"); try? Data("Lease agreement between Åse Reed and Harbour Homes, starting June 2027. The rent is 9,400 kronor a month.".utf8).write(to: scan)
-                await open(window, "batch-rename", [scan]); await press(window, "Suggest Names"); let ok = await sees(window, "Names from the words inside", seconds: 25)
+                await open(window, "batch-rename", [scan]); await press(window, "Suggest Names"); let ok = await sees(window, "Names from what’s in them", seconds: 25)
                 let new = await sees(window, ", Lease ")
                 // The list is worked out again after the names arrive, so it's waited for on its own.
                 let said = words(window), right = ok && new && said.contains { $0.contains("Lease") && $0.contains(".txt") }; check(right, "Batch Rename: a name from inside. \(said.first { $0.contains("Scan 14.txt") } ?? "")" + (right ? "" : ". On screen: \(said.prefix(40))")); photo(window, "batch-rename-ideas", pictures)
