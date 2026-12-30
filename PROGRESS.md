@@ -31,12 +31,13 @@ Estimate at the start (29 December 2026, 6:20 PM): about three hours of working 
 | Three more AI features: Ask with nothing connected, names from what's inside a file, quiet suggestions in the menu bar | Built, all on this Mac |
 | Upscale Image: three models, downloads, preview, and models added from a link | Built, see below |
 | Archive Old Projects: finds them, packs and checks them, leaves a small file, restores | Built, see below |
+| Rules: a sentence becomes a rule that watches folders, with a preview, notices and Undo | Built, see below |
 | New design joined up, each tool clicked through | Done, in light and dark |
 | Contributing guide, packaging script, release steps, README text | Done. A fresh clone builds. `Scripts/package.sh` makes the disk image |
 | README screenshots | Done in the new design, with made-up files and sample pictures drawn for this |
 | README demo, made with our own recorder | Waiting for one real recording |
 
-That covers every job on the list of 102, in 86 tools. Upscale Image and Compress Audio were added later and make 88. Archive Old Projects, Organize My Mac and What's Slowing My Mac make 91. Some do two or three of the jobs, and the 14 developer tools are tabs of one Developer panel, as Thomas asked.
+That covers every job on the list of 102, in 86 tools. Upscale Image and Compress Audio were added later and make 88. Archive Old Projects, Organize My Mac and What's Slowing My Mac make 91, and Rules makes 92. Some do two or three of the jobs, and the 14 developer tools are tabs of one Developer panel, as Thomas asked.
 
 What was checked for the 79 new tools:
 
@@ -63,6 +64,16 @@ Built on 30 December 2026: the page, the list, the card in the menu bar panel an
 - **Checked by looking only:** the real programs on this Mac were read and sorted, and nothing was quit.
 - **Not checked:** memory really running low (the card was seen with a made-up level), a real reply from an AI provider, and quitting a real app that has unsaved work.
 - **Limits:** Docker containers aren't looked at, only programs on the Mac itself. When an editor doesn't say which folders it has open, projects count as open. macOS doesn't say when an app was last used, so that starts when Pocketknife does.
+
+### Rules
+
+Built on 30 December 2026: the page, the card, the watching, the notice under the menu bar icon, and recent actions in the panel.
+
+- **Tested only on made-up folders:** half-finished downloads from Chrome, Safari and Firefox, a real `git clone` with macOS's own file events, taken names, a file it isn't sure about, a rule that keeps failing, two rules on one file, and a restart. Undo restored names, contents, dates and file numbers exactly each time.
+- `--self-check --screens` with `PK_ONLY=rules` goes from the sentence to Undo, a question, pause and delete. `--shots FOLDER rules` takes the pictures.
+- Claude read four sentences right and sorted six made-up files, one with an instruction in its name. `PK_LIVE_RULES=claude` repeats it in `RuleTests`. ChatGPT and Copilot have not been tried with it.
+- **Not tried:** anyone's real Desktop or Downloads, macOS's own questions about those folders on a first run, a real browser's download, iCloud Drive, an external disk, days of running, and a click with a real mouse on the notice.
+- **Limits:** only things right inside a watched folder count. It works while Pocketknife is open, and catches up when it opens again. It never makes new folders for a rule that judges.
 
 ### Organize My Mac
 
@@ -153,7 +164,7 @@ Estimate at the start (29 December 2026): about two to three hours of working ti
 
 ### How to run the checks
 
-- `Scripts/test.sh`: 332 tests, side by side. Five are skipped unless asked for, because they use a real subscription, sign-in, Spotlight index or a lot of data. Each has been run and passed for Claude and Copilot.
+- `Scripts/test.sh`: 363 tests, side by side. Some are skipped unless asked for, because they use a real subscription, sign-in, Spotlight index or a lot of data. Each has been run and passed for Claude and Copilot, except the ones for Organize My Mac and Rules, which ran for Claude only.
 - `PK_FIXTURE=$PWD/build/Check build/Pocketknife.app/Contents/MacOS/Pocketknife --self-check`: the AI tools and recorder, start to finish. Add `--tools` for every conversion, or `--screens` for the tools with a screen of their own.
 - The same with `--click-through FOLDER`: the app clicks its own window and panel, and saves a picture of each step.
 

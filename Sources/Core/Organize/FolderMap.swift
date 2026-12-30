@@ -83,7 +83,8 @@ public struct FolderMap: Sendable {
     static let deepest = 5, most = 20_000, crowded = 800
 
     /// Reads names, sizes and dates. Nothing is opened, downloaded or changed.
-    public static func read(_ picked: URL, home: URL = .homeDirectory, limits: Limits = .standard, progress: @escaping @Sendable (Int) -> Void = { _ in }) async throws -> FolderMap {
+    /// - Parameter weighing: whether to add up what's inside projects and other whole folders. Rules only need to know the folders, and look often.
+    public static func read(_ picked: URL, home: URL = .homeDirectory, limits: Limits = .standard, weighing: Bool = true, progress: @escaping @Sendable (Int) -> Void = { _ in }) async throws -> FolderMap {
         let task = Task.detached(priority: .userInitiated) { () throws -> FolderMap in
             let before = getiopolicy_np(3, 1); setiopolicy_np(3, 1, 1); defer { setiopolicy_np(3, 1, before) }
             let home = home.resolvingSymlinksInPath().standardizedFileURL, root = try start(picked, home: home), isHome = root.path == home.path
@@ -131,7 +132,7 @@ public struct FolderMap: Sendable {
                 progress(items.count)
             }
             // What's whole is weighed side by side. Folders then add up what's in them.
-            let heavy = items.indices.filter { items[$0].isWhole && items[$0].isReadable && $0 != 0 }, sums = Sums(count: items.count)
+            let heavy = !weighing ? [] : items.indices.filter { items[$0].isWhole && items[$0].isReadable && $0 != 0 }, sums = Sums(count: items.count)
             let list = items
             await withTaskGroup(of: Void.self) { group in
                 var queue = heavy.makeIterator()

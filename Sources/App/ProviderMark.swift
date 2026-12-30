@@ -45,7 +45,7 @@ struct AILabel: View {
     init(_ title: String, _ provider: AIProvider?, filled: Bool = false, size: Double = 14) { self.title = title; self.provider = provider; self.filled = filled; self.size = size }
     var body: some View {
         HStack(spacing: 6) {
-            if filled { Image(systemName: "sparkles").font(.system(size: size - 1, weight: .semibold)).foregroundStyle(.white).accessibilityHidden(true) } else { ProviderMark(name: provider?.name, size: size) }
+            if filled { Image(systemName: "sparkles").font(.system(size: size - 1, weight: .semibold)).accessibilityHidden(true) } else { ProviderMark(name: provider?.name, size: size) }
             Text(title)
         }
     }

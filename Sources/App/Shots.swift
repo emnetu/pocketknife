@@ -74,6 +74,18 @@ import SwiftUI
                 if let m = organize.map, m.root.path != home.resolvingSymlinksInPath().path { print("wrong folder") }
                 AIModel.shared.stand = nil; PretendHome.putBack(); model.openTool = nil
             }
+            if only.hasPrefix("rules"), let (home, _) = try? await PretendRules.use(folder.deletingLastPathComponent().appendingPathComponent("rules-\(look)")) {
+                let rules = RulesModel.shared, notice = RuleNotice.shared, downloads = home.appendingPathComponent("Downloads"); AIModel.shared.stand = PretendRules.provider(); notice.lasts = 60; notice.anchor = { NSScreen.main.map { (NSRect(x: -3000, y: 900, width: 20, height: 20), $0) } }; rules.tell = { notice.show($0) }
+                model.openTool = Tools.find("rules"); await settle(1); shoot(window, "rules-start-\(look)", folder)
+                rules.sentence = "Keep my Downloads tidy"; rules.write(); await settle(2); shoot(window, "rules-card-\(look)", folder)
+                window.setContentSize(.init(width: 860, height: 560)); await settle(0.8); shoot(window, "rules-small-\(look)", folder); window.setContentSize(.init(width: 1060, height: 720))
+                rules.turnOn(); await settle(1); _ = try? PretendRules.drop("lease 2026.pdf", in: downloads); await settle(4.5); if let pane = notice.pane { shoot(pane, "rules-notice-\(look)", folder) }
+                _ = try? PretendRules.drop("scan0001.pdf", in: downloads); await settle(4.5); if let pane = notice.pane { shoot(pane, "rules-notice-asks-\(look)", folder) }
+                rules.sentence = "convert any HEIC I download to JPG"; AIModel.shared.stand = nil; AIModel.shared.alone = true; rules.write(); await settle(1.5); shoot(window, "rules-card-fixed-\(look)", folder); rules.turnOn(); await settle(1); _ = try? PretendRules.photo("IMG_1.heic", in: downloads); await settle(5)
+                AIModel.shared.alone = false; AIModel.shared.stand = PretendRules.provider(); await settle(0.6); shoot(window, "rules-list-\(look)", folder)
+                let panel = NSHostingView(rootView: PanelView(queue: model.queue) { _ in }.environmentObject(model)); let stage = Aside(contentRect: .init(x: -4000, y: 0, width: 348, height: 600), styleMask: [.borderless], backing: .buffered, defer: false); stage.isReleasedWhenClosed = false; stage.isOpaque = false; stage.backgroundColor = .clear; stage.appearance = NSApp.appearance; stage.contentView = panel; stage.setContentSize(panel.fittingSize); stage.setFrameOrigin(.init(x: -4000, y: 0)); stage.orderFrontRegardless(); await settle(1); shoot(stage, "rules-panel-\(look)", folder); stage.orderOut(nil)
+                notice.hide(); rules.tell = nil; await rules.stop(); AIModel.shared.stand = nil; model.openTool = nil
+            }
             if "home-drag".hasPrefix(only) || only == "home-drag" {
                 let over = NSHostingView(rootView: NavigationSplitView { Sidebar(queue: model.queue).navigationSplitViewColumnWidth(214) } detail: { HomeView(queue: model.queue).navigationTitle("Home").overlay { Unfolded(held: Array(files.prefix(1))) } }.environmentObject(model).environment(\.controlActiveState, .key))
                 over.sizingOptions = []; over.sceneBridgingOptions = [.toolbars, .title]; let stage = Self.stage(over); await settle(1.6); shoot(stage, "home-drag-\(look)", folder); stage.orderOut(nil)

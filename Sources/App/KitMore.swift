@@ -115,6 +115,13 @@ extension ToolScene {
             big("folder.fill", 40).offset(x: -41, y: -32)
             ForEach(0..<2, id: \.self) { i in HStack(spacing: 7) { big("folder.fill", 27, [Theme.color(.docs), Theme.color(.audio)][i]); Capsule().fill(faint).frame(width: [44.0, 32][i], height: 7) }.frame(width: 90, alignment: .leading).rotationEffect(.degrees(on ? 0 : [-5.0, 4][i])).offset(x: 40, y: [2.0, 34][i]) }
         }
+        case "rules": ZStack {
+            // A belt that keeps running: files ride along it and drop into the folder.
+            big("folder.fill", 58, Theme.color(.files)).shadow(color: .black.opacity(0.18), radius: 3, y: 2).offset(x: 62, y: 28)
+            ForEach(0..<3, id: \.self) { i in page(27, 35, [Theme.color(.images), Theme.color(.docs), Theme.color(.audio)][i], lines: 2).rotationEffect(.degrees(i == 2 ? (on ? 34 : 14) : 0)).offset(x: [-72.0, -33, 10][i] + (on ? 16 : 0), y: i == 2 ? (on ? 0 : -15) : -17) }
+            Capsule().fill(tint).frame(width: 118, height: 25).overlay { HStack(spacing: 12) { ForEach(0..<4, id: \.self) { _ in Circle().fill(.white).frame(width: 14).overlay { Capsule().fill(tint).frame(width: 9, height: 2.5) }.rotationEffect(.degrees(on ? 150 : 20)) } } }.shadow(color: .black.opacity(0.18), radius: 3, y: 2).offset(x: -34, y: 14)
+            big("arrow.right", 17).offset(x: -34, y: 42)
+        }
         case "ask": ZStack { bubble("Find my lease", true).offset(x: 24, y: -26); sheet(118, 42, radius: 12) { HStack(spacing: 9) { page(22, 29, lines: 2); lines([54, 36]) } }.offset(x: -12, y: on ? 18 : 22) }
         case "qr-code", "wifi-qr": if tool.id == "wifi-qr" { ZStack { big("wifi", 92).offset(x: -14, y: -4).scaleEffect(on ? 1.05 : 1); Mosaic2().frame(width: 38, height: 38).padding(5).background(.white, in: .rect(cornerRadius: 8, style: .continuous)).shadow(color: .black.opacity(0.2), radius: 4, y: 2).offset(x: 54, y: 30) } } else { ZStack { Mosaic2().frame(width: 72, height: 72).padding(8).background(.white, in: .rect(cornerRadius: 10, style: .continuous)).shadow(color: .black.opacity(0.18), radius: 5, y: 3); corners(on ? 118 : 126, on ? 98 : 104) } }
         case "screenshot": ZStack { RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color(red: 0.12, green: 0.32, blue: 0.42)).frame(width: 164, height: 104).shadow(color: .black.opacity(0.2), radius: 5, y: 3); Rectangle().fill(Color(red: 0.75, green: 0.93, blue: 0.98)).frame(width: on ? 118 : 88, height: on ? 76 : 58).overlay(Rectangle().strokeBorder(.white, style: .init(lineWidth: 2.5, dash: [6, 4]))); big("camera.fill", 32).scaleEffect(on ? 1.15 : 1); big("plus", 24, .white).shadow(color: .black, radius: 1).offset(x: on ? 59 : 44, y: on ? 38 : 29) }

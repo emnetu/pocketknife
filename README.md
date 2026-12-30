@@ -1,6 +1,6 @@
 # Pocketknife
 
-91 everyday tools for your Mac, in one free app. Convert a video, merge PDFs, cut out a background or clear out old files, from the menu bar or a right-click in Finder. The tools work on your Mac, and your files stay there.
+92 everyday tools for your Mac, in one free app. Convert a video, merge PDFs, cut out a background or clear out old files, from the menu bar or a right-click in Finder. The tools work on your Mac, and your files stay there.
 
 Built with Swift and Blood. Open source, no account, no analytics, no paid tier.
 
@@ -17,6 +17,7 @@ Built with Swift and Blood. Open source, no account, no analytics, no paid tier.
 - **Organize your whole Mac.** See a plan for tidier folders before anything moves, change it, then carry it out. Undo puts everything back. Projects move whole, and system and app folders are left alone.
 - **Put old projects away.** Archive Old Projects packs a project you've stopped using, checks the copy, and leaves a small file in its place. Open that file to get the project back.
 - **AI that sets things up for you to approve.** It finds files, picks the right tool and proposes a cleanup. It never deletes, moves or renames anything itself.
+- **Rules that keep going.** Type "keep my Downloads tidy" or "convert any HEIC I download to JPG". You see the rule and what it would do, and turn it on. The AI only picks among your folders and the app does the moving, shown under the menu bar icon with Undo. If it isn't sure, it asks.
 
 | | |
 | --- | --- |
@@ -36,7 +37,7 @@ The files in these pictures are made up.
 | Images | Beautify Screenshot, Blur Faces, Color Picker, Compress Images, Convert Images, Mark Up, Remove Background, Remove Metadata, Resize Images, Rotate Images, Screenshot, Upscale Image, Watermark |
 | Docs | Add Password, Compress PDF, Convert Documents, Crop PDF, Extract Text, Fill & Sign, Images to PDF, Make PDF Searchable, Merge PDFs, Organize PDF, PDF to Images, PDF to Word, PowerPoint & Excel to PDF, Redact, Remove Password, Scan Document, Split PDF, Web Page to PDF, Word to PDF |
 | Text and speech | Ask a Document, Capture Text, Case Converter, Summarize, Text to Speech, Transcribe, Translate, Word Counter |
-| Files | Archive Old Projects, Ask, Batch Rename, Find Duplicates, Free Up Space, Organize Downloads, Organize My Mac, QR Code, Screenshot Sweep, Storage Explorer, Unzip, Zip |
+| Files | Archive Old Projects, Ask, Batch Rename, Find Duplicates, Free Up Space, Organize Downloads, Organize My Mac, QR Code, Rules, Screenshot Sweep, Storage Explorer, Unzip, Zip |
 | Mac | Battery Health, Clean Keyboard, Clipboard History, Dead Pixel Test, Disk Speed Test, Display Control, Eject All Disks, Fix “App Is Damaged”, Hidden Settings, Keep Awake, Login Items, Mouse Fixes, Network Speed Test, Presentation Mode, Reset Permissions, Uninstall App, What’s Slowing My Mac, Wi-Fi Password & QR |
 | Developer | One panel with 14 tabs: Base64, CSV and JSON, Clean Links, Coordinate Picker, Diff Checker, Hash Generator, JSON Formatter, JWT Decoder, Lorem Ipsum, Password Generator, Regex Tester, Timestamp Converter, UUID Generator, Unicode Inspector |
 

@@ -11,7 +11,7 @@ import SwiftUI
     @Published var problems: [String: String] = [:]
     @AppStorage("aiProvider", store: Kept.store) private var chosen = ""
     /// Previews and tests put a stand-in here.
-    var stand: AIProvider?
+    var stand: AIProvider? { willSet { objectWillChange.send() } }
 
     /// Checks use this to act as someone who has connected nothing, without touching the real choice.
     var alone = false

@@ -201,7 +201,27 @@ import SwiftUI
         _ = await click(panel, "JPEG")
         let beside = photo1.deletingPathExtension().appendingPathExtension("jpg")
         check(await wait { FileManager.default.fileExists(atPath: beside.path) }, "Panel: a dropped picture converts beside the original")
+        await rules(root)
         return failures == 0 ? 0 : 1
+    }
+
+    /// A rule running as it does in the real app: macOS's own file events, the app's own wiring, and the notice under the real menu bar icon.
+    private static func rules(_ root: URL) async {
+        let rules = RulesModel.shared, notice = RuleNotice.shared, disk = FileManager.default, down = root.appendingPathComponent("Rule Downloads", isDirectory: true), papers = root.appendingPathComponent("Rule Papers", isDirectory: true)
+        for folder in [down, papers] { try? disk.createDirectory(at: folder, withIntermediateDirectories: true) }
+        await rules.use(root, place: root.appendingPathComponent("Rules", isDirectory: true)) { _ in throw CocoaError(.featureUnsupported) }; rules.start(); await settle(500)
+        rules.draft = .init(rule: Rule(words: "put new PDFs in Rule Papers", name: "Papers", folders: [down], match: .init(kinds: [.pdf]), action: .move(to: papers, makes: false)), words: "put new PDFs in Rule Papers")
+        rules.turnOn(); check(await wait(4) { rules.state.rules.count == 1 && rules.draft == nil }, "Rules: a rule turns on. \(rules.note ?? "")")
+        let was = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        try? Data("made up".utf8).write(to: down.appendingPathComponent("lease.pdf"))
+        let moved = await wait(15) { disk.fileExists(atPath: papers.appendingPathComponent("lease.pdf").path) && notice.pane?.isVisible == true }; check(moved, "Rules: a new file is moved, and the notice appears"); await settle(400)
+        if let pane = notice.pane, let (icon, screen) = notice.anchor() {
+            let gap = icon.minY - pane.frame.maxY; photo(pane, "rule-notice")
+            check(gap >= 0 && gap < 20 && screen.frame.contains(pane.frame) && abs(pane.frame.midX - icon.midX) < pane.frame.width, "Rules: the notice sits right under the menu bar icon. Gap \(Int(gap)), \(Int(pane.frame.midX - icon.midX)) to the side")
+            check(!pane.isKeyWindow && NSWorkspace.shared.frontmostApplication?.processIdentifier == was, "Rules: the notice takes neither the keyboard nor the front")
+            if await click(pane, "Undo") { let back = await wait(6) { disk.fileExists(atPath: down.appendingPathComponent("lease.pdf").path) && !disk.fileExists(atPath: papers.appendingPathComponent("lease.pdf").path) }; check(back, "Rules: one click on Undo in the notice puts it back") }
+        } else { check(false, "Rules: no notice, or no menu bar icon to put it under") }
+        await rules.stop(); notice.hide()
     }
 
     private static func remove(_ window: NSWindow, _ folder: URL, _ before: [String], _ name: String) async {

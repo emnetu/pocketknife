@@ -1,7 +1,7 @@
 import Foundation
 
 /// Moves things one at a time and writes each step down before it happens, so everything can be put back exactly,
-/// even after a restart or a crash halfway. Nothing is ever replaced, copied or deleted.
+/// even after a restart or a crash halfway. Nothing is ever copied or deleted, and nothing takes a name that's in use.
 ///
 ///     let log = try MoveLog(tool: "organize-mac", title: "Home")
 ///     try log.make(folder: projects)
@@ -19,7 +19,7 @@ public final class MoveLog: @unchecked Sendable {
 
     /// One line of the log. Every field after `kind` is only there when that kind needs it, so new kinds can be added.
     struct Line: Codable, Equatable, Sendable {
-        enum Kind: String, Codable { case began, made, moved, emptied, trashed, dated, ended, undone }
+        enum Kind: String, Codable { case began, made, moved, emptied, trashed, dated, ended, undone, added, replaced }
         var kind: Kind
         var id: UUID?, tool: String?, title: String?, date: Date?
         /// Where it was, and where it went.
@@ -48,7 +48,7 @@ public final class MoveLog: @unchecked Sendable {
         handle = try FileHandle(forWritingTo: file)
         try write(Line(kind: .began, id: id, tool: tool, title: title, date: .now))
     }
-    private static func toTrash(_ url: URL) throws -> URL {
+    static func toTrash(_ url: URL) throws -> URL {
         var place: NSURL?
         try FileManager.default.trashItem(at: url, resultingItemURL: &place)
         guard let place = place as URL? else { throw Refused("macOS wouldn’t move it.") }
@@ -108,9 +108,44 @@ public final class MoveLog: @unchecked Sendable {
         try write(Line(kind: .trashed, from: folder.path, to: place.path, inode: info.st_ino))
     }
 
+    /// Puts a file the app just made in its place. It has to be on the same disk. Undo sends it to the Trash.
+    /// Returns where it went: a name that's taken gets a number.
+    @discardableResult public func add(_ file: URL, in folder: URL, name: String, extension ext: String) throws -> URL {
+        if let why = limits.refusal(into: folder) { throw Refused(why) }
+        var info = stat(), there = stat()
+        guard lstat(file.path, &info) == 0, stat(folder.path, &there) == 0 else { throw Refused("The new file can’t be found.") }
+        guard info.st_dev == there.st_dev else { throw Refused("That folder is on another disk.") }
+        try date(folder)
+        for n in 1...9_999 {
+            let to = folder.appendingPathComponent((n == 1 ? name : "\(name) \(n)") + (ext.isEmpty ? "" : ".\(ext)"))
+            if Self.exists(to) { continue }
+            try write(Line(kind: .added, to: to.path, inode: info.st_ino, device: info.st_dev))
+            switch Mover.rename(file, to) {
+            case 0: return to
+            case EEXIST: continue
+            case EACCES, EPERM, EROFS: throw Refused("macOS didn’t allow it.")
+            default: throw Refused("The new file couldn’t be saved.")
+            }
+        }
+        throw Refused("Too many files are already called “\(name)”.")
+    }
+
+    /// Puts a file in the Trash because a new one took its place. Undo brings back that very file.
+    public func putAway(replaced original: URL) throws {
+        if let why = limits.refusal(original.path) { throw Refused(why) }
+        var info = stat()
+        guard lstat(original.path, &info) == 0 else { throw Refused("It can’t be found.") }
+        try date(original.deletingLastPathComponent())
+        try write(Line(kind: .replaced, from: original.path, inode: info.st_ino, device: info.st_dev))
+        let place: URL
+        do { place = try trash(original) } catch { throw Refused("macOS wouldn’t move the original to the Trash.") }
+        try write(Line(kind: .trashed, from: original.path, to: place.path, inode: info.st_ino, device: info.st_dev))
+    }
+
     /// Finder's own notes about how a folder looks don't count as something in it.
     static func isEmpty(_ folder: URL) -> Bool { (try? FileManager.default.contentsOfDirectory(atPath: folder.path))?.allSatisfy { [".DS_Store", ".localized"].contains($0) } ?? false }
     static func exists(_ url: URL) -> Bool { var info = stat(); return lstat(url.path, &info) == 0 }
+    static func exists(path: String) -> Bool { exists(URL(fileURLWithPath: path)) }
     static func `is`(_ path: String, _ line: Line) -> Bool { var info = stat(); return lstat(path, &info) == 0 && info.st_ino == line.inode && info.st_dev == line.device }
 
     /// Closes the log. A log that was never closed can still be undone.
@@ -133,6 +168,8 @@ public struct MoveRecord: Identifiable, Sendable {
 
     /// What went where, in the order it happened.
     public var moves: [(from: URL, to: URL)] { lines.compactMap { line in line.kind == .moved ? line.from.flatMap { a in line.to.map { (URL(fileURLWithPath: a), URL(fileURLWithPath: $0)) } } : nil } }
+    /// The files it made, where they were put.
+    public var added: [URL] { Dictionary(lines.filter { $0.kind == .added }.map { ($0.inode, $0) }, uniquingKeysWith: { $1 }).values.compactMap { $0.to.map { URL(fileURLWithPath: $0) } }.sorted { $0.path < $1.path } }
     /// Whether everything went back.
     public var isUndone: Bool { lines.last { $0.kind == .undone }?.left == 0 }
 
@@ -174,11 +211,14 @@ public struct MoveRecord: Identifiable, Sendable {
     }
 
     /// Takes every step back, the last one first. It can be run again if something was in the way.
-    public func undo() async -> Undone {
-        await Task.detached(priority: .userInitiated) { reverse() }.value
+    /// - Parameter trash: where files the app made go. Only tests change this.
+    public func undo(trash: (@Sendable (URL) throws -> URL)? = nil) async -> Undone {
+        await Task.detached(priority: .userInitiated) { reverse(trash ?? MoveLog.toTrash) }.value
     }
-    private func reverse() -> Undone {
-        var result = Undone()
+    /// The same, right away.
+    @discardableResult func back(_ trash: (@Sendable (URL) throws -> URL)? = nil) -> Undone { reverse(trash ?? MoveLog.toTrash) }
+    private func reverse(_ trash: (URL) throws -> URL) -> Undone {
+        var result = Undone(), taken = Set<UInt64>()
         // Someone may have used a folder since. Then its new date is the true one, and it stays.
         let used = Set(lines.compactMap { line -> String? in
             guard line.kind == .ended, let path = line.to, let from = line.from else { return nil }
@@ -207,6 +247,25 @@ public struct MoveRecord: Identifiable, Sendable {
                 if let i = line.inode, let place = inTrash[i], MoveLog.is(place, line), Mover.rename(URL(fileURLWithPath: place), URL(fileURLWithPath: from)) == 0 { continue }
                 // The Trash has been emptied since, so an empty folder is made again.
                 try? FileManager.default.createDirectory(atPath: from, withIntermediateDirectories: true); if let mode = line.mode { chmod(from, mode) }
+            case .replaced:
+                guard let from = line.from, !MoveLog.is(from, line) else { continue }
+                // If it stopped between the move and writing it down, it's in the usual place under its own name.
+                let usual = (try? FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: nil, create: false))?.appendingPathComponent((from as NSString).lastPathComponent).path
+                guard let place = [line.inode.flatMap { inTrash[$0] }, usual].compactMap({ $0 }).first(where: { MoveLog.is($0, line) }) else { result.left.append(.init(path: from, why: "The original isn’t in the Trash any more.")); continue }
+                let home = URL(fileURLWithPath: from).deletingLastPathComponent()
+                if !MoveLog.exists(home) { try? FileManager.default.createDirectory(at: home, withIntermediateDirectories: true) }
+                switch Mover.rename(URL(fileURLWithPath: place), URL(fileURLWithPath: from)) {
+                case 0: result.back += 1
+                case EEXIST: result.left.append(.init(path: from, why: "Something else now has its old name."))
+                default: result.left.append(.init(path: from, why: "macOS wouldn’t bring it back from the Trash."))
+                }
+            case .added:
+                // Only the last place it was given counts. The ones before were taken.
+                guard let to = line.to, let i = line.inode, taken.insert(i).inserted, !isUndone else { continue }
+                // Without the original back, the new file is the only copy, so it stays.
+                guard !lines.contains(where: { $0.kind == .replaced && !($0.from.map(MoveLog.exists(path:)) ?? false) }) else { result.kept.append(to); continue }
+                guard MoveLog.is(to, line) else { if MoveLog.exists(path: to) || !lines.contains(where: { $0.kind == .ended }) { continue }; result.left.append(.init(path: to, why: "The new file has been moved or deleted since.")); continue }
+                if (try? trash(URL(fileURLWithPath: to))) == nil { result.left.append(.init(path: to, why: "macOS wouldn’t move the new file to the Trash.")) }
             case .dated:
                 guard let from = line.from, let s = line.seconds, let n = line.nanoseconds, !used.contains(from) else { continue }
                 var info = stat()

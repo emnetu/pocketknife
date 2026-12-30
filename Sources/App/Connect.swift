@@ -5,7 +5,7 @@ import SwiftUI
 
 /// What an AI does in each place it's used, and exactly what it's sent there.
 enum AIUse: String, CaseIterable, Identifiable {
-    case ask, freeUp = "free-up-space", slow = "slow-mac", organize = "organize-mac", document = "summarize"
+    case ask, freeUp = "free-up-space", slow = "slow-mac", organize = "organize-mac", rules, document = "summarize"
     var id: String { rawValue }
     var tool: Tool? { Tools.find(rawValue) }
     var name: String { self == .document ? "Summarize and Ask a Document" : tool?.name ?? "Ask" }
@@ -15,6 +15,7 @@ enum AIUse: String, CaseIterable, Identifiable {
         case .freeUp: "Let an AI choose what could go"
         case .slow: "Let an AI explain what’s running"
         case .organize: "Get better suggestions"
+        case .rules: "Say it any way you like"
         }
     }
     var note: String {
@@ -22,6 +23,7 @@ enum AIUse: String, CaseIterable, Identifiable {
         case .ask, .document: "A connected AI follows longer requests in your own words."
         case .freeUp: "You see every pick, and nothing moves until you say so."
         case .slow: "It says what each program is for. You decide what to quit."
+        case .rules: "It turns your sentence into a rule. You see what it would do before you turn it on."
         case .organize: "It works out which folders belong together. You see it all before anything moves."
         }
     }
@@ -31,6 +33,7 @@ enum AIUse: String, CaseIterable, Identifiable {
         case .freeUp: "Names, folders, sizes and dates of up to 200 files."
         case .slow: "Names, commands, projects and load of programs. Passwords and keys are taken out first."
         case .organize: "Names, folders, sizes, dates and kinds of up to 260 items, and what you ask about them."
+        case .rules: "Your sentence and the names of your folders. Rules that judge also send names, sizes, dates and kinds of new files as they arrive, and a few file names from each folder."
         case .document: "Nothing, unless you pick it for a document. Then the text in it."
         }
     }
@@ -97,7 +100,7 @@ struct AISettings: View {
                     AITile()
                     VStack(spacing: 4) {
                         Text(ai.provider.map { "\($0.name) is connected" } ?? "Connect an AI").font(.system(size: 20, weight: .bold)).foregroundStyle(.primary)
-                        Text(ai.provider == nil ? "\(AppInfo.name) works without one. The sparkle shows where one can help." : "Its logo shows where it helps. It only runs when you ask.")
+                        Text(ai.provider == nil ? "\(AppInfo.name) works without one. The sparkle shows where one can help." : "Its logo shows where it helps.")
                             .font(.system(size: 13)).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                     }
                 }.frame(maxWidth: 400).frame(maxWidth: .infinity).padding(.top, 6).padding(.bottom, 12).accessibilityElement(children: .combine)

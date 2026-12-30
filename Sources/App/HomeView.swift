@@ -90,7 +90,7 @@ struct Latest: View {
             Button { model.attached = [item.url] } label: {
                 Color.clear.overlay(alignment: isPage ? .top : .center) {
                     // A page stands in the card and runs on below it. Filling the card with one would only show its margin.
-                    if let look, isPage { Image(decorative: look.image, scale: 1).resizable().aspectRatio(contentMode: .fit).frame(width: big ? 330 : 118).clipShape(.rect(cornerRadius: 3)).shadow(color: .black.opacity(0.22), radius: big ? 9 : 5, y: 2).padding(.top, big ? 18 : 10) }
+                    if let look, isPage { Image(decorative: look.image, scale: 1).resizable().frame(width: big ? 330 : 118, height: (big ? 330 : 118) * CGFloat(look.image.height) / CGFloat(look.image.width)).clipShape(.rect(cornerRadius: 3)).shadow(color: .black.opacity(0.22), radius: big ? 9 : 5, y: 2).padding(.top, big ? 18 : 10) }
                     else if let look, look.image.width > 64 { Image(decorative: look.image, scale: 1).resizable().aspectRatio(contentMode: .fill) } else { Image(nsImage: item.url.icon).resizable().aspectRatio(contentMode: .fit).frame(height: big ? 110 : 52) } }
                     .frame(height: alone ? 170 : big ? nil : 84).frame(maxHeight: .infinity).background(Theme.well).clipped().contentShape(.rect)
             }.buttonStyle(.plain).accessibilityLabel("\(item.what), \(item.url.lastPathComponent)").accessibilityHint("Shows everything you can do with it")
