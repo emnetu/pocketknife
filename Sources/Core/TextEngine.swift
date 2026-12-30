@@ -31,10 +31,26 @@ struct ExtractText: Engine {
 
 /// Reads the words in a picture, on this Mac.
 enum Reader {
+    /// macOS sometimes refuses text recognition when several programs ask at once, or right after an update while it
+    /// prepares its models. Another try a moment later works, and the processor alone is the last resort.
+    static func perform(_ request: VNImageBasedRequest, on image: CGImage) throws {
+        for attempt in 1...4 {
+            try Task.checkCancellation()
+            do { return try VNImageRequestHandler(cgImage: image).perform([request]) } catch {
+                guard attempt < 4 else { throw Problem("macOS couldn't read this picture just now. Try again in a moment.") }
+                if attempt == 3 {
+                    for (stage, devices) in (try? request.supportedComputeStageDevices) ?? [:] {
+                        if let cpu = devices.first(where: { if case .cpu = $0 { true } else { false } }) { request.setComputeDevice(cpu, for: stage) }
+                    }
+                } else { Thread.sleep(forTimeInterval: Double(attempt) * 0.4) }
+            }
+        }
+    }
+
     static func text(in image: CGImage) throws -> String {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate; request.usesLanguageCorrection = true; request.automaticallyDetectsLanguage = true
-        try VNImageRequestHandler(cgImage: image).perform([request])
+        try perform(request, on: image)
         var result = "", last: CGRect?
         for line in request.results ?? [] {
             guard let words = line.topCandidates(1).first?.string else { continue }

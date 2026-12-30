@@ -35,7 +35,7 @@ public enum Helper {
             defer { watchdog?.cancel() }
             if let into, let input {
                 // Off to the side: a full pipe would block, and a program that quits early mustn't take the app with it.
-                fcntl(into.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+                _ = fcntl(into.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
                 Task.detached { try? into.fileHandleForWriting.write(contentsOf: input); try? into.fileHandleForWriting.close() }
             }
             async let errors: String = Task.detached {

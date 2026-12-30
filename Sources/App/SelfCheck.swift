@@ -129,10 +129,14 @@ import Registry
             let bits = NSBitmapImageRep(data: mug.tiffRepresentation!)!
             try save("Mug.jpg", bits.representation(using: .jpeg, properties: [.compressionFactor: 1])!); try save("Mug.png", bits.representation(using: .png, properties: [:])!)
             try save("Notes.md", Data("# Notes\n\n- One\n- **Two**\n\n| A | B |\n| - | - |\n| 1 | 2 |\n".utf8))
-            let make = [("convert-documents", "md", "docx"), ("images-to-pdf", "png", "pdf")].compactMap { id, from, to in model.run(Tools.find(id)!, [files[from]!], id == "images-to-pdf" ? [:] : ["format": .text(to)], to: .folder(box)) }
+            try save("Clip.srt", Data("1\n00:00:00,100 --> 00:00:00,900\nHello\n".utf8))
+            // Two pages with wide margins, so there's something to split and to crop.
+            let make = [model.run(Tools.find("convert-documents")!, [files["md"]!], ["format": .text("docx")], to: .folder(box)), model.run(Tools.find("images-to-pdf")!, [files["png"]!, files["jpg"]!], ["page": .text("a4")], to: .folder(box)), model.run(Tools.find("zip")!, [files["md"]!, files["srt"]!], to: .folder(box))].compactMap { $0 }
             await wait { make.allSatisfy { !$0.isActive } }
             for job in make { guard let url = job.outputs.first?.url else { check(false, "Making samples: \(job.detail)"); return }; files[url.pathExtension] = url }
         } catch { check(false, "Making samples: \(error)"); return }
+        let faces = root.appendingPathComponent("Pair.png")
+        if let drawn = Samples.faces(), let png = NSBitmapImageRep(cgImage: drawn).representation(using: .png, properties: [:]) { try? png.write(to: faces) }
         let before = files.mapValues { try? Data(contentsOf: $0) }
 
         // Finder: everything its menu offers for each file, and for several at once.
@@ -140,6 +144,7 @@ import Registry
             let menu = FileMenu(urls: urls)
             for item in menu.convert.flatMap(\.items) + menu.actions {
                 guard case let action? = FileAction(item.action) else { check(false, "\(label): \(item.action) isn’t known"); continue }
+                if action == .open { continue }
                 if case .tool(let id) = action, Tools.find(id)?.runsInQueue != true { continue }
                 let known = Set(model.queue.jobs.map(\.id))
                 model.perform(item.action, on: item.paths)
@@ -148,12 +153,18 @@ import Registry
                 check(!jobs.isEmpty && jobs.allSatisfy { $0.state == .done && $0.outputs.allSatisfy { exists($0.url) && $0.url.deletingLastPathComponent().path == urls[0].deletingLastPathComponent().path } }, "Finder, \(label), \(item.title): \(jobs.map(\.detail).joined(separator: "; "))")
             }
         }
-        for ext in ["mov", "wav", "jpg", "png", "md", "docx", "pdf"] { await finder([files[ext]!], files[ext]!.lastPathComponent) }
+        for ext in ["mov", "wav", "jpg", "png", "md", "docx", "pdf", "zip"] { await finder([files[ext]!], files[ext]!.lastPathComponent) }
         await finder([files["jpg"]!, files["png"]!, files["pdf"]!], "a mixed selection")
+        await finder([files["mov"]!, files["srt"]!], "a video and its subtitles")
+        await finder([files["mov"]!, files["wav"]!], "a video and a song")
+        await finder([box], "a folder")
 
         // The window: each tool with its own first settings, into a results folder.
         for tool in Tools.ready where tool.runsInQueue {
-            let fit = files.values.filter { tool.accepts.contains(FileKind(url: $0)) }.sorted { $0.path < $1.path }
+            var fit = files.values.filter { tool.accepts.contains(FileKind(url: $0)) }.sorted { $0.path < $1.path }
+            if tool.id == "blur-faces" { fit = [faces] }
+            if tool.id == "merge-videos" { fit += fit }
+            if tool.id == "replace-audio" { fit = [files["mov"]!, files["wav"]!] }
             let jobs = model.start(tool, fit, tool.defaults, to: .folder(out))
             await wait { jobs.allSatisfy { !$0.isActive } }
             check(jobs.count == (tool.joins ? 1 : fit.count) && jobs.allSatisfy { $0.state == .done && $0.outputs.allSatisfy { exists($0.url) && $0.url.path.hasPrefix(out.path) } }, "Window, \(tool.name): \(jobs.map(\.detail).joined(separator: "; "))")

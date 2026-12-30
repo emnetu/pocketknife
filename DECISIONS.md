@@ -2,6 +2,21 @@
 
 Newest first. Each entry: what was chosen, what was rejected, and why.
 
+## Finder's menu keeps five quick actions and a More item
+With over 40 tools, a photo now fits more than a dozen of them. More opens the window with the files in hand, showing only tools that can use them. Rejected a longer menu.
+
+## Hidden details are cut out of JPEG and PNG files, not re-saved
+The file is copied piece by piece, keeping only the parts that draw the picture, so every pixel stays the same and anything unknown is left behind. That includes the second picture phones add after the first, which has its own location. Other formats are saved again from their pixels.
+
+## Blurred faces are rebuilt from six blocks
+A plain blur can be partly undone. Each face is reduced to about 6 by 7 averages and drawn from those, and the old thumbnail is dropped. Both of macOS's face detectors run, because a missed face is the costly mistake.
+
+## Lighter PDFs use a Quartz filter
+PDFKit's own "optimize images" option changed nothing in a test file, while a filter took it from 15 MB to 222 KB and kept its text and links. Rejected redrawing pages as pictures, which would lose both.
+
+## Unzipped files keep macOS's download warning
+macOS checks apps from a download before they first open, and `bsdtar` drops the mark that triggers it. The app copies the mark onto everything it unpacks, or unpacks nothing.
+
 ## The recorder keeps everything apart until you save
 Screen, camera, microphone, Mac sound and pointer are separate files, and the edit is a small list beside them, so any zoom can change later. One drawing routine makes the preview, the saved video and the tests. Rejected burning zooms in while recording: it can't be undone and costs frames.
 

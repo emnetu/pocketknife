@@ -40,7 +40,7 @@ public struct CopilotProvider: AIProvider {
         process.environment = cli.environment
         process.currentDirectoryURL = folder
         process.standardInput = input; process.standardOutput = output; process.standardError = FileHandle.nullDevice
-        fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+        _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
         try process.run()
         let timer = Task { try await Task.sleep(for: .seconds(seconds)); process.terminate() }
         defer {

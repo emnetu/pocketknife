@@ -21,10 +21,13 @@ struct Media: Equatable, Sendable {
     var duration = 0.0
     var video: String?, audio: String?
     var isHDR = false, isEightBit420 = true, hasCover = false, isDeepSound = false
+    /// Size as people see it, after any rotation. `rate` is written the way FFmpeg wants it, such as 30000/1001.
+    var width = 0, height = 0, rate = "30", transfer: String?
 
     static func read(_ url: URL) async throws -> Media {
         struct Reply: Decodable {
-            struct Stream: Decodable { var codec_type: String?, codec_name: String?, color_transfer: String?, pix_fmt: String?, bits_per_raw_sample: String?; var disposition: [String: Int]? }
+            struct Stream: Decodable { var codec_type: String?, codec_name: String?, color_transfer: String?, pix_fmt: String?, bits_per_raw_sample: String?, width: Int?, height: Int?, avg_frame_rate: String?; var disposition: [String: Int]?, side_data_list: [Side]? }
+            struct Side: Decodable { var rotation: Double? }
             struct Container: Decodable { var duration: String? }
             var streams: [Stream]?, format: Container?
         }
@@ -35,12 +38,18 @@ struct Media: Equatable, Sendable {
         let reply = try JSONDecoder().decode(Reply.self, from: Data(text.all.utf8))
         // Cover art in an audio file is listed as a video stream.
         let picture = reply.streams?.first { $0.codec_type == "video" && $0.disposition?["attached_pic"] != 1 }
-        return Media(duration: Double(reply.format?.duration ?? "") ?? 0, video: picture?.codec_name,
+        var media = Media(duration: Double(reply.format?.duration ?? "") ?? 0, video: picture?.codec_name,
                      audio: reply.streams?.first { $0.codec_type == "audio" }?.codec_name,
                      isHDR: ["smpte2084", "arib-std-b67"].contains(picture?.color_transfer ?? ""),
                      isEightBit420: ["yuv420p", "yuvj420p", "nv12"].contains(picture?.pix_fmt ?? ""),
                      hasCover: picture == nil && reply.streams?.contains { $0.codec_type == "video" } == true,
                      isDeepSound: (reply.streams?.first { $0.codec_type == "audio" }?.bits_per_raw_sample.flatMap(Int.init) ?? 16) > 16)
+        let turned = abs(picture?.side_data_list?.compactMap(\.rotation).first ?? 0).truncatingRemainder(dividingBy: 180) == 90
+        media.width = (turned ? picture?.height : picture?.width) ?? 0; media.height = (turned ? picture?.width : picture?.height) ?? 0
+        media.transfer = picture?.color_transfer
+        let rate = (picture?.avg_frame_rate ?? "").split(separator: "/").compactMap { Double($0) }
+        if rate.count == 2, rate[1] > 0, (1...240).contains(rate[0] / rate[1]) { media.rate = picture?.avg_frame_rate ?? "30" }
+        return media
     }
 
     func arguments(for format: Format) throws -> [String] {

@@ -20,8 +20,11 @@ public enum Placer {
     }
 
     public static func place(_ file: URL, in folder: URL, name: String, extension ext: String) throws -> URL {
+        var isFolder: ObjCBool = false
+        FileManager.default.fileExists(atPath: file.path, isDirectory: &isFolder)
         for n in 1...9_999 {
-            let target = folder.appendingPathComponent(n == 1 ? name : "\(name) \(n)").appendingPathExtension(ext)
+            // Built in one go: adding the extension afterwards turns "Trip" into a folder address if a folder "Trip" exists.
+            let target = folder.appendingPathComponent((n == 1 ? name : "\(name) \(n)") + (ext.isEmpty ? "" : ".\(ext)"), isDirectory: isFolder.boolValue)
             // RENAME_EXCL refuses an existing name in one step, so nothing can slip in between a check and the move.
             if renamex_np(file.path, target.path, UInt32(RENAME_EXCL)) == 0 { return target }
             switch errno {
