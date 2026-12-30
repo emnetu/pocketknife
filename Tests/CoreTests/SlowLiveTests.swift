@@ -7,7 +7,7 @@ import Testing
     /// Prints what would be said about this Mac. It only looks. PK_LOOK=1
     @Test(.enabled(if: ProcessInfo.processInfo.environment["PK_LOOK"] != nil)) func look() async {
         var around = Surroundings(); around.apps = await Surroundings.running(); around.front = await MainActor.run { NSWorkspace.shared.frontmostApplication?.bundleURL?.path }
-        var watch = Watch(), list: [Running] = []
+        var watch = LoadWatch(), list: [Running] = []
         for i in 0..<3 {
             let start = Date.now; (list, watch) = await Surroundings.look(around, watch); print("look \(i): \(Int(-start.timeIntervalSinceNow * 1000)) ms")
             if i < 2 { try? await Task.sleep(for: .seconds(11)) }

@@ -10,15 +10,17 @@ extension Surroundings {
     }
 
     /// What's running, sorted. The caller keeps the watch, and says what it has seen of the apps.
-    public static func look(_ around: Surroundings, _ watch: Watch) async -> (list: [Running], watch: Watch) {
+    /// `only` narrows it to programs a check has started, seen as if `later` had gone by.
+    public static func look(_ around: Surroundings, _ watch: LoadWatch, only: Set<Int32>? = nil, later: TimeInterval = 0) async -> (list: [Running], watch: LoadWatch) {
         async let jobs = ProcessReader.jobs()
         var around = around, watch = watch
         let ids = around.apps.compactMap(\.bundleID)
-        let (snapshot, parents, scheduled, awake, open) = await Task.detached(priority: .utility) { (ProcessReader.read(), ProcessReader.parents(), ProcessReader.scheduled(), ProcessReader.keepingAwake(), Editors.open(ids)) }.value
+        var (snapshot, parents, scheduled, awake, open) = await Task.detached(priority: .utility) { (ProcessReader.read(), ProcessReader.parents(), ProcessReader.scheduled(), ProcessReader.keepingAwake(), Editors.open(ids)) }.value
+        if let only { snapshot.processes.removeAll { !only.contains($0.pid) }; snapshot.others = [] }
         watch.add(snapshot)
-        around.now = snapshot.date; around.jobs = await jobs; around.scheduled = scheduled; around.awake = awake; around.open = open.folders; around.quietEditor = open.quiet
+        around.now = snapshot.date + later; around.jobs = await jobs; around.scheduled = scheduled; around.awake = awake; around.open.formUnion(open.folders); around.quietEditor = open.quiet
         around.worked = watch.worked; around.busy = watch.busy
-        let ready = around
-        return (await Task.detached(priority: .utility) { Sorting.sort(snapshot, parents: parents, ready) }.value, watch)
+        let ready = around, seen = snapshot, tree = parents
+        return (await Task.detached(priority: .utility) { Sorting.sort(seen, parents: tree, ready) }.value, watch)
     }
 }

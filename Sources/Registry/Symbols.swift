@@ -27,7 +27,7 @@ extension Tool {
         "transcribe": "text.bubble", "summarize": "list.bullet.rectangle", "ask-document": "questionmark.bubble", "translate": "character.bubble", "text-to-speech": "speaker.wave.2.fill",
         "word-counter": "textformat.123", "case-converter": "textformat",
         // Mac
-        "keep-awake": "cup.and.saucer.fill", "clipboard-history": "list.clipboard", "eject-disks": "eject.fill", "wifi-qr": "wifi", "battery-health": "battery.75percent", "network-speed": "speedometer", "disk-speed": "gauge.with.dots.needle.67percent",
+        "slow-mac": "tortoise.fill", "keep-awake": "cup.and.saucer.fill", "clipboard-history": "list.clipboard", "eject-disks": "eject.fill", "wifi-qr": "wifi", "battery-health": "battery.75percent", "network-speed": "speedometer", "disk-speed": "gauge.with.dots.needle.67percent",
         "uninstall-app": "xmark.app", "startup-items": "power", "presentation-mode": "play.display", "clean-keyboard": "keyboard", "dead-pixels": "square.grid.3x3.middle.filled", "display-control": "display", "mouse-fixes": "computermouse.fill",
         "hidden-settings": "switch.2", "damaged-app": "bandage.fill", "reset-permissions": "hand.raised.fill",
         // Developer

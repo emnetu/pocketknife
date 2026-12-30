@@ -4,7 +4,6 @@ import Foundation
 /// except where the rules on this Mac found nothing against calling something a leftover.
 public enum SlowAI {
     public static let limit = 60
-    public struct Sorted: Equatable, Sendable { public var list: [Running], by: String }
 
     /// What's sent. Nothing in use is, because nothing about it is in question.
     static func asked(_ list: [Running]) -> [Running] { Array(list.filter { $0.group != .inUse }.prefix(limit)) }
@@ -31,38 +30,39 @@ public enum SlowAI {
     }
     private static func word(_ g: Running.Group) -> String { switch g { case .leftover: "leftover"; case .idle: "idle"; default: "on purpose" } }
 
-    public static func sort(_ list: [Running], provider: AIProvider) async throws -> Sorted {
-        let sent = asked(list); guard !sent.isEmpty else { return Sorted(list: list, by: provider.name) }
-        return Sorted(list: try check(await provider.reply(to: prompt(sent)), list: list), by: provider.name)
+    /// What a provider said, by line, so it still holds when the list is looked at again.
+    public struct Answer: Equatable, Sendable { public let by: String; let picks: [String: Pick]; struct Pick: Equatable, Sendable { let group: String, reason: String }
+        init(by: String, picks: [String: Pick]) { self.by = by; self.picks = picks }
+        /// Nothing said, for pictures.
+        public init(by: String) { self.init(by: by, picks: [:]) } }
+
+    public static func ask(_ list: [Running], provider: AIProvider) async throws -> Answer {
+        let sent = asked(list); guard !sent.isEmpty else { return Answer(by: provider.name, picks: [:]) }
+        return try check(await provider.reply(to: prompt(sent)), sent: sent, by: provider.name)
     }
 
-    static func check(_ data: Data, list: [Running]) throws -> [Running] {
-        struct Pick: Decodable { let id: Int, group: String, reason: String }
-        struct Reply: Decodable { let programs: [Pick] }
-        let sent = asked(list)
+    static func check(_ data: Data, sent: [Running], by: String) throws -> Answer {
+        struct One: Decodable { let id: Int, group: String, reason: String }
+        struct Reply: Decodable { let programs: [One] }
         guard let picks = try? JSONDecoder().decode(Reply.self, from: data).programs, picks.allSatisfy({ sent.indices.contains($0.id) && ["leftover", "idle", "on purpose", "not sure"].contains($0.group) }), Set(picks.map(\.id)).count == picks.count else { throw AIFailure.unreadable }
-        let said = Dictionary(uniqueKeysWithValues: picks.map { (sent[$0.id].id, $0) })
-        return list.map { one in
-            guard sent.contains(where: { $0.id == one.id }) else {
-                // Beyond what was sent, nobody but this Mac has had a look.
-                return one
-            }
+        var said = Dictionary(uniqueKeysWithValues: picks.map { (sent[$0.id].id, Answer.Pick(group: $0.group, reason: $0.reason.tidy(140))) })
+        // Not mentioned is the same as not sure.
+        for one in sent where said[one.id] == nil { said[one.id] = .init(group: "not sure", reason: "Not sure what this is for, so it stays.") }
+        return Answer(by: by, picks: said)
+    }
+
+    public static func apply(_ answer: Answer, to list: [Running]) -> [Running] {
+        list.map { one in
+            // What has come into use since is no longer in question.
+            guard one.group != .inUse, let pick = answer.picks[one.id] else { return one }
             var r = one
-            // Not mentioned is the same as not sure.
-            guard let pick = said[r.id], pick.group != "not sure" else {
-                if r.group == .leftover { r.group = .onPurpose; r.reason = said[r.id].map { tidy($0.reason) } ?? "Not sure what this is for, so it stays." }
-                return r
-            }
             switch (pick.group, r.group) {
-            case ("leftover", .leftover): r.reason = tidy(pick.reason)
-            case ("leftover", _): if r.mayGo { r.group = .leftover; r.reason = tidy(pick.reason) }
-            case ("idle", .leftover) where !r.isApp: r.group = .onPurpose; r.reason = tidy(pick.reason)
-            case ("on purpose", .idle), ("on purpose", .leftover): r.group = .onPurpose; r.reason = tidy(pick.reason)
-            case ("on purpose", .onPurpose), ("idle", .idle): r.reason = tidy(pick.reason)
+            case ("leftover", .leftover), ("on purpose", .onPurpose), ("idle", .idle): r.reason = pick.reason
+            case ("leftover", _): if r.mayGo { r.group = .leftover; r.reason = pick.reason }
+            case (_, .leftover), ("on purpose", .idle): r.group = .onPurpose; r.reason = pick.reason
             default: break
             }
             return r
         }.sorted { ($0.group.rawValue, -$0.memory, $0.id) < ($1.group.rawValue, -$1.memory, $1.id) }
     }
-    private static func tidy(_ text: String) -> String { text.tidy(140) }
 }

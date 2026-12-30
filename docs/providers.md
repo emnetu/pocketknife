@@ -35,6 +35,7 @@ The CLI also accepts the GitHub CLI's sign-in (`gh`). Signing out would sign the
 
 - **Ask:** the words typed, plus the name, kind and size of attached files.
 - **Free Up Space**, with AI on: name, folder, size and dates of up to 200 files.
+- **What's Slowing My Mac**, with AI on: for up to 60 programs that aren't in use, the name, command line, project name, ports, and how long it has run and been idle. Passwords, keys, addresses and your user name are taken out first. Programs in use aren't sent.
 - **Summarize** and **Ask a Document:** nothing, unless you pick a provider for that document. Then it gets the document's text, and the screen says so first.
 - **Screenshot Sweep**, name suggestions and every other tool: nothing goes to a provider.
 

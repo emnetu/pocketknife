@@ -110,11 +110,11 @@ import Testing
     }
     @Test func aiCanOnlyBeMoreCareful() throws {
         let list = list()
-        func groups(_ picks: [(Int, String)]) throws -> [Int32: Running.Group] { Dictionary(uniqueKeysWithValues: try SlowAI.check(reply(picks), list: list).map { ($0.root.pid, $0.group) }) }
+        func groups(_ picks: [(Int, String)]) throws -> [Int32: Running.Group] { Dictionary(uniqueKeysWithValues: SlowAI.apply(try SlowAI.check(reply(picks), sent: SlowAI.asked(list), by: "x"), to: list).map { ($0.root.pid, $0.group) }) }
         // The unknown program may be called a leftover. The listener never is, whatever the answer says.
         #expect(try groups([(0, "leftover"), (1, "leftover"), (2, "leftover")]) == [10: .leftover, 20: .leftover, 30: .onPurpose, 40: .inUse])
         #expect(try groups([(0, "not sure"), (1, "not sure"), (2, "on purpose")])[10] == .onPurpose); #expect(try groups([(1, "on purpose")])[10] == .onPurpose, "left out means not sure")
-        for bad in [reply([(3, "leftover")]), reply([(0, "leftover"), (0, "leftover")]), reply([(0, "delete")]), reply([(-1, "idle")]), Data("no".utf8)] { #expect(throws: AIFailure.unreadable) { try SlowAI.check(bad, list: list) } }
+        for bad in [reply([(3, "leftover")]), reply([(0, "leftover"), (0, "leftover")]), reply([(0, "delete")]), reply([(-1, "idle")]), Data("no".utf8)] { #expect(throws: AIFailure.unreadable) { try SlowAI.check(bad, sent: SlowAI.asked(list), by: "x") } }
     }
 
     // MARK: Load
@@ -123,8 +123,8 @@ import Testing
         var load = MacLoad(); load.pressure = pressure; load.allTicks = UInt64(1000 + s * 1000); load.busyTicks = UInt64(100 + s * 1000 * busy); load.graphics = graphics
         return Snapshot(date: now + s, processes: cpu.map { id, rate in program(id, "render") { $0.cpu = rate * s } }, load: load, others: others.map { .init(pid: $0.0, name: $0.1, cpu: $0.2 * s) })
     }
-    private func watched(_ shots: [Snapshot]) -> (Watch, [Running]) {
-        var w = Watch(cores: 10); shots.forEach { w.add($0) }
+    private func watched(_ shots: [Snapshot]) -> (LoadWatch, [Running]) {
+        var w = LoadWatch(cores: 10); shots.forEach { w.add($0) }
         return (w, shots.last!.processes.map { Running(id: "\($0.pid)", name: "P\($0.pid)", members: [$0], group: .idle, reason: "") })
     }
     @Test func onlyALastingLoadIsFlagged() {

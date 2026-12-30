@@ -8,7 +8,7 @@ import Testing
     /// Keeps what it started, so it can only ever touch that.
     private final class Stage: @unchecked Sendable {
         let folder = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("slow-\(UUID().uuidString)")
-        var pids: [String: Int32] = [:], watch = Watch(), open: Set<String> = []
+        var pids: [String: Int32] = [:], watch = LoadWatch(), open: Set<String> = []
         init() throws { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
         deinit { for pid in pids.values { kill(pid, SIGKILL) }; try? FileManager.default.removeItem(at: folder) }
 

@@ -177,6 +177,7 @@ public enum Tools {
         tool("unicode-inspector", "Unicode Inspector", "Find hidden and odd characters", .developer, [], .text, [.menuBar, .window], verb: "Inspect", .ready),
         tool("lorem-ipsum", "Lorem Ipsum", "Filler text", .developer, [], .text, [.menuBar, .window],
              [choice("unit", "Make", ["paragraphs": "Paragraphs", "sentences": "Sentences", "words": "Words"]), Setting("count", "How many", .range(1...50, step: 1, unit: ""), initial: .number(3))], verb: "Make", .ready),
+        tool("slow-mac", "What\u{2019}s Slowing My Mac", "And what you can safely quit", .mac, [], .mac, [.menuBar, .window], verb: "Look", .ready),
         tool("keep-awake", "Keep Awake", "No sleeping until you say so", .mac, [], .mac, [.menuBar, .window], verb: "Keep Awake", .ready),
         tool("clipboard-history", "Clipboard History", "What you copied earlier", .mac, [], .mac, [.menuBar, .window], verb: "Open", .ready),
         tool("eject-disks", "Eject All Disks", "Every drive and card", .mac, [], .mac, [.menuBar, .window], verb: "Eject", .ready),

@@ -176,7 +176,7 @@ public enum ProcessReader {
 
     // MARK: The whole Mac
 
-    static func load() -> MacLoad {
+    public static func load() -> MacLoad {
         var load = MacLoad()
         func number(_ name: String) -> Int32? { var value: Int32 = 0, size = 4; return sysctlbyname(name, &value, &size, nil, 0) == 0 ? value : nil }
         load.pressure = number("kern.memorystatus_vm_pressure_level").flatMap { .init(rawValue: Int($0)) } ?? .normal

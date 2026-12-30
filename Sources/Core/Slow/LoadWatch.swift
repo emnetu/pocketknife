@@ -17,7 +17,7 @@ public struct Diagnosis: Equatable, Sendable {
 }
 
 /// Remembers the last few minutes, because one busy moment means nothing.
-public struct Watch: Sendable {
+public struct LoadWatch: Sendable {
     struct Sample { let date: Date, load: MacLoad, cpu: [ProcessFacts.Key: Double], gpu: [ProcessFacts.Key: Double], others: [Int32: (name: String, cpu: Double)] }
     private var samples: [Sample] = []
     public private(set) var worked: [ProcessFacts.Key: Date] = [:], busy: [ProcessFacts.Key: Bool] = [:]
