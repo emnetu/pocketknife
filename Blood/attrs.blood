@@ -1,0 +1,201 @@
+/// What macOS says about files, read a whole folder at a time.
+///
+/// The record layout and the decoding order follow `getattrlistbulk(2)`. Blood's own MIT-licensed
+/// `walk` package was the reference. This version also asks for the access time and the flags,
+/// because the app shows "last opened" and must recognise iCloud files that aren't downloaded.
+namespace pkscan
+
+priv const CMN_NAME: u32 = 0x0000_0001
+priv const CMN_DEVID: u32 = 0x0000_0002
+priv const CMN_OBJTYPE: u32 = 0x0000_0008
+priv const CMN_MODTIME: u32 = 0x0000_0400
+priv const CMN_ACCTIME: u32 = 0x0000_1000
+priv const CMN_FLAGS: u32 = 0x0004_0000
+priv const CMN_FILEID: u32 = 0x0200_0000
+priv const CMN_ERROR: u32 = 0x2000_0000
+priv const CMN_RETURNED: u32 = 0x8000_0000
+priv const FILE_LINKCOUNT: u32 = 0x0000_0001
+priv const FILE_ALLOCSIZE: u32 = 0x0000_0004
+priv const FILE_DATALENGTH: u32 = 0x0000_0200
+priv const EXT_PRIVATESIZE: u32 = 0x0000_0008
+priv const EXT_CLONEID: u32 = 0x0000_0100
+
+/// `SF_DATALESS`: the file's contents live in iCloud, not on this Mac. Reading it would download it.
+pub const DATALESS: u32 = 0x4000_0000
+
+priv const KIND_FILE: u32 = 1
+priv const KIND_DIR: u32 = 2
+
+@derive(Copy)
+@repr(C)
+priv struct AttrList {
+    priv bitmapcount: u16,
+    priv reserved: u16,
+    priv commonattr: u32,
+    priv volattr: u32,
+    priv dirattr: u32,
+    priv fileattr: u32,
+    priv forkattr: u32,
+}
+
+pub shareable extern service Darwin {
+    priv fn getattrlistbulk(dirfd: i32, mut attrs: AttrList, mut buf: [u8], options: u64) -> i32 fails { std.os.Errno } = "getattrlistbulk";
+    priv fn getattrlist(path: std.ffi.CStr, mut attrs: AttrList, mut buf: [u8], options: u64) -> i32 fails { std.os.Errno } = "getattrlist";
+    priv fn setiopolicy_np(iotype: i32, scope: i32, policy: i32) -> i32 fails { std.os.Errno } = "setiopolicy_np";
+}
+
+/// Leaves no trace: never downloads an iCloud file, and never changes a file's "last opened" date.
+pub fn tread_lightly() needs { Darwin } {
+    // IOPOL_SCOPE_PROCESS is 0. Type 3 is materialising iCloud files, type 2 is access times; 1 turns each off.
+    let _ = try { Darwin.setiopolicy_np(3, 0, 1)? } catch { std.os.Errno { .. } => 0 }
+    let _ = try { Darwin.setiopolicy_np(2, 0, 1)? } catch { std.os.Errno { .. } => 0 }
+}
+
+/// One file or folder as its parent folder lists it.
+pub struct Item {
+    pub name: std.bytes.Bytes
+    pub is_dir: bool
+    pub is_file: bool
+    pub dev: u32
+    pub ino: u64
+    pub links: u32
+    pub size: u64
+    pub disk: u64
+    pub mtime: i64
+    pub mtime_ns: i64
+    pub atime: i64
+    pub flags: u32
+}
+
+priv const CHUNK: u64 = 131072
+
+/// Every entry of the open folder `dir`. Entries the volume can't describe are counted in `bad`.
+pub fn read_folder(dir: std.os.DirFd, mut bad: u64) -> Vec<Item> needs { std.os.Libc, Darwin } fails { std.os.Errno } {
+    let items: Vec<Item> = []
+    let buf = std.bytes.Bytes.zeroed(CHUNK)
+    loop {
+        let attrs = AttrList {
+            bitmapcount: 5, reserved: 0,
+            commonattr: CMN_RETURNED | CMN_NAME | CMN_DEVID | CMN_OBJTYPE | CMN_MODTIME | CMN_ACCTIME | CMN_FLAGS | CMN_FILEID | CMN_ERROR,
+            volattr: 0, dirattr: 0,
+            fileattr: FILE_LINKCOUNT | FILE_ALLOCSIZE | FILE_DATALENGTH,
+            forkattr: 0,
+        }
+        let count: i32 = {
+            let out: [u8] = buf.slice_mut(0, CHUNK)
+            Darwin.getattrlistbulk(dir.raw_fd(), mut attrs, mut out, 1)?
+        }
+        if count <= 0 { return items }
+        let at: u64 = 0
+        for _ in 0..count.to_u64() {
+            let raw: [u8] = buf.view_of()
+            if at + 24 > raw.len() { break }
+            let len = std.bytes.load_u32_le(raw, at).to_u64()
+            if len < 24 || at + len > raw.len() { break }
+            match decode(raw[at..at + len]) {
+                .Some(item) => items.push(item),
+                .None => bad += 1,
+            }
+            at += len
+        }
+    }
+}
+
+/// Decodes one record. `None` when the volume left out something the scan depends on.
+pub fn decode(rec: [u8]) -> Option<Item> {
+    let end = rec.len()
+    if end < 24 { return .None }
+    let common = std.bytes.load_u32_le(rec, 4)
+    let file = std.bytes.load_u32_le(rec, 16)
+    let q: u64 = 24
+    // The most any record here can hold before its name: check once, then read freely.
+    let need: u64 = field(common, CMN_ERROR, 4) + field(common, CMN_NAME, 8) + field(common, CMN_DEVID, 4)
+        + field(common, CMN_OBJTYPE, 4) + field(common, CMN_MODTIME, 16) + field(common, CMN_ACCTIME, 16)
+        + field(common, CMN_FLAGS, 4) + field(common, CMN_FILEID, 8) + field(file, FILE_LINKCOUNT, 4)
+        + field(file, FILE_ALLOCSIZE, 8) + field(file, FILE_DATALENGTH, 8)
+    if q + need > end { return .None }
+    if (common & CMN_ERROR) != 0 {
+        if std.bytes.load_u32_le(rec, q) != 0 { return .None }
+        q += 4
+    }
+    if (common & CMN_NAME) == 0 || (common & CMN_OBJTYPE) == 0 || (common & CMN_FILEID) == 0 { return .None }
+    let name_at = q + std.bytes.load_u32_le(rec, q).to_u64()
+    let name_len = std.bytes.load_u32_le(rec, q + 4).to_u64()
+    if name_len < 2 || name_at + name_len > end { return .None }
+    let name = std.bytes.Bytes.with_capacity(name_len)
+    name.push_bytes(rec[name_at..name_at + name_len - 1])
+    q += 8
+    let item = Item {
+        name, is_dir: false, is_file: false, dev: 0, ino: 0, links: 1, size: 0, disk: 0,
+        mtime: 0, mtime_ns: 0, atime: 0, flags: 0,
+    }
+    if (common & CMN_DEVID) != 0 {
+        item.dev = std.bytes.load_u32_le(rec, q)
+        q += 4
+    }
+    let kind = std.bytes.load_u32_le(rec, q)
+    item.is_file = kind == KIND_FILE
+    item.is_dir = kind == KIND_DIR
+    q += 4
+    if (common & CMN_MODTIME) != 0 {
+        item.mtime = std.bytes.load_u64_le(rec, q).to_i64()
+        item.mtime_ns = std.bytes.load_u64_le(rec, q + 8).to_i64()
+        q += 16
+    }
+    if (common & CMN_ACCTIME) != 0 {
+        item.atime = std.bytes.load_u64_le(rec, q).to_i64()
+        q += 16
+    }
+    if (common & CMN_FLAGS) != 0 {
+        item.flags = std.bytes.load_u32_le(rec, q)
+        q += 4
+    }
+    item.ino = std.bytes.load_u64_le(rec, q)
+    q += 8
+    if (file & FILE_LINKCOUNT) != 0 {
+        item.links = std.bytes.load_u32_le(rec, q)
+        q += 4
+    }
+    if (file & FILE_ALLOCSIZE) != 0 {
+        item.disk = std.bytes.load_u64_le(rec, q)
+        q += 8
+    }
+    if (file & FILE_DATALENGTH) != 0 { item.size = std.bytes.load_u64_le(rec, q) }
+    .Some(item)
+}
+
+priv fn field(have: u32, bit: u32, bytes: u64) -> u64 { if (have & bit) != 0 { bytes } else { 0 } }
+
+/// How much removing this file alone gives back, and which APFS clone family it belongs to.
+@derive(Copy)
+pub struct Shared {
+    pub known: bool
+    pub freed: u64
+    pub family: u64
+}
+
+/// Asks APFS for the space only this file uses. A clone shares its storage, so that can be zero.
+pub fn storage_of(path: std.bytes.Bytes) -> Shared needs { Darwin } {
+    let unknown = Shared { known: false, freed: 0, family: 0 }
+    let buf = std.bytes.Bytes.zeroed(64)
+    let attrs = AttrList {
+        bitmapcount: 5, reserved: 0, commonattr: CMN_RETURNED, volattr: 0, dirattr: 0, fileattr: 0,
+        forkattr: EXT_PRIVATESIZE | EXT_CLONEID,
+    }
+    let ok = provide { std.mem.Arena } {
+        try {
+            let c = std.ffi.CStr.from_bytes(path.view_of())?
+            let out: [u8] = buf.slice_mut(0, 64)
+            // FSOPT_NOFOLLOW | FSOPT_ATTR_CMN_EXTENDED
+            Darwin.getattrlist(c, mut attrs, mut out, 0x21)? == 0
+        } catch {
+            std.os.Errno { .. } => false,
+            std.Malformed { .. } => false,
+        }
+    }
+    if !ok { return unknown }
+    let raw: [u8] = buf.view_of()
+    let got = std.bytes.load_u32_le(raw, 20)
+    if (got & EXT_PRIVATESIZE) == 0 || (got & EXT_CLONEID) == 0 { return unknown }
+    Shared { known: true, freed: std.bytes.load_u64_le(raw, 24), family: std.bytes.load_u64_le(raw, 32) }
+}

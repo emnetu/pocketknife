@@ -6,3 +6,4 @@ Vendor/ffmpeg/bin/
 *.xcuserstate
 .swiftpm/
 Blood/target/
+Vendor/blood/pkscan

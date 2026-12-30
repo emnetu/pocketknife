@@ -1,0 +1,249 @@
+/// The folder walk behind Storage Explorer, Free Up Space and Find Duplicates.
+///
+/// Folders are read one level at a time. Each level is read in parallel, then merged in order, so
+/// the output is the same on every run.
+namespace pkscan
+
+pub struct ScanOptions {
+    /// List files at least this big, one by one.
+    pub min_file: u64 = 1_048_576
+    /// Report folders that hold at least this much.
+    pub min_folder: u64 = 1_048_576
+    /// Folders to leave out, as full paths.
+    pub exclude: Vec<str> = []
+    /// Skip hidden files and folders.
+    pub skip_hidden: bool = false
+}
+
+/// A file worth telling the app about.
+pub struct Found {
+    pub path: std.bytes.Bytes
+    pub size: u64
+    pub disk: u64
+    pub mtime: i64
+    pub mtime_ns: i64
+    pub atime: i64
+    pub dev: u32
+    pub ino: u64
+    pub links: u32
+    pub in_cloud: bool
+}
+
+/// A folder still to be read. `into` is where its size counts; inside a package, that's the package.
+priv struct Job {
+    priv path: std.bytes.Bytes
+    priv into: u64
+    priv in_package: bool
+    priv dev: u32
+    priv min_file: u64
+    priv skip_hidden: bool
+}
+
+priv struct Folder {
+    priv path: std.bytes.Bytes
+    priv parent: u64
+    priv disk: u64
+    priv files: u64
+    priv is_package: bool
+    priv newest: i64
+}
+
+priv struct Listing {
+    priv folders: Vec<Item>
+    priv found: Vec<Found>
+    priv disk: u64
+    priv files: u64
+    priv newest: i64
+    priv linked: Vec<(u32, u64, u64)>
+    priv error: i32
+    priv bad: u64
+}
+
+/// What a walk or a comparison has to say, in the order it happens.
+pub enum Event {
+    File(Found)
+    Folder { path: std.bytes.Bytes, disk: u64, files: u64, newest: i64, is_package: bool }
+    Skip { path: std.bytes.Bytes, why: str }
+    Stage { name: str, files: u64 }
+    Progress(Totals)
+}
+
+@derive(Copy)
+pub struct Totals {
+    pub files: u64 = 0
+    pub folders: u64 = 0
+    pub disk: u64 = 0
+    pub skipped: u64 = 0
+    pub in_cloud: u64 = 0
+}
+
+priv const NO_PARENT: u64 = std.u64.MAX
+
+/// Folder names macOS shows as one item. The app must never offer what's inside them.
+priv const PACKAGES: [str; 27] = [
+    ".app", ".photoslibrary", ".musiclibrary", ".tvlibrary", ".imovielibrary", ".fcpbundle", ".theater",
+    ".aplibrary", ".migratedphotolibrary", ".bundle", ".framework", ".plugin", ".kext", ".appex", ".xpc",
+    ".logicx", ".band", ".pages", ".numbers", ".key", ".rtfd", ".xcarchive", ".xcodeproj", ".playground",
+    ".sparsebundle", ".vmwarevm", ".pvm",
+]
+
+pub fn is_package(name: [u8]) -> bool {
+    for ext in PACKAGES {
+        if name.len() > ext.len() && std.bytes.eq_ignore_ascii_case(name, name.len() - ext.len(), name.len(), ext) {
+            return true
+        }
+    }
+    false
+}
+
+pub fn child_path(folder: std.bytes.Bytes, name: std.bytes.Bytes) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.with_capacity(folder.len() + name.len() + 1)
+    out.push_bytes(folder.view_of())
+    if folder.len() == 0 || folder.byte(folder.len() - 1) != '/' { out.push_byte('/') }
+    out.push_bytes(name.view_of())
+    out
+}
+
+priv fn read_job(job: Job) -> Listing needs { std.os.Libc, Darwin } {
+    let out = Listing { folders: [], found: [], disk: 0, files: 0, newest: 0, linked: [], error: 0, bad: 0 }
+    let items: Vec<Item> = try {
+        let dir = std.os.DirFd.open_dir_nofollow_bytes(job.path.view_of())?
+        defer std.os.DirFd.close_quiet(move dir)
+        read_folder(dir, mut out.bad)?
+    } catch {
+        std.os.Errno { code } => {
+            out.error = code
+            return out
+        },
+    }
+    for item in move items {
+        let hidden = item.name.byte(0) == '.'
+        if hidden && job.skip_hidden { continue }
+        if item.is_dir {
+            out.folders.push(move item)
+            continue
+        }
+        out.files += 1
+        if item.mtime > out.newest { out.newest = item.mtime }
+        // Storage behind a hard link counts once, so it's settled when the levels are merged.
+        if item.links > 1 { out.linked.push((item.dev, item.ino, item.disk)) } else { out.disk += item.disk }
+        let in_cloud = (item.flags & DATALESS) != 0
+        if item.is_file && !job.in_package && item.size >= job.min_file {
+            out.found.push(Found {
+                path: child_path(job.path, item.name), size: item.size, disk: item.disk, mtime: item.mtime,
+                mtime_ns: item.mtime_ns, atime: item.atime, dev: item.dev, ino: item.ino, links: item.links, in_cloud,
+            })
+        }
+    }
+    out
+}
+
+/// Folders read before the app hears about progress.
+const BATCH: u64 = 4096
+
+/// Walks `roots` and reports each item to `sink` as it is settled.
+pub fn walk_roots(
+    roots: Vec<str>, options: ScanOptions, mut sink: Sink,
+) -> Totals needs { std.sys.Stdio, std.os.Libc, Darwin, std.tasks.Tasks } fails { std.sys.IoError } {
+    let totals = Totals {}
+    let folders: Vec<Folder> = []
+    let seen: Set<(u32, u64)> = Set.new()
+    let excluded: Set<str> = Set.new()
+    for path in options.exclude { let _ = excluded.insert(path.clone()) }
+    let level: Vec<Job> = []
+    for root in roots {
+        let path = std.bytes.Bytes.from_vec(std.bytes.of_str(root))
+        let leaf = is_package(path.view_of())
+        folders.push(Folder { path: path.clone(), parent: NO_PARENT, disk: 0, files: 0, is_package: leaf, newest: 0 })
+        level.push(Job {
+            path, into: folders.len() - 1, in_package: leaf, dev: 0,
+            min_file: options.min_file, skip_hidden: options.skip_hidden,
+        })
+    }
+    while !level.is_empty() {
+        let next: Vec<Job> = []
+        let from: u64 = 0
+        while from < level.len() {
+            let to = std.num.min(from + BATCH, level.len())
+            let listings = std.tasks.par_map_dynamic(level.view_of()[from..to], 8) { job => read_job(job) }
+            let i = from
+            for listing in move listings {
+                let into = level[i].into
+                let in_package = level[i].in_package
+                let dev = level[i].dev
+                totals.folders += 1
+                if listing.error != 0 {
+                    totals.skipped += 1
+                    sink.event(.Skip { path: level[i].path.clone(), why: why_errno(listing.error) })?
+                }
+                totals.skipped += listing.bad
+                totals.files += listing.files
+                let disk = listing.disk
+                for link in listing.linked {
+                    if seen.insert((link.0, link.1)) { disk += link.2 }
+                }
+                totals.disk += disk
+                folders[into].disk += disk
+                folders[into].files += listing.files
+                if listing.newest > folders[into].newest { folders[into].newest = listing.newest }
+                for f in move listing.found {
+                    if f.in_cloud { totals.in_cloud += 1 }
+                    sink.event(.File(move f))?
+                }
+                for sub in move listing.folders {
+                    // Another disk mounted inside this folder isn't this folder's storage.
+                    if dev != 0 && sub.dev != dev { continue }
+                    let path = child_path(level[i].path, sub.name)
+                    if !excluded.is_empty() && excluded.contains(std.text.from_utf8_lossy(path.view_of())) { continue }
+                    let slot = into
+                    let packaged = in_package
+                    if !in_package {
+                        packaged = is_package(sub.name.view_of())
+                        folders.push(Folder { path: path.clone(), parent: into, disk: 0, files: 0, is_package: packaged, newest: 0 })
+                        slot = folders.len() - 1
+                    }
+                    next.push(Job {
+                        path, into: slot, in_package: packaged, dev: sub.dev,
+                        min_file: options.min_file, skip_hidden: options.skip_hidden,
+                    })
+                }
+                i += 1
+            }
+            sink.event(.Progress(totals))?
+            from = to
+        }
+        level = next
+    }
+    // A folder always comes after its parent, so walking backwards adds every child before its parent.
+    let n = folders.len()
+    while n > 0 {
+        n -= 1
+        let parent = folders[n].parent
+        if parent != NO_PARENT {
+            let (disk, files, newest) = (folders[n].disk, folders[n].files, folders[n].newest)
+            folders[parent].disk += disk
+            folders[parent].files += files
+            if newest > folders[parent].newest { folders[parent].newest = newest }
+        }
+    }
+    for f in folders {
+        if f.disk >= options.min_folder || f.parent == NO_PARENT {
+            sink.event(.Folder { path: f.path.clone(), disk: f.disk, files: f.files, newest: f.newest, is_package: f.is_package })?
+        }
+    }
+    totals
+}
+
+test "packages are recognised by name, not by a dot anywhere" {
+    assert is_package(std.bytes.of_str("Photos Library.photoslibrary"))
+    assert is_package(std.bytes.of_str("Xcode.APP"))
+    assert !is_package(std.bytes.of_str("my.app.backup"))
+    assert !is_package(std.bytes.of_str(".app"))
+}
+
+test "a child path gets exactly one slash" {
+    let root = std.bytes.Bytes.from_vec(std.bytes.of_str("/"))
+    let name = std.bytes.Bytes.from_vec(std.bytes.of_str("Users"))
+    assert child_path(root, name).to_str()? == "/Users"
+    assert child_path(child_path(root, name), name).to_str()? == "/Users/Users"
+}

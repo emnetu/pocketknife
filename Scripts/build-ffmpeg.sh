@@ -51,13 +51,15 @@ build_vpx() {
   make -j"$JOBS" && make install
 }
 pids=()
+if [ -z "${POCKETKNIFE_SKIP_LIBS:-}" ]; then
 for lib in lame webp opus vpx; do ( "build_$lib" ) > "$WORK/$lib.log" 2>&1 & pids+=("$!:$lib"); done
 for p in "${pids[@]}"; do wait "${p%%:*}" || { echo "failed: ${p##*:}"; tail -20 "$WORK/${p##*:}.log"; exit 1; }; done
+fi
 
 unpack "ffmpeg-$FFMPEG.tar.xz" ffmpeg; cd "$WORK/ffmpeg"
 PKG_CONFIG_LIBDIR="$PREFIX/lib/pkgconfig" ./configure \
   --prefix="$WORK/install" --pkg-config-flags=--static \
-  --extra-cflags="-I$PREFIX/include $CFLAGS" --extra-ldflags="-L$PREFIX/lib $LDFLAGS" \
+  --extra-cflags="-I$PREFIX/include $CFLAGS" --extra-ldflags="-L$PREFIX/lib $LDFLAGS" --extra-libs=-liconv \
   --disable-autodetect --disable-shared --enable-static --disable-debug --disable-doc --disable-ffplay --disable-network \
   --enable-videotoolbox --enable-audiotoolbox --enable-zlib --enable-bzlib --enable-iconv \
   --enable-libmp3lame --enable-libwebp --enable-libopus --enable-libvpx > "$WORK/ffmpeg-configure.log" 2>&1 || { tail -20 "$WORK/ffmpeg-configure.log"; exit 1; }

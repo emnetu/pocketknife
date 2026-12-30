@@ -1,0 +1,9 @@
+/// `pkscan`: the disk helper inside the app. It walks folders, finds byte-for-byte duplicates and
+/// hashes large files. It only ever reads, and it prints one JSON object per line.
+Package {
+    name: "pkscan"
+    version: "0.1.0"
+    entry: "pkscan.main"
+    toolchain: "0.0.26"
+    ffi: Ffi { symbols: ["getattrlistbulk", "getattrlist", "setiopolicy_np"] }
+}

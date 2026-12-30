@@ -1,0 +1,203 @@
+/// Byte-for-byte duplicates: same size, then the same ends, then the same full hash, and finally a
+/// comparison of every byte. Only files that pass all four are reported.
+namespace pkscan
+
+priv const EDGE: u64 = 16384
+priv const BLOCK: u64 = 1_048_576
+
+@derive(Copy, Eq)
+pub enum Check {
+    Same
+    Different
+    Changed
+    Unreadable
+}
+
+priv struct Candidate {
+    priv file: Found
+    priv key: [u8; 32]
+    priv state: Check
+}
+
+pub struct Copies {
+    pub size: u64
+    pub files: Vec<Found>
+}
+
+priv fn open_file(path: std.bytes.Bytes) -> std.os.Fd needs { std.os.Libc } fails { std.os.Errno } {
+    // O_NOFOLLOW is 0x100 on macOS.
+    std.os.open_bytes(path.view_of(), std.os.O_RDONLY | std.os.O_CLOEXEC | std.os.O_NONBLOCK | 0x100, 0)?
+}
+
+/// Whether the open file is still the one the walk saw.
+priv fn unchanged(fd: std.os.Fd, f: Found) -> bool needs { std.os.Libc } fails { std.os.Errno } {
+    let st = fd.fstat()?
+    st.words[1].to_u64() == f.ino && st.words[12].to_u64() == f.size && st.words[6] == f.mtime && st.words[7] == f.mtime_ns
+}
+
+priv fn read_exact(fd: std.os.Fd, mut buf: std.bytes.Bytes, want: u64, offset: u64) -> bool needs { std.os.Libc } fails { std.os.Errno } {
+    let got: u64 = 0
+    while got < want {
+        let out: [u8] = buf.slice_mut(got, want)
+        let n = fd.pread(mut out, offset + got)?
+        if n == 0 { return false }
+        got += n
+    }
+    true
+}
+
+/// Hashes the first and last 16 KB, or the whole file when `full`.
+priv fn hash_file(f: Found, full: bool) -> Candidate needs { std.os.Libc } {
+    let key: [u8; 32] = std.hash.blake3(b"")
+    let state = try {
+        let fd = open_file(f.path)?
+        defer std.os.close_quiet(move fd)
+        if !unchanged(fd, f)? { Check.Changed } else {
+            let h = std.hash.Blake3.new()
+            let whole = true
+            if full || f.size <= EDGE * 2 {
+                let buf = std.bytes.Bytes.zeroed(std.num.min(BLOCK, f.size))
+                let at: u64 = 0
+                while at < f.size && whole {
+                    let want = std.num.min(BLOCK, f.size - at)
+                    whole = read_exact(fd, mut buf, want, at)?
+                    if whole { h.update(buf.view_range(0, want)) }
+                    at += want
+                }
+            } else {
+                let buf = std.bytes.Bytes.zeroed(EDGE)
+                whole = read_exact(fd, mut buf, EDGE, 0)?
+                if whole { h.update(buf.view_range(0, EDGE)) }
+                if whole { whole = read_exact(fd, mut buf, EDGE, f.size - EDGE)? }
+                if whole { h.update(buf.view_range(0, EDGE)) }
+            }
+            key = h.finish()
+            if whole && unchanged(fd, f)? { Check.Same } else { Check.Changed }
+        }
+    } catch {
+        std.os.Errno { .. } => Check.Unreadable,
+    }
+    Candidate { file: f.clone(), key, state }
+}
+
+/// Reads both files side by side. Nothing is called a duplicate until this says so.
+pub fn compare_bytes(a: Found, b: Found) -> Check needs { std.os.Libc } {
+    try {
+        let fa = open_file(a.path)?
+        defer std.os.close_quiet(move fa)
+        let fb = open_file(b.path)?
+        defer std.os.close_quiet(move fb)
+        if a.size != b.size { return .Different }
+        if !unchanged(fa, a)? || !unchanged(fb, b)? { return .Changed }
+        let ba = std.bytes.Bytes.zeroed(std.num.min(BLOCK, std.num.max(a.size, 1)))
+        let bb = std.bytes.Bytes.zeroed(std.num.min(BLOCK, std.num.max(a.size, 1)))
+        let at: u64 = 0
+        while at < a.size {
+            let want = std.num.min(BLOCK, a.size - at)
+            if !read_exact(fa, mut ba, want, at)? || !read_exact(fb, mut bb, want, at)? { return .Changed }
+            if !std.bytes.eq(ba.view_range(0, want), bb.view_range(0, want)) { return .Different }
+            at += want
+        }
+        if unchanged(fa, a)? && unchanged(fb, b)? { .Same } else { .Changed }
+    } catch {
+        std.os.Errno { .. } => .Unreadable,
+    }
+}
+
+priv fn by_key(a: Candidate, b: Candidate) -> Ordering {
+    if a.file.size != b.file.size { return a.file.size.cmp(b.file.size) }
+    for i in 0..32u64 {
+        if a.key[i] != b.key[i] { return a.key[i].cmp(b.key[i]) }
+    }
+    .Equal
+}
+
+priv fn same_key(a: Candidate, b: Candidate) -> bool { a.file.size == b.file.size && std.bytes.eq(a.key, b.key) }
+
+/// Keeps only files that share a size and key with another file.
+priv fn keep_matches(move all: Vec<Candidate>) -> Vec<Candidate> {
+    all.sort_by { a, b => by_key(a, b) }
+    let keep: Vec<bool> = Vec.filled(all.len(), false)
+    for i in 1..std.num.max(all.len(), 1) {
+        if same_key(all[i - 1], all[i]) {
+            keep[i - 1] = true
+            keep[i] = true
+        }
+    }
+    let out: Vec<Candidate> = []
+    let i: u64 = 0
+    for c in move all {
+        if keep[i] { out.push(move c) }
+        i += 1
+    }
+    out
+}
+
+/// Finds the copies among `files`. `sink` hears about files that changed or couldn't be read.
+pub fn find_copies(
+    move files: Vec<Found>, mut sink: Sink,
+) -> Vec<Copies> needs { std.sys.Stdio, std.os.Libc, std.tasks.Tasks } fails { std.sys.IoError } {
+    // Size first. A hard link is the same file under another name, so each inode is kept once.
+    let sizes: Map<u64, u64> = Map.new()
+    let inodes: Set<(u32, u64)> = Set.new()
+    let real: Vec<Found> = []
+    for f in move files {
+        if f.in_cloud || f.size == 0 { continue }
+        if f.links > 1 && !inodes.insert((f.dev, f.ino)) { continue }
+        let n = sizes.lookup(f.size) ?? 0
+        sizes.insert(f.size, n + 1)
+        real.push(move f)
+    }
+    let sized: Vec<Found> = []
+    for f in move real {
+        if (sizes.lookup(f.size) ?? 0) > 1 { sized.push(move f) }
+    }
+    sink.event(.Stage { name: "partial", files: sized.len() })?
+    let ends = std.tasks.par_map_dynamic(sized.view_of(), 16) { f => hash_file(f, false) }
+    let alike: Vec<Candidate> = []
+    for c in move ends {
+        if c.state is .Same { alike.push(move c) } else { sink.event(.Skip { path: c.file.path.clone(), why: why_check(c.state) })? }
+    }
+    alike = keep_matches(move alike)
+
+    // Small files were hashed whole already.
+    let big: Vec<Found> = []
+    let hashed: Vec<Candidate> = []
+    for c in move alike {
+        if c.file.size > EDGE * 2 { big.push(c.file) } else { hashed.push(move c) }
+    }
+    sink.event(.Stage { name: "full", files: big.len() })?
+    let wholes = std.tasks.par_map_dynamic(big.view_of(), 1) { f => hash_file(f, true) }
+    for c in move wholes {
+        if c.state is .Same { hashed.push(move c) } else { sink.event(.Skip { path: c.file.path.clone(), why: why_check(c.state) })? }
+    }
+    hashed = keep_matches(move hashed)
+
+    // Compare each file with the first of its group.
+    let pairs: Vec<(Found, Found)> = []
+    let first: u64 = 0
+    for i in 1..std.num.max(hashed.len(), 1) {
+        if same_key(hashed[first], hashed[i]) { pairs.push((hashed[first].file.clone(), hashed[i].file.clone())) } else { first = i }
+    }
+    sink.event(.Stage { name: "compare", files: pairs.len() })?
+    let verdicts = std.tasks.par_map_dynamic(pairs.view_of(), 1) { p => compare_bytes(p.0, p.1) }
+    let groups: Vec<Copies> = []
+    let last: std.bytes.Bytes = std.bytes.Bytes.new()
+    let i: u64 = 0
+    for p in move pairs {
+        let verdict = verdicts[i]
+        i += 1
+        if !(verdict is .Same) {
+            if !(verdict is .Different) { sink.event(.Skip { path: p.1.path.clone(), why: why_check(verdict) })? }
+            continue
+        }
+        if groups.is_empty() || !std.bytes.eq(last.view_of(), p.0.path.view_of()) {
+            last = p.0.path.clone()
+            groups.push(Copies { size: p.0.size, files: [p.0.clone()] })
+        }
+        let at = groups.len() - 1
+        groups[at].files.push(p.1.clone())
+    }
+    groups.sort_by { a, b => (b.size * (b.files.len() - 1)).cmp(a.size * (a.files.len() - 1)) }
+    groups
+}
