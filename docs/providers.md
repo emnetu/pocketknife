@@ -35,4 +35,7 @@ The CLI also accepts the GitHub CLI's sign-in (`gh`). Signing out would sign the
 
 - **Ask:** the words typed, plus the name, kind and size of attached files.
 - **Free Up Space**, with AI on: name, folder, size and dates of up to 200 files.
-- **Screenshot Sweep** and every other tool: nothing.
+- **Summarize** and **Ask a Document:** nothing, unless you pick a provider for that document. Then it gets the document's text, and the screen says so first.
+- **Screenshot Sweep**, name suggestions and every other tool: nothing goes to a provider.
+
+With no provider connected, Ask uses Apple's model on the Mac (macOS 26 or later), and nothing is sent.

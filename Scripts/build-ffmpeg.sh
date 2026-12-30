@@ -4,7 +4,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
-WORK="${POCKETKNIFE_FFMPEG_WORK:-$ROOT/.build/ffmpeg}"
+# FFmpeg writes the folder it was built in into the program, so this one says nothing about whose Mac it was.
+WORK="${POCKETKNIFE_FFMPEG_WORK:-/private/tmp/pocketknife-ffmpeg}"
+SRC="$ROOT/.build/ffmpeg/src"
 PREFIX="$WORK/prefix"
 OUT="$ROOT/Vendor/ffmpeg"
 JOBS="$(sysctl -n hw.ncpu)"
@@ -12,15 +14,15 @@ export MACOSX_DEPLOYMENT_TARGET=15.0
 export CFLAGS="-O2 -arch arm64 -mmacosx-version-min=15.0" LDFLAGS="-arch arm64 -mmacosx-version-min=15.0"
 
 FFMPEG=9.0.3 LAME=3.100 WEBP=1.6.0 OPUS=1.5.2 VPX=1.16.0
-mkdir -p "$WORK/src" "$PREFIX" "$OUT/bin"
+mkdir -p "$SRC" "$PREFIX" "$OUT/bin"
 SUMS="$ROOT/Scripts/ffmpeg-sources.sha256"
 
 fetch() { # file url
-  [ -f "$WORK/src/$1" ] || curl -fsSL --retry 3 -o "$WORK/src/$1" "$2"
-  if [ "${POCKETKNIFE_RECORD_SUMS:-}" = 1 ]; then (cd "$WORK/src" && shasum -a 256 "$1" >> "$SUMS")
-  else (cd "$WORK/src" && grep "  $1\$" "$SUMS" | shasum -a 256 -c -); fi
+  [ -f "$SRC/$1" ] || curl -fsSL --retry 3 -o "$SRC/$1" "$2"
+  if [ "${POCKETKNIFE_RECORD_SUMS:-}" = 1 ]; then (cd "$SRC" && shasum -a 256 "$1" >> "$SUMS")
+  else (cd "$SRC" && grep "  $1\$" "$SUMS" | shasum -a 256 -c -); fi
 }
-unpack() { rm -rf "$WORK/$2"; mkdir -p "$WORK/$2"; tar xf "$WORK/src/$1" -C "$WORK/$2" --strip-components 1; }
+unpack() { rm -rf "$WORK/$2"; mkdir -p "$WORK/$2"; tar xf "$SRC/$1" -C "$WORK/$2" --strip-components 1; }
 
 fetch "ffmpeg-$FFMPEG.tar.xz" "https://ffmpeg.org/releases/ffmpeg-$FFMPEG.tar.xz"
 fetch "lame-$LAME.tar.gz" "https://downloads.sourceforge.net/project/lame/lame/$LAME/lame-$LAME.tar.gz"
