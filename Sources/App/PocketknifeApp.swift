@@ -3,7 +3,17 @@ import Core
 import Registry
 import SwiftUI
 
-@main struct PocketknifeApp: App {
+/// Comes before the app itself, so a refusal happens before any window, setting or rule.
+@main enum Launch {
+    @MainActor static func main() {
+        #if !DEBUG
+        if let why = StartUp.refusal(CommandLine.arguments, ProcessInfo.processInfo.environment) { fputs(why + "\n", stderr); exit(64) }
+        #endif
+        PocketknifeApp.main()
+    }
+}
+
+struct PocketknifeApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     var body: some Scene {
         Settings { SettingsView().environmentObject(AppModel.shared) }

@@ -22,7 +22,7 @@ The app lands in `build/`. Three helpers are built separately, once each:
 Scripts/test.sh
 ```
 
-Then run the app's own checks. They use made-up files in a folder that must not exist yet:
+Then run the app's own checks. They use made-up files in a folder that must not exist yet. They need the debug build, and a release build refuses to start with them:
 
 ```bash
 PK_FIXTURE="$PWD/build/Check" build/Pocketknife.app/Contents/MacOS/Pocketknife --self-check --tools
