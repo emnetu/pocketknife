@@ -166,4 +166,38 @@ struct MessyHome {
         #expect(said.isSuperset(of: ["dev-projects/website .zshrc", "Code/api com.example.sync.plist", "dev-projects/website site-link", "dev-projects/api api", "Desktop/old-site Claude Code", "Code go.sh"]), "\(said)")
         for (text, yes) in [("cd ~/dev", true), ("cd ~/dev-old", false), ("cd ~/dev/x", true), ("\"$HOME/dev\"", true), ("/tmp/dev", false), ("~/developer", false)] { #expect(OldPaths.mentions(text, m.h("dev"), home: m.home) == yes, "\(text)") }
     }
+
+    /// "new/new/new" becomes one "new", whether the plan names every level or only one.
+    @Test func foldersInsideFoldersOfTheSameNameAreFlattened() async throws {
+        let map = try await m.read(), before = everything(in: m.home), a = try MessyHome.id(map, "Desktop/new"), b = try MessyHome.id(map, "Desktop/new/new"), c = try MessyHome.id(map, "Desktop/new/new/new")
+        for (what, changes, place) in [("each level", [FolderChange(id: b, into: a, merges: true, reason: "r"), FolderChange(id: c, into: b, merges: true, reason: "r")], "Desktop/new/deep/thesis.docx"), ("the other way round", [FolderChange(id: c, into: b, merges: true, reason: "r"), FolderChange(id: b, into: a, merges: true, reason: "r")], "Desktop/new/deep/thesis.docx"), ("one level", [FolderChange(id: b, into: a, merges: true, reason: "r")], "Desktop/new/new/deep/thesis.docx")] {
+            let plan = PlanCheck.checked(FolderPlan(changes: changes, by: "Claude"), on: map), settled = plan.settled(on: map); #expect(plan.refused.isEmpty && settled.problems.isEmpty, "\(what): \(plan.refused)")
+            let result = try await m.organizer(map).apply(settled); #expect(result.skipped.isEmpty && everything(in: m.home)[place] != nil, "\(what): \(result.skipped)")
+            _ = await result.record?.undo(); #expect(differences(before, everything(in: m.home)).isEmpty, "\(what)")
+        }
+    }
+
+    /// One real answer about the made-up home folder. It uses someone's own subscription, so it only runs when asked: PK_LIVE_ORGANIZE=claude
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["PK_LIVE_ORGANIZE"] != nil)) func aRealProviderMakesAPlan() async throws {
+        let provider = try #require(Providers.all.first { $0.id == ProcessInfo.processInfo.environment["PK_LIVE_ORGANIZE"] }), map = try await m.read(), before = everything(in: m.home), start = Date.now
+        let plan = try await FolderPlanner.plan(map, provider: provider), settled = plan.settled(on: map)
+        print("LIVE \(plan.changes.count) changes in \(Int(-start.timeIntervalSinceNow)) s, refused:", plan.refused.map { "\($0.id.map { map.holds($0) ? map.path($0) : "\($0)" } ?? "new"): \($0.why)" }, "problems:", settled.problems)
+        for change in plan.changes { print("LIVE", map.path(change.id), settled.gone.contains(change.id) ? "is emptied into \(change.into.map { settled.path($0) } ?? "?")" : "-> \(settled.path(change.id))", "|", change.reason) }
+        #expect(!plan.changes.isEmpty)
+        let site = try MessyHome.id(map, "Desktop/old-site"), said = try await FolderPlanner.answer("What’s in here?", about: site, map, plan, settled, provider: provider); print("LIVE answer:", said); #expect(said.count < 401)
+        let result = try await m.organizer(map).apply(settled); #expect(result.skipped.isEmpty && MessyHome.projects(everything(in: m.home)) == MessyHome.projects(before), "\(result.skipped)")
+        _ = await result.record?.undo(); #expect(differences(before, everything(in: m.home)).isEmpty)
+    }
+
+    /// How long a big home folder takes. PK_SCALE=1
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["PK_SCALE"] != nil)) func aBigHomeFolderStaysQuick() async throws {
+        for a in 0..<30 { for b in 0..<20 { for c in 0..<25 { try m.f.put("Home/Documents/Topic \(a)/Part \(b)/Note \(c).txt", "x") } } }
+        for p in 0..<60 { try m.f.put("Home/work-\(p % 3)/app-\(p)/package.json"); for i in 0..<60 { try m.f.put("Home/work-\(p % 3)/app-\(p)/src/f\(i).ts") } }
+        func time<T>(_ what: String, _ work: () async throws -> T) async rethrows -> T { let start = Date.now; let made = try await work(); print("LIVE \(what): \((-start.timeIntervalSinceNow * 1000).rounded()) ms"); return made }
+        let map = try await time("read") { try await m.read() }, plan = await time("plan") { LocalPlan.make(for: map) }, settled = await time("settle") { plan.settled(on: map) }
+        print("LIVE \(map.items.count) items, \(settled.count) moves, \(try FolderPlanner.prompt(map, wishes: [], earlier: nil).data.utf8.count) bytes sent")
+        _ = await time("old paths") { await OldPaths.find(map, settled, home: m.home) }
+        let result = try await time("apply") { try await m.organizer(map) { OpenFiles.now() }.apply(settled) }; #expect(result.skipped.isEmpty, "\(result.skipped.prefix(3))")
+        _ = await time("undo") { await result.record?.undo() }
+    }
 }

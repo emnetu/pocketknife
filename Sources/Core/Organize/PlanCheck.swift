@@ -86,7 +86,10 @@ enum PlanCheck {
             result.changes.append(change)
         }
         result.folders = folders.values.sorted { $0.id > $1.id }
-        return reused(result, on: map)
+        // What can't be done together with the rest is left out here, so the preview starts with a plan that works.
+        var plan = reused(result, on: map)
+        for (id, why) in plan.settled(on: map).problems.sorted(by: { $0.key < $1.key }) { plan.changes.removeAll { $0.id == id }; plan.refused.append(.init(id: id, why: why)) }
+        return plan
     }
 
     /// When folders are emptied into a new one beside them, the fullest of them becomes that folder instead. Less has to move, and fewer paths break.

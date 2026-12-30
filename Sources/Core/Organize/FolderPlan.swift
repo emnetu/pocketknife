@@ -111,7 +111,7 @@ extension FolderPlan {
             var target = change.into ?? change.id, n = 0
             while let next = merging[target], n < 50 { target = next; n += 1 }
             guard n < 50, target != change.id, canHold(target), !s.isInside(target, change.id) else { s.problems[change.id] = "These folders would go into each other."; continue }
-            pour(change.id, target, change.id, map, &s)
+            pour(change.id, target, change.id, map, &s, own: Set(merging.keys))
         }
         guard s.problems.isEmpty else { return s }
 
@@ -138,10 +138,17 @@ extension FolderPlan {
     }
 
     /// Moves everything in one folder to another. Two plain folders with one name become one, all the way down.
-    private func pour(_ from: Int, _ to: Int, _ change: Int, _ map: FolderMap, _ s: inout Settled) {
-        for child in s.nodes[from]?.children ?? [] where child > 0 {
-            if map[child].canEmpty, let twin = s.nodes[to]?.children.first(where: { $0 > 0 && $0 != child && !s.gone.contains($0) && map[$0].canHold && !map[$0].isWhole && s.nodes[$0]!.name.sameName == s.nodes[child]!.name.sameName }) {
-                pour(child, twin, change, map, &s)
+    /// `busy` holds the folders being emptied right now, and `own` the ones another change takes care of.
+    private func pour(_ from: Int, _ to: Int, _ change: Int, _ map: FolderMap, _ s: inout Settled, busy: Set<Int> = [], own: Set<Int> = []) {
+        let busy = busy.union([from])
+        // "new/new" flattened: the outer one keeps its place and takes what's in the inner one, since both can't have the name at once.
+        if s.nodes[from]?.parent == to, let inner = s.nodes[from]?.children.first(where: { $0 > 0 && !own.contains($0) && map[$0].canEmpty && s.nodes[$0]!.name.sameName == s.nodes[from]!.name.sameName }) {
+            for child in s.nodes[from]!.children where child > 0 && child != inner && !own.contains(child) { s.place(child, to); s.edit(child) { $0.isMoved = true; $0.change = $0.change ?? change } }
+            pour(inner, from, change, map, &s, busy: busy, own: own); s.nodes[from]?.change = change; return
+        }
+        for child in s.nodes[from]?.children ?? [] where child > 0 && !own.contains(child) {
+            if map[child].canEmpty, let twin = s.nodes[to]?.children.first(where: { $0 > 0 && $0 != child && !busy.contains($0) && !own.contains($0) && !s.gone.contains($0) && map[$0].canHold && !map[$0].isWhole && s.nodes[$0]!.name.sameName == s.nodes[child]!.name.sameName }) {
+                pour(child, twin, change, map, &s, busy: busy, own: own)
             } else { s.place(child, to); s.edit(child) { $0.isMoved = true; $0.change = $0.change ?? change } }
         }
         if let parent = s.nodes[from]?.parent { s.nodes[parent]?.children.removeAll { $0 == from } }
