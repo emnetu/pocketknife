@@ -26,6 +26,8 @@ mkdir -p "$EXT/Contents/MacOS"
 stamp() { vtool -set-build-version macos 15.0 "$(xcrun --show-sdk-version)" -replace -output "$2" "$1" 2> >(grep -v "code signature" >&2); }
 stamp "$BIN/Pocketknife" "$STAGE/Contents/MacOS/$NAME"
 stamp "$BIN/FinderExtension" "$EXT/Contents/MacOS/$NAME Finder"
+# The notes for the debugger name every file by its full path, home folder included.
+if [ "$CONFIG" = release ]; then strip -S "$STAGE/Contents/MacOS/$NAME" "$EXT/Contents/MacOS/$NAME Finder"; fi
 chmod +x "$STAGE/Contents/MacOS/$NAME" "$EXT/Contents/MacOS/$NAME Finder"
 cp -R Resources/. "$STAGE/Contents/Resources/"
 if [ -x Vendor/ffmpeg/bin/ffprobe ]; then cp Vendor/ffmpeg/bin/* "$STAGE/Contents/Helpers/"; fi

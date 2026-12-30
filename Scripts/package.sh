@@ -15,6 +15,7 @@ for helper in Vendor/ffmpeg/bin/ffmpeg Vendor/ffmpeg/bin/ffprobe Vendor/blood/pk
   if [ "$(strings "$helper" | grep -c "/Users/")" != 0 ]; then echo "$helper has a home folder's path inside. Build it again with its script in Scripts."; exit 1; fi
 done
 Scripts/build-app.sh release
+if grep -aqr "$HOME" "$APP"; then echo "$APP has your home folder's path inside:"; grep -alr "$HOME" "$APP"; exit 1; fi
 
 notarize() { xcrun notarytool submit "$1" --keychain-profile "$NOTARY_PROFILE" --wait; }
 if [ -n "${NOTARY_PROFILE:-}" ]; then
