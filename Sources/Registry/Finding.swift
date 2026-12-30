@@ -45,7 +45,9 @@ public enum Finding {
             guard matched > 0 else { return nil }
             // A word no tool knows is let go only when the rest already say what to do, and to what.
             let fits = missed.isEmpty || (matched >= 2 && missed.count == 1 && !vocabulary.contains { closeness(missed[0], $0) >= 0.7 })
-            return (tool, score / Double(asked.count), fits, matched / Double(asked.count))
+            // Its whole name comes before tools that only share a word with it.
+            let named = words(tool.name) == asked ? 1.0 : 0
+            return (tool, score / Double(asked.count) + named, fits, matched / Double(asked.count))
         }.sorted { $0.score > $1.score }
     }
 
