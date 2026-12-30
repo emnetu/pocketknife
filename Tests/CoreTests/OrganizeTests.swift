@@ -167,6 +167,14 @@ struct MessyHome {
         for (text, yes) in [("cd ~/dev", true), ("cd ~/dev-old", false), ("cd ~/dev/x", true), ("\"$HOME/dev\"", true), ("/tmp/dev", false), ("~/developer", false)] { #expect(OldPaths.mentions(text, m.h("dev"), home: m.home) == yes, "\(text)") }
     }
 
+    /// The small file an archived project leaves behind stays, and so does the folder it's in.
+    @Test func archivedProjectsStayPut() async throws {
+        try m.f.put("Home/dev-projects/old-app.archived"); try m.f.put("Home/Documents/Archived Projects/old-app.aar"); let map = try await m.read(), paths = map.items.map { map.path($0.id) }
+        #expect(!paths.contains { $0.hasSuffix(".archived") || $0.contains("Archived Projects") }, "\(paths)")
+        let dev = try MessyHome.id(map, "dev-projects"), plan = PlanCheck.checked(FolderPlan(changes: [FolderChange(id: dev, into: try MessyHome.id(map, "Projects"), merges: true, reason: "r")], by: "Claude"), on: map)
+        #expect(plan.changes.isEmpty && plan.refused.first?.why.contains("archived projects") == true); #expect(LocalPlan.make(for: map).changes.allSatisfy { $0.id != dev })
+    }
+
     /// "new/new/new" becomes one "new", whether the plan names every level or only one.
     @Test func foldersInsideFoldersOfTheSameNameAreFlattened() async throws {
         let map = try await m.read(), before = everything(in: m.home), a = try MessyHome.id(map, "Desktop/new"), b = try MessyHome.id(map, "Desktop/new/new"), c = try MessyHome.id(map, "Desktop/new/new/new")

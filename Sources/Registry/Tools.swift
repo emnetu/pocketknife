@@ -132,6 +132,7 @@ public enum Tools {
         tool("extract-text", "Extract Text", "From photos, scans and PDFs", .docs, [.image, .pdf], .apple, everywhere, verb: "Extract Text", .ready),
         tool("storage-explorer", "Storage Explorer", "See what’s filling the disk", .files, [.folder], .disk, [.menuBar, .window], verb: "Scan", .ready),
         tool("find-duplicates", "Find Duplicates", "Exact copies only", .files, [.folder], .disk, everywhere, verb: "Find Duplicates", .ready),
+        tool("archive-projects", "Archive Old Projects", "Put away what you’ve stopped using", .files, [.folder], .disk, [.menuBar, .window], verb: "Find Projects", .ready),
         tool("unzip", "Unzip", "Open zip, tar, 7z and more", .files, [.archive], .apple, everywhere, verb: "Unzip", .ready),
         tool("screenshot", "Screenshot", "An area, window or screen", .images, [], .own, [.menuBar, .window], verb: "Take", .ready),
         tool("color-picker", "Color Picker", "Any color on screen", .images, [], .own, [.menuBar, .window], verb: "Pick", .ready),

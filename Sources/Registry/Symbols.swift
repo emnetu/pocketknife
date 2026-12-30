@@ -18,7 +18,7 @@ extension Tool {
         "extract-text": "text.viewfinder", "office-to-pdf": "chart.bar.doc.horizontal", "compress-pdf": "arrow.down.right.and.arrow.up.left", "split-pdf": "scissors", "searchable-pdf": "doc.text.magnifyingglass", "pdf-to-word": "doc.richtext",
         "crop-pdf": "crop", "scan-document": "doc.viewfinder", "lock-pdf": "lock.fill", "unlock-pdf": "lock.open.fill",
         // Files
-        "storage-explorer": "internaldrive", "find-duplicates": "square.on.square", "free-up-space": "trash", "ask": "sparkle.magnifyingglass",
+        "storage-explorer": "internaldrive", "find-duplicates": "square.on.square", "free-up-space": "trash", "archive-projects": "archivebox", "ask": "sparkle.magnifyingglass",
         "screenshot": "camera.viewfinder", "color-picker": "eyedropper", "capture-text": "text.magnifyingglass", "record-audio": "mic.fill", "download-video": "arrow.down.to.line",
         "media-info": "info.circle", "web-to-pdf": "globe", "coordinate-picker": "scope",
         "batch-rename": "character.cursor.ibeam", "organize-downloads": "tray.and.arrow.down", "organize-mac": "list.bullet.indent",

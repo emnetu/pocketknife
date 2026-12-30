@@ -71,7 +71,7 @@ enum PlanCheck {
             }
             if change.merges {
                 guard change.into != nil, item.kind == .folder else { refuse(item.id, "Only plain folders can be merged. Projects stay whole."); continue }
-                guard item.canEmpty else { refuse(item.id, item.fixed.isEmpty ? "There’s too much in it to merge safely." : "It holds hidden files, links or apps that have to stay together."); continue }
+                guard item.canEmpty else { refuse(item.id, item.fixed.isEmpty && !item.holdsFixed ? "There’s too much in it to merge safely." : "It holds hidden files, links, apps or archived projects that have to stay where they are."); continue }
                 change.name = nil
             }
             if change.name == item.name { change.name = nil }

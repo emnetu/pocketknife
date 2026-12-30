@@ -17,7 +17,7 @@ public struct FolderItem: Identifiable, Equatable, Sendable {
     var fixed: [String] = []
     /// A folder things get dropped in without much thought, such as the Desktop.
     public internal(set) var isLoose = false
-    var isCloud = false, isReadable = true
+    var isCloud = false, isReadable = true, holdsFixed = false
     var inode: UInt64 = 0, device: Int32 = 0
 
     public var name: String { url.lastPathComponent }
@@ -26,7 +26,7 @@ public struct FolderItem: Identifiable, Equatable, Sendable {
     /// Whether something else may be put in it.
     var canHold: Bool { kind == .folder && isReadable }
     /// Whether everything in it can move out, so the folder itself can go.
-    var canEmpty: Bool { kind == .folder && isReadable && !isWhole && fixed.isEmpty && stays == nil }
+    var canEmpty: Bool { kind == .folder && isReadable && !isWhole && fixed.isEmpty && !holdsFixed && stays == nil }
 }
 
 /// What's in someone's folders, read once and changed never. System folders, app folders and libraries aren't in it at all.
@@ -111,11 +111,14 @@ public struct FolderMap: Sendable {
                     if skipped { items[id].fixed.append(name); continue }
                     let isStandard = inHome && standard.contains(low)
                     let project = isFolder && !isStandard ? Projects.recognize(url) : nil
+                    // What the app never moves, such as the small file an archived project leaves behind, keeps its folder where it is too.
+                    let refused = limits.refusal(url.path, folders: true)
+                    if refused != nil, !isStandard { items[id].fixed.append(name); continue }
                     var item = FolderItem(id: items.count, url: url, kind: project.map { .project($0.kind) } ?? (isFolder ? .folder : .file), parent: id)
                     item.inode = info.st_ino; item.device = info.st_dev; item.isWhole = project != nil
                     item.isCloud = items[id].isCloud || isStandard && isCloud(url)
                     item.isLoose = isStandard && ["desktop", "documents", "downloads"].contains(low)
-                    item.stays = limits.refusal(url.path, folders: true)
+                    item.stays = refused
                     // An app's own notes, kept in a hidden folder beside the pages, tie the folder together.
                     if isFolder, project == nil, LocalNotes.isVault(url) { item.isWhole = true; item.fixed = (try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? [] }
                     if kind == S_IFREG {
@@ -148,6 +151,8 @@ public struct FolderMap: Sendable {
             for i in items.indices.reversed() where i != 0 && items[i].isFolder {
                 if items[i].fixed.contains(where: { Weight.libraryEndings.contains(($0 as NSString).pathExtension.lowercased()) }) || items[i].children.contains(where: { items[$0].isFolder && items[$0].stays?.hasPrefix("It holds a library") == true }) { items[i].stays = items[i].stays ?? "It holds a library that its app looks for right here." }
             }
+            // A folder can only be emptied if everything in it may go.
+            for i in items.indices where items[i].children.contains(where: { items[$0].stays != nil }) { items[i].holdsFixed = true }
             return FolderMap(root: root, items: items, isHome: isHome, limits: limits)
         }
         return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }

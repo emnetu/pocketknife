@@ -2,6 +2,15 @@
 
 Newest first. Each entry: what was chosen, what was rejected, and why.
 
+## An archived project is one packed file and a small one that opens it
+The whole folder goes into one `.aar`, Apple's own archive format, which keeps dates, permissions, links, locks and tags, and which Finder can open without this app. In the folder's place stays `Name.archived`, plain text saying what it was, where it is and how to get it back. Opening it offers to restore and never does so by itself. Rejected moving the loose folder to a drive or iCloud: iCloud chokes on tens of thousands of small files, and most drives come in a format that drops links and permissions. Rejected zip, which loses some of those too.
+
+## The original goes to the Trash only after the copy is read back
+The archive is unpacked in memory and compared with the original, byte for byte and tag for tag. If anything in the project changed meanwhile, it stays. Room comes back only when the original leaves the Trash, and deleting it from there is a separate question that reads the archive through once more first. Packages and build files are archived too, because a project that can't be built again without them isn't restored.
+
+## "Untouched" means nobody's own work changed
+Dates of packages, build files and background Git fetches don't count, and neither does "last opened", which macOS doesn't keep reliably. A project someone copied here in the last 30 days, or that something on this Mac starts from, is shown and not ticked. One that shares its Git history with another folder, holds a photo library or is in use can't be ticked. No AI chooses, so there is no sparkle.
+
 ## Compress tools aim at a size, not a quality
 You type or pick a size and each file lands just under it. A megabyte is 1,000,000 bytes, as in Finder, which also keeps the result under any limit that counts in larger ones. Quality gives way first, then pixels, and the tool says so when pixels go. A PNG stays a PNG and an MP3 stays an MP3.
 
