@@ -1,0 +1,71 @@
+{
+ "mac": "Apple M3 Pro",
+ "memoryGB": 18,
+ "macOS": "27.3.1",
+ "from": [
+  960,
+  540
+ ],
+ "to": [
+  3840,
+  2160
+ ],
+ "runs": {
+  "fast": [
+   {
+    "seconds": 3.25,
+    "peakGB": 1.02,
+    "loadBefore": 4.37
+   },
+   {
+    "seconds": 3.24,
+    "peakGB": 1.02,
+    "loadBefore": 3.0
+   },
+   {
+    "seconds": 3.09,
+    "peakGB": 1.02,
+    "loadBefore": 3.76
+   }
+  ],
+  "true": [
+   {
+    "seconds": 54.92,
+    "peakGB": 7.27,
+    "loadBefore": 4.37
+   },
+   {
+    "seconds": 54.66,
+    "peakGB": 7.27,
+    "loadBefore": 3.08
+   },
+   {
+    "seconds": 53.94,
+    "peakGB": 7.27,
+    "loadBefore": 3.46
+   }
+  ],
+  "detail": [
+   {
+    "seconds": 55.92,
+    "peakGB": 6.08,
+    "loadBefore": 6.13
+   },
+   {
+    "seconds": 52.49,
+    "peakGB": 6.08,
+    "loadBefore": 3.89
+   },
+   {
+    "seconds": 53.02,
+    "peakGB": 6.08,
+    "loadBefore": 4.49
+   }
+  ]
+ },
+ "median": {
+  "fast": 3.24,
+  "true": 54.66,
+  "detail": 53.02
+ }
+}

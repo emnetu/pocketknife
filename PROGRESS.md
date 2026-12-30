@@ -54,13 +54,13 @@ What was checked for the 79 new tools:
 
 ### Upscale Image
 
-Measured on this M3 Pro with 18 GB, with a browser and other apps open. "8K" is 1920 x 1080 made into 7680 x 4320.
+Measured on this M3 Pro with 18 GB, with other apps open. 4K is the median of three runs, from `Benchmark/upscale.py`. 8K is one run each. "8K" is 1920 x 1080 made into 7680 x 4320.
 
 | Model | 4K | Most memory held | 8K | Most memory held |
 | --- | --- | --- | --- | --- |
-| Fast | about 4 s | 1.3 GB | 13 s | 2.2 GB |
-| True to original | 56 to 58 s | 7.3 GB | 219 s | 11.9 GB |
-| Most detail | 53 to 61 s | 6.1 GB | 232 s | 11.4 GB |
+| Fast | 3.2 s | 1.0 GB | 13 s | 2.2 GB |
+| True to original | 54.7 s | 7.3 GB | 219 s | 11.9 GB |
+| Most detail | 53.0 s | 6.1 GB | 232 s | 11.4 GB |
 
 - The 16 GB minimum was tested by locking away 2 GB of this Mac's 18. Both larger models still made 4K, in 57 and 55 seconds. No real 16 GB Mac has run them.
 - The largest results are turned down on a 16 GB Mac with a larger model, because they need nearly 12 GB.
