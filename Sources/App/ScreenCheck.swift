@@ -420,6 +420,54 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         check(rules && (organize.settled?.count ?? 0) > 4 && heard.all.count == sent && PretendHome.everything(in: home) == before, "Organize My Mac: works with nothing connected, and sends nothing"); photo(window, "organize-mac-rules", pictures)
     }
 
+    /// Rules on a made-up home folder: a sentence, the card, a new file, the notice, Undo, a question, pause and delete.
+    private static func rules(_ window: NSWindow, _ root: URL, _ pictures: URL?) async {
+        guard ProcessInfo.processInfo.environment["PK_ONLY"].map({ $0 == "rules" }) ?? true else { return }
+        final class Heard: @unchecked Sendable { private let lock = NSLock(); private var list: [AIPrompt] = []; func add(_ p: AIPrompt) { lock.withLock { list.append(p) } }; var all: [AIPrompt] { lock.withLock { list } } }
+        let ai = AIModel.shared, rules = RulesModel.shared, notice = RuleNotice.shared, stand = ai.stand, heard = Heard()
+        guard let (home, bin) = try? await PretendRules.use(root.appendingPathComponent("Rules", isDirectory: true)) else { check(false, "Rules: no pretend home folder"); return }
+        rules.tell = { notice.show($0) }; notice.lasts = 4; window.setContentSize(.init(width: 1060, height: 1100))
+        defer { ai.stand = stand; ai.alone = false; rules.tell = nil; notice.lasts = 6; notice.hide(); window.setContentSize(.init(width: 1060, height: 720)) }
+        let before = PretendHome.everything(in: home), downloads = home.appendingPathComponent("Downloads"); func there(_ path: String) -> Bool { FileManager.default.fileExists(atPath: home.appendingPathComponent(path).path) }
+
+        ai.stand = PretendRules.provider { heard.add($0) }
+        await open(window, "rules"); let opens = await sees(window, "Never what’s in them"); check(opens && heard.all.isEmpty, "Rules: opens without sending anything, and says what it would send"); photo(window, "rules", pictures)
+        rules.sentence = "Keep my Downloads tidy"; await press(window, "Make Rule"); let card = await sees(window, "Things right inside"), would = await sees(window, "Your other lease is there") || words(window).contains { $0.contains("It’s a picture from Lisbon") }
+        check(card && would && rules.state.rules.isEmpty && PretendHome.everything(in: home) == before, "Rules: the card says what it watches and would do, and nothing is on or moved yet"); photo(window, "rules-card", pictures)
+        check(!heard.all.isEmpty && heard.all.allSatisfy { !$0.data.contains(home.path) && !$0.data.contains("made up") }, "Rules: only names, kinds, sizes and dates went out")
+        await press(window, "Turn On"); let on = await sees(window, "Your rules"); check(on && rules.state.rules.map(\.name) == ["Tidy Downloads"] && PretendHome.everything(in: home) == before, "Rules: it’s on, and what was there stays")
+
+        guard (try? PretendRules.drop("lease 2026.pdf", in: downloads)) != nil else { check(false, "Rules: couldn’t make a file"); return }
+        let arrived = PretendHome.everything(in: home), moved = await waitFor(20) { there("Documents/lease 2026.pdf") && notice.pane?.isVisible == true }
+        check(moved && !there("Downloads/lease 2026.pdf"), "Rules: a new file goes where it belongs by itself")
+        if let pane = notice.pane {
+            let says = await sees(pane, "lease 2026.pdf moved to Documents"); check(says && !pane.isKeyWindow && !pane.canBecomeKey, "Rules: a notice says so without taking the keyboard"); photo(pane, "rules-notice", pictures)
+            await press(pane, "Undo"); let back = await waitFor(10) { there("Downloads/lease 2026.pdf") }; check(back && PretendHome.everything(in: home) == arrived, "Rules: Undo in the notice restores it exactly")
+        }
+        try? await Task.sleep(for: .seconds(3)); check(there("Downloads/lease 2026.pdf"), "Rules: what was put back is left alone")
+        let faded = await waitFor(12) { notice.pane?.isVisible == false }; check(faded, "Rules: the notice fades by itself")
+
+        _ = try? PretendRules.drop("scan0001.pdf", in: downloads); let asks = await sees(window, "Where do these belong?", seconds: 20); check(asks && there("Downloads/scan0001.pdf") && rules.state.questions.count == 1, "Rules: when it isn’t sure, the file stays and it asks once"); photo(window, "rules-asks", pictures)
+        if let pane = notice.pane { let says = await sees(pane, "Where does scan0001.pdf go?"); check(says, "Rules: the notice asks too"); photo(pane, "rules-notice-asks", pictures) }
+        await press(window, "taxes-2023"); let put = await waitFor(10) { there("Documents/taxes-2023/scan0001.pdf") && rules.state.questions.isEmpty }; check(put, "Rules: the answer moves it")
+
+        // With nothing connected, a fixed rule still works from start to finish.
+        ai.stand = nil; ai.alone = true; let sent = heard.all.count
+        rules.sentence = "convert any HEIC I download to JPG"; await press(window, "Make Rule"); let fixed = await sees(window, "Put the original in the Trash"); check(fixed && rules.draft?.rule.does == "Convert to JPEG, and put the original in the Trash", "Rules: a plain sentence works without AI"); photo(window, "rules-card-fixed", pictures); await press(window, "Turn On"); _ = await sees(window, "Your rules")
+        _ = try? PretendRules.photo("IMG_1.heic", in: downloads); let photoed = PretendHome.everything(in: home), became = await waitFor(25) { there("Downloads/IMG_1.jpg") && !there("Downloads/IMG_1.heic") && rules.deeds.first?.name == "IMG_1.heic" }
+        check(became && heard.all.count == sent && (FileManager.default.subpaths(atPath: bin.path) ?? []).contains { $0.hasSuffix("IMG_1.heic") }, "Rules: a new HEIC becomes a JPG, the original goes to the Trash, and nothing is sent")
+        await press(window, "Undo, IMG_1.heic became IMG_1.jpg"); let whole = await waitFor(10) { there("Downloads/IMG_1.heic") && !there("Downloads/IMG_1.jpg") }; check(whole && PretendHome.everything(in: home) == photoed, "Rules: Undo in the list restores the HEIC exactly"); photo(window, "rules-list", pictures)
+
+        let panel = NSWindow(contentRect: .init(x: -4000, y: 0, width: 348, height: 900), styleMask: [.borderless], backing: .buffered, defer: false); panel.isReleasedWhenClosed = false
+        panel.contentView = CheckHost(rootView: AnyView(PanelView(queue: AppModel.shared.queue) { _ in }.environmentObject(AppModel.shared))); panel.orderBack(nil)
+        let listed = await sees(panel, "Done by your rules"); check(listed && words(panel).contains { $0.contains("Undo, scan0001.pdf moved") }, "Rules: the menu bar panel lists what they did, with Undo for each"); photo(panel, "rules-panel", pictures); panel.close()
+
+        if let tidy = rules.state.rules.first(where: { $0.name == "Tidy Downloads" }) { rules.toggle(tidy); let paused = await sees(window, "Paused"); check(paused, "Rules: a rule can be paused") }
+        for _ in 0..<2 { if let rule = rules.state.rules.first { await press(window, "Delete \(rule.name)"); let asked = await waitFor { window.attachedSheet != nil }; check(asked, "Rules: asks before deleting a rule"); if let sheet = window.attachedSheet { await press(sheet, "Delete Rule") }; _ = await waitFor { !rules.state.rules.contains { $0.id == rule.id } && window.attachedSheet == nil } } }
+        check(rules.state.rules.isEmpty, "Rules: deleted rules are gone"); _ = try? PretendRules.photo("IMG_2.heic", in: downloads); try? await Task.sleep(for: .seconds(4)); check(there("Downloads/IMG_2.heic"), "Rules: nothing runs once the rules are deleted")
+        await rules.stop()
+    }
+
     /// Ask with nothing connected: Apple's model answers, on made-up files.
     private static func askAlone(_ window: NSWindow, _ root: URL, _ pictures: URL?) async {
         guard ProcessInfo.processInfo.environment["PK_ONLY"].map({ $0 == "ask-alone" }) ?? true, Writer.macProblem == nil else { return }
@@ -644,7 +692,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         await mac(window, root, pictures)
         if ProcessInfo.processInfo.environment["PK_ONLY"].map({ only in only == "editors" || Tools.find(only)?.hasEditor == true }) ?? true { await editing(window, root, pictures) }
         await capture(window, root, pictures)
-        await moves(window, root, pictures); await organize(window, root, pictures); await projects(window, root, pictures)
+        await moves(window, root, pictures); await organize(window, root, pictures); await rules(window, root, pictures); await projects(window, root, pictures)
         await suggestions(window, root, pictures); await steps(window, root, pictures)
         await askAlone(window, root, pictures)
         await language(window, root, pictures)

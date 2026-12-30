@@ -60,7 +60,7 @@ private struct SentenceBox: View {
     }
     private var sends: String {
         guard let name = ai.provider?.name else { return "Read by plain rules on this Mac. Nothing is sent anywhere." }
-        return "Sends your sentence and the names of your folders to \(name). If the rule has to judge, the preview also sends the names, sizes, dates and kinds of up to 40 files it watches. Never what’s in them."
+        return "Sends your sentence and the names of your folders to \(name). If the rule has to judge, the preview also sends the names, sizes, dates and kinds of up to 40 files it watches, and a few file names from each folder. Never what’s in them."
     }
 }
 
@@ -112,7 +112,7 @@ private struct RuleCard: View {
 
     var body: some View {
         VStack(spacing: Theme.Space.m) {
-            HStack(alignment: .top, spacing: Theme.Space.m) { card.frame(width: 350); preview }
+            HStack(alignment: .top, spacing: Theme.Space.m) { card.frame(minWidth: 280, maxWidth: 350); preview }
             footer
         }.padding(.horizontal, 16).padding(.bottom, 14).padding(.top, 4)
     }
@@ -155,11 +155,12 @@ private struct RuleCard: View {
             Text(rule.does).font(Theme.Text.body)
             HStack(spacing: 8) { Text(rules.short(to)).font(Theme.Text.small).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle); Button("Change…") { if let url = rules.pick("Move Here", from: rules.home) { rules.change { $0.action = .move(to: url, makes: false) } } }.controlSize(.small) }
         case .tool(let id, let settings, let replaces):
-            Text(rule.does).font(Theme.Text.body).fixedSize(horizontal: false, vertical: true)
+            // The box under it says what happens to the original.
+            Text(rule.does.components(separatedBy: ", and ")[0]).font(Theme.Text.body)
             Toggle("Put the original in the Trash", isOn: Binding { replaces } set: { on in rules.change { $0.action = .tool(id: id, settings: settings, replaces: on) } }).font(Theme.Text.body)
         case .sort:
             HStack(spacing: 6) { if ai.provider != nil { Spark() }; Text(rule.does).font(Theme.Text.body) }
-            Text(ai.provider.map { "\($0.name) picks among the folders you have. It gets each new file’s name, folder, size, date and kind, never what’s in it. If it isn’t sure, the file stays and you’re asked once." }
+            Text(ai.provider.map { "\($0.name) picks among the folders you have. It gets each new file’s name, folder, size, date and kind, your folder names and a few file names from each, never what’s in them. If it isn’t sure, the file stays and you’re asked once." }
                 ?? "Plain rules on this Mac pick among the folders you have, and ask about the rest. Nothing is sent.").font(Theme.Text.small).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -173,14 +174,14 @@ private struct RuleCard: View {
             HStack(spacing: 6) {
                 if case .ready(let seen) = rules.preview, seen.by != nil { Spark() }
                 Text("What’s there now").font(Theme.Text.heading); Spacer()
-                if case .ready(let seen) = rules.preview { Text(sum(seen)).font(Theme.Text.small).foregroundStyle(.secondary) }
+                if case .ready(let seen) = rules.preview, !seen.rows.isEmpty { Text(sum(seen)).font(Theme.Text.small).foregroundStyle(.secondary) }
             }.padding(.horizontal, 16).padding(.vertical, 12)
             Divider()
             switch rules.preview {
             case .none:
                 VStack(spacing: 10) {
                     Button { rules.rehearse() } label: { Label { Text("Preview") } icon: { if !rule.isFixed, ai.provider != nil { Spark(size: 12).accessibilityHidden(true) } } }
-                    if !rule.isFixed, let name = ai.provider?.name { Text("Sends the names, sizes, dates and kinds of up to 40 files in \(rule.places), and your folder names, to \(name).").font(Theme.Text.small).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 280) }
+                    if !rule.isFixed, let name = ai.provider?.name { Text("Sends the names, sizes, dates and kinds of up to 40 files in \(rule.places), your folder names and a few file names from each, to \(name).").font(Theme.Text.small).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 280) }
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             case .looking: VStack(spacing: 10) { ProgressView(); Text(!rule.isFixed ? ai.provider.map { "\($0.name) is looking" } ?? "Looking" : "Looking").foregroundStyle(.secondary) }.frame(maxWidth: .infinity, maxHeight: .infinity)
             case .failed(let why): Message(symbol: "exclamationmark.triangle", title: "No preview", note: why, button: "Try Again") { rules.rehearse() }
@@ -198,7 +199,7 @@ private struct RuleCard: View {
     }
     private func sum(_ seen: Rehearsed) -> String {
         let acts = seen.rows.filter(\.acts).count, asks = seen.rows.filter { if case .asks = $0.outcome { true } else { false } }.count
-        return ["\(acts) of \(seen.rows.count)", asks > 0 ? "\(asks) to ask about" : nil, seen.more > 0 ? "\(seen.more) more not looked at" : nil].compactMap { $0 }.joined(separator: ", ")
+        return ["\(acts) of \(seen.rows.count) would change", asks > 0 ? "\(asks) to ask about" : nil, seen.more > 0 ? "\(seen.more) more not looked at" : nil].compactMap { $0 }.joined(separator: ", ")
     }
     private func line(_ row: Rehearsed.Row) -> some View {
         let (text, why): (String, String) = switch row.outcome {
