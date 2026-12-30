@@ -64,7 +64,9 @@ enum Known {
         if own.contains(where: { $0.contains("webhook") }) { return .waits(line.contains("github") ? "Waiting for GitHub webhooks." : "Waiting for webhooks.") }
         if let why = own.lazy.compactMap({ waiters[$0] }).first { return .waits(why) }
         if words[0] == "ssh" { return .waits("A connection to another computer.") }
-        if own.contains(where: { $0.split(whereSeparator: { "-_@.".contains($0) }).contains("mcp") }) { return .agentHelper }
+        // Packages often call their program just "index.js", so the folders it's in count here.
+        let places = f.arguments.prefix(4).enumerated().filter { $0.offset == 0 || !$0.element.hasPrefix("-") }.flatMap { $0.element.lowercased().split(separator: "/").suffix(5) }
+        if places.contains(where: { $0 == "@modelcontextprotocol" || $0.split(whereSeparator: { "-_@.".contains($0) }).contains("mcp") }) { return .agentHelper }
         if ["npm", "pnpm", "yarn", "bun"].contains(where: own.contains), words.contains(where: { word in tasks.contains(where: { word == $0 || word.hasPrefix($0 + ":") }) }) { return .devServer }
         if own.contains("manage"), words.contains("runserver") { return .devServer }
         if own.contains(where: ["uvicorn", "flask", "rails", "puma"].contains), line.contains("--reload") || line.contains("--debug") { return .devServer }
@@ -83,7 +85,10 @@ enum Known {
         }
         if words.count > 1, isRuntime(words[0]) {
             guard let script = plain.first(where: { !isRuntime(base($0)) }) else { return words[0] }
-            return servers.contains(base(script)) ? base(script) : Secrets.hide(String(script.prefix(40)))
+            if servers.contains(base(script)) { return base(script) }
+            // "index.js" says nothing. The folder it's in usually does.
+            let whole = f.arguments.dropFirst().first { $0.hasSuffix("/" + script) } ?? "", folder = whole.split(separator: "/").dropLast().last { !["dist", "build", "src", "bin", "lib", "out"].contains($0) }
+            return Secrets.hide(String((["index", "main", "server", "cli", "app", "start", "run"].contains(base(script)) ? folder.map(String.init) ?? script : script).prefix(40)))
         }
         return isRuntime(words[0]) || f.path.isEmpty ? words[0] : base(f.path).allSatisfy { $0.isNumber || $0 == "." } ? words[0] : URL(fileURLWithPath: f.path).lastPathComponent
     }

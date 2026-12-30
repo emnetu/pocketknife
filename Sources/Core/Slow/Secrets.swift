@@ -17,6 +17,9 @@ public enum Secrets {
                 if !(word.count <= 5 && word.allSatisfy(\.isNumber)), !word.hasPrefix("--") { hideNext = isScheme(word); said.append(mark); continue }
             }
             if ["-e", "-c", "-p", "--eval", "--print", "--command"].contains(word), let runs = said.first, runsCode(runs, word) { codeNext = true; said.append(word); continue }
+            // A password written straight after its flag, as MySQL and curl take it.
+            if word.count > 3, word.hasPrefix("-p"), !word.dropFirst(2).allSatisfy(\.isNumber) { said.append("-p" + mark); continue }
+            if word.count > 3, word.hasPrefix("-u"), word.contains(":") { said.append("-u" + mark); continue }
             if word.hasPrefix("-"), !word.contains("="), !word.contains(" "), isTelling(word) || ["-u", "-p", "-P", "-a", "-H", "-k"].contains(word) { hideNext = true; said.append(word); continue }
             if isScheme(word) { hideNext = true; said.append(mark); continue }
             said.append(clean(word))
