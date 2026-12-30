@@ -85,7 +85,7 @@ final class FloatingPanel: NSPanel {
         Self.mark("panel ready")
         model.checkFinder()
         MacModel.shared.resume(); CleanUp.shared.projects.tidy()
-        SlowModel.shared.start()
+        SlowModel.shared.start(); StartupModel.shared.start()
         RuleNotice.shared.anchor = { [weak self] in
             guard let button = self?.status?.button, let bar = button.window, let screen = bar.screen else { return nil }
             return (bar.convertToScreen(button.convert(button.bounds, to: nil)), screen)

@@ -243,10 +243,25 @@ public enum ProcessReader {
     static func other(_ line: Substring) -> Snapshot.Other? {
         let parts = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: true)
         guard parts.count == 3, let pid = Int32(parts[0]) else { return nil }
-        // Minutes and seconds, with hours or days in front once there are enough.
-        let days = parts[1].split(separator: "-"), clock = days.last!.split(separator: ":").compactMap { Double($0) }
-        let seconds = clock.reduce(0) { $0 * 60 + $1 } + (days.count == 2 ? (Double(days[0]) ?? 0) * 86_400 : 0)
-        return .init(pid: pid, name: parts[2].trimmingCharacters(in: .whitespaces), cpu: seconds)
+        return .init(pid: pid, name: parts[2].trimmingCharacters(in: .whitespaces), cpu: seconds(parts[1]))
+    }
+    /// Minutes and seconds, with hours or days in front once there are enough.
+    private static func seconds(_ text: Substring) -> Double {
+        let days = text.split(separator: "-"), clock = (days.last ?? "").split(separator: ":").compactMap { Double($0) }
+        return clock.reduce(0) { $0 * 60 + $1 } + (days.count == 2 ? (Double(days[0]) ?? 0) * 86_400 : 0)
+    }
+
+    /// What `ps` says about programs that aren't this person's: memory, processor time and age. Its memory figure counts differently, so it's only an estimate.
+    static func estimates(_ pids: Set<Int32>) async -> [Int32: (memory: Int64, cpu: Double, age: Double)] {
+        guard !pids.isEmpty, let text = try? await System.output("/bin/ps", ["-o", "pid=,rss=,time=,etime=", "-p", pids.sorted().map(String.init).joined(separator: ",")]) else { return [:] }
+        return estimates(text)
+    }
+    static func estimates(_ text: String) -> [Int32: (memory: Int64, cpu: Double, age: Double)] {
+        Dictionary(text.split(separator: "\n").compactMap { line in
+            let parts = line.split(separator: " ", omittingEmptySubsequences: true)
+            guard parts.count == 4, let pid = Int32(parts[0]), let size = Int64(parts[1]) else { return nil }
+            return (pid, (size * 1024, seconds(parts[2]), seconds(parts[3])))
+        }, uniquingKeysWith: { a, _ in a })
     }
 
     // MARK: Around them

@@ -97,6 +97,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
             check(ok, "Screen, \(tool.name)" + (ok ? "" : ": \(words(window).suffix(20))")); photo(window, tool.id, pictures)
         }
         if only == nil || only == "slow-mac" { await slow(window, pictures) }
+        if only == nil || only == "startup-items" { await startup(window, pictures) }
         guard only == nil else { return }
         let mac = MacModel.shared
         await open(window, "keep-awake"); await press(window, "Keep Awake")
@@ -129,6 +130,24 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         let gone = await waitFor { !files.fileExists(atPath: app.path) && !files.fileExists(atPath: settings.path) }; check(gone, "Uninstall App moves them to the Trash")
         await press(window, "Undo")
         let back = await waitFor { files.fileExists(atPath: app.path) && files.fileExists(atPath: settings.path) }; check(back, "Undo brings them back")
+    }
+    /// Login Items, with made-up items. Nothing of this Mac's own is read or switched.
+    private static func startup(_ window: NSWindow, _ pictures: URL?) async {
+        let model = StartupModel.shared; defer { model.stage([]) }
+        func state(_ name: String) -> StartupUse.State? { model.report?.all.first { $0.name == name }?.state }
+        func order() -> [String] { StartupReport.sort(model.report?.kept ?? [], by: model.order).map(\.name) }
+        let kept = model.order; defer { model.order = kept }; model.order = .memory
+        Fixtures.startup(); await open(window, "startup-items")
+        let told = await sees(window, "3 you don’t seem to use"); check(told, "Login Items: what nobody uses comes first"); photo(window, "startup-items-made-up", pictures)
+        let why = await sees(window, "You last opened Harbour 5 months ago."); check(why, "Login Items: each one says why")
+        check(order().first == "Music" && order().last == "Slate Updater", "Login Items: the most memory first, what isn’t running last: \(order())")
+        model.order = .processor; check(order().first == "Meadow", "Login Items: or the most processor first")
+        check(state("Harbour Helper") == .on, "Login Items: nothing is turned off before a click")
+        await press(window, "Turn off Harbour Helper"); let off = await waitFor { state("Harbour Helper") == .off }; check(off && state("Chess") == .on && state("Lantern Updater") == .on, "Login Items: Turn Off switches that one only")
+        let said = await sees(window, "won’t start at your next login"); check(said, "Login Items: says when it counts"); photo(window, "startup-items-off", pictures)
+        await press(window, "Undo"); let back = await waitFor { state("Harbour Helper") == .on }; check(back, "Login Items: Undo turns it back on")
+        await press(window, "macOS didn’t start 2 others"); let rest = await sees(window, "Pebble Agent"); check(rest, "Login Items: what macOS didn’t start is listed apart")
+        Fixtures.startup(unused: false); let calm = await sees(window, "Nothing stands out to turn off"); check(calm, "Login Items: with no clear case it says so")
     }
     /// What's Slowing My Mac, with real programs that are all started here, seen as if three hours had gone by. It can't see or quit anything else.
     private static func slow(_ window: NSWindow, _ pictures: URL?) async {
