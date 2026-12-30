@@ -7,7 +7,7 @@ import simd
 /// `demo … tall` makes the upright version, and CUT=short the 15-second one.
 let tall = CommandLine.arguments.contains("tall"), short = ProcessInfo.processInfo.environment["CUT"] == "short"
 /// The short cut plays parts of the long one: after each of these moments, it shows the film this much later.
-let joins: [(Double, Double)] = [(B(14.65), 16 * Beat.long), (B(23.3), 52 * Beat.long)]
+let joins: [(Double, Double)] = [(B(14.65), 16 * Beat.long), (B(24), 52 * Beat.long)]
 func film(_ t: Double) -> Double { short ? t + (joins.last { $0.0 <= t }?.1 ?? 0) : t }
 
 let white = SIMD3<Float>(0.961, 0.961, 0.969), quiet = SIMD3<Float>(0.60, 0.61, 0.66)
@@ -53,7 +53,7 @@ func hand(_ m: inout Moment, _ x: Double, _ y: Double, _ unit: Double, opacity: 
 /// A line of type that comes in a word at a time and leaves together.
 func title(_ m: inout Moment, _ s: String, _ t: Double, at: Double, until: Double = .infinity, x: Double, y: Double, size: Double, weight: NSFont.Weight = .bold, colour: SIMD3<Float> = white, gap: Double = 0.075, left: Bool = false, flat: Bool = false, unit: Double = 1, away: Double = -0.5, high: Double? = -590, wrap: Double = 150, here: Bool = false) {
     guard t > at - 0.02, t < until + 0.3 else { return }
-    // Upright, there's room above the app for the words, so they stay there on a few lines.
+    // Upright, there's room above the app for the words, so they stay there on a few lines. A | says where a line ends.
     if tall, let high { stack(&m, s, t, at: at, until: until, x: here ? x : 0, y: here ? y : high, flat: !here, size: wrap, weight: weight, colour: colour, gap: gap); return }
     let parts = s.split(separator: " ").map(String.init), space = Type.width("a b", 100, weight) - Type.width("ab", 100, weight), sizes = parts.map { Type.width($0, 100, weight) }, all = (sizes.reduce(0, +) + space * Double(parts.count - 1)) * size / 100
     var at_ = left ? x : x - all / 2; let gone = inCubic(part(t, until, until + 0.2))
@@ -63,8 +63,8 @@ func title(_ m: inout Moment, _ s: String, _ t: Double, at: Double, until: Doubl
 
 private func stack(_ m: inout Moment, _ s: String, _ t: Double, at: Double, until: Double, x: Double, y: Double, flat: Bool, size: Double, weight: NSFont.Weight, colour: SIMD3<Float>, gap: Double) {
     var lines: [[String]] = [[]]
-    for w in s.split(separator: " ").map(String.init) { if let l = lines.last, !l.isEmpty, Type.width((l + [w]).joined(separator: " "), 100, weight) * size / 100 > 960 || l.last!.hasSuffix(".") { lines.append([w]) } else { lines[lines.count - 1].append(w) } }
-    var n = 0; for (i, l) in lines.enumerated() { title(&m, l.joined(separator: " "), t, at: at + Double(n) * gap, until: until, x: x, y: y + (Double(i) - Double(lines.count - 1) / 2) * size * 1.06, size: size, weight: weight, colour: colour, gap: gap, flat: flat, high: nil); n += l.count }
+    for w in s.split(separator: " ").map(String.init) { if let l = lines.last, !l.isEmpty, Type.width((l + [w]).joined(separator: " "), 100, weight) * size / 100 > 960 || l.last!.hasSuffix(".") || l.last!.hasSuffix("|") { lines.append([w]) } else { lines[lines.count - 1].append(w) } }
+    var n = 0; for (i, l) in lines.enumerated() { title(&m, l.joined(separator: " ").replacingOccurrences(of: "|", with: ""), t, at: at + Double(n) * gap, until: until, x: x, y: y + (Double(i) - Double(lines.count - 1) / 2) * size * 1.06, size: size, weight: weight, colour: colour, gap: gap, flat: flat, high: nil); n += l.count }
 }
 
 // MARK: Takes and places
@@ -98,16 +98,18 @@ let told = Take("notice", clear: true)
 
 let moved = Take("organize")
 let sorted = Panel(take: moved, x: 0, y: 5400, unit: big, map: [
-    (B(40) - 0.5, 0.6), (B(42.8), 0.9), (B(43.8), moved.mark("there")), (B(44) - 0.08, moved.mark("down") - 0.1), (B(44), moved.mark("down") + 0.14), (B(44) + 0.08, moved.mark("up") - 0.02), (B(44) + 0.13, moved.mark("go") - 0.03), (B(44) + 0.14, moved.mark("go") + 0.08), (B(45) - 0.07, moved.mark("done") - 0.02), (B(45) + 0.75, moved.mark("done") + 3.2), (B(48), 8.6)], soft: [(B(44) + 0.14, 0.12)])
+    (B(40) - 0.5, 0.6), (B(42.8), 0.9), (B(43.8), moved.mark("there")), (B(44) - 0.08, moved.mark("down") - 0.1), (B(44), moved.mark("down") + 0.14), (B(44) + 0.08, moved.mark("up") - 0.02), (B(44) + 0.13, moved.mark("go") - 0.03), (B(44) + 0.14, moved.mark("go") + 0.08), (B(45) - 0.07, moved.mark("done") - 0.02), (B(45) + 0.75, moved.mark("done") + 3.2), (B(48), 8.6)], soft: [(B(44) + 0.14, 0.12), (B(45) - 0.07, 0.1)])
 
 // MARK: The wall of tools
 
 let wall = Take("wall", clear: true)
 /// The eight that flash by on the way to the drop, left to right, ending in the middle.
 let quickly: [(Int, String, String)] = [(1, "trim-video", "Trim."), (19, "convert-images", "Convert."), (4, "video-to-gif", "Make GIFs."), (2, "compress-video", "Compress."), (45, "extract-text", "Extract text."), (18, "redact", "Redact."), (31, "blur-faces", "Blur faces."), (22, "remove-background", "Remove backgrounds.")]
-let large = quickly.map { Take("tile-" + $0.1) }
+let large = Take("tile-" + quickly[7].1)
 struct Tile { let index: Int, x: Double, y: Double, wake: Double, quick: Int? }
-let tileStep = (x: 212.0, y: 136.0), wallAt = (x: 0.0, y: 8000.0)
+let tileStep = (x: 212.0, y: 136.0), wallAt = short ? (x: 0.0, y: 800.0) : (x: 2300.0, y: 3750.0)
+/// Each scene hangs close to the one before it, so a flight never crosses an empty stretch.
+let toldAt = 4870.0, raceAt = 6500.0, wordsAt = (x: 2000.0, y: 7400.0)
 let tiles: [Tile] = {
     var rest = (0..<105).filter { i in !quickly.contains { $0.0 == i } }.makeIterator()
     func tile(_ x: Double, _ y: Double, _ q: Int?, _ from: Double) -> Tile { Tile(index: q.map { quickly[$0].0 } ?? rest.next()!, x: wallAt.x + x * tileStep.x, y: wallAt.y + y * tileStep.y, wake: B(32) - 0.02 + hypot(x - from, y * 0.8) * 0.085, quick: q == 7 ? 7 : nil) }
@@ -121,10 +123,10 @@ let tiles: [Tile] = {
 let lone = tiles.first { $0.quick == 7 }!
 
 func drawWall(_ m: inout Moment, _ t: Double) {
-    guard t > B(30), t < B(40) + 0.1 else { return }
+    guard t > B(short ? 13 : 30), t < B(40) + 0.1 else { return }
     let after = t > B(32) - 0.02, dim = part(t, B(33.6), B(34.1)) * 0.66
     for tile in tiles {
-        if tile.quick != nil, t < B(34) { m.film(large[7], at: large[7].mark("wake") + max(-0.05, t - B(30.9)) * 4, x: tile.x, y: tile.y, width: 200, radius: 14) }
+        if tile.quick != nil, t < B(34) { m.film(large, at: large.mark("wake") + max(-0.05, t - B(30.9)) * 4, x: tile.x, y: tile.y, width: 200, radius: 14) }
         else if tile.quick != nil { draw(&m, tile, t, tile.index, 1, 1, dim) }
         else if after { let since = t - tile.wake, k = spring(since, 0.46, 0.66); draw(&m, tile, t, tile.index, clamp(since / 0.1), 0.55 + 0.45 * k, dim) }
     }
@@ -142,10 +144,10 @@ let ours = 0.445, theirs = 2.221
 let go = B(64)
 func race(_ m: inout Moment, _ t: Double) {
     guard t > B(61), t < B(71) + 0.1 else { return }
-    let left = tall ? -470.0 : -800.0, top = 10500.0, bar = tall ? 0.0 : 330.0, wide = tall ? 940.0 : 1000.0
-    title(&m, "12,006 files.", t, at: B(62) - 0.2, until: tall ? B(69.7) : .infinity, x: left, y: top - 200, size: 230, left: true, high: -330, wrap: 172)
-    lane(&m, t, "Pocketknife", ours, x: left, y: top + (tall ? 0 : 80), bar: bar, wide: wide, size: 52, seen: part(t, B(62.3), B(62.3) + 0.25), colour: Hue.files, wins: true)
-    lane(&m, t, "fdupes", theirs, x: left, y: top + (tall ? 170 : 210), bar: bar, wide: wide, size: 52, seen: part(t, B(62.5), B(62.5) + 0.25), colour: .init(0.45, 0.46, 0.5))
+    let left = tall ? -470.0 : -800.0, top = raceAt, bar = tall ? 0.0 : 330.0, wide = tall ? 940.0 : 1000.0
+    title(&m, "12,006 files.", t, at: B(62) - 0.4, until: tall ? B(69.7) : .infinity, x: left, y: top - 200, size: 230, left: true, high: -330, wrap: 172)
+    lane(&m, t, "Pocketknife", ours, x: left, y: top + (tall ? 0 : 80), bar: bar, wide: wide, size: 52, seen: part(t, B(61.5), B(61.5) + 0.25), colour: Hue.files, wins: true)
+    lane(&m, t, "fdupes", theirs, x: left, y: top + (tall ? 170 : 210), bar: bar, wide: wide, size: 52, seen: part(t, B(61.7), B(61.7) + 0.25), colour: .init(0.45, 0.46, 0.5))
     title(&m, "Finding every duplicate. Same files, same M3 Pro.", t, at: B(62.7), x: left, y: top + 330, size: tall ? 40 : 46, weight: .medium, colour: quiet, gap: 0.03, left: true, high: nil)
 }
 /// One runner: a name, a bar and a clock that both run at the real speed.
@@ -166,10 +168,10 @@ let opening = [
     Hold(from: 0, to: B(5.5), a: clean.view(362, 88, across: 372, yaw: -0.11, pitch: 0.05, up: (352, 156, 330)), b: clean.view(372, 92, across: 340, yaw: -0.02, pitch: 0.02, up: (348, 153, 312))),
     Hold(from: B(7), to: B(8.6), a: clean.view(640, 140, across: 880, yaw: 0.03, pitch: 0.01, up: (890, 138, 300)), b: clean.view(640, 142, across: 855, yaw: 0.02, up: (896, 138, 290)), sharp: 2.2),
     Hold(from: B(10), to: short ? B(14) : B(12.6), a: clean.view(402, 92, across: 410, yaw: -0.05, pitch: 0.02, up: (350, 140, 330)), b: clean.view(398, 92, across: 380, yaw: -0.03, pitch: 0.015, up: (350, 138, 312)), sharp: 2.3)]
-let ending = Hold(from: B(76) + 0.02, to: 60, a: View(x: 12000, y: 12540, near: tall ? 1.3 : 1.0), b: View(x: 12000, y: 12540, near: tall ? 1.44 : 1.13), sharp: 6)
+let ending = Hold(from: B(76) + 0.002, to: 60, a: View(x: 12000, y: 12540, near: tall ? 1.3 : 1.0), b: View(x: 12000, y: 12540, near: tall ? 1.44 : 1.13), sharp: 6)
 let drop = [
     Hold(from: B(31.3), to: B(32) + 0.03, a: View(x: lone.x - 3, y: lone.y, near: tall ? 4.5 : 6.1), b: View(x: lone.x + 3, y: lone.y, near: tall ? 4.6 : 6.2), sharp: 2.2),
-    Hold(from: B(35), to: B(38.7), a: View(x: 0, y: 8000, near: tall ? 1.06 : 0.86, yaw: -0.10, pitch: 0.10, roll: -0.03), b: View(x: 0, y: 8000, near: tall ? 0.98 : 0.80, yaw: 0.02, pitch: 0.0, roll: 0.0), sharp: 2.3, late: 0.34)]
+    Hold(from: B(35), to: B(38.7), a: View(x: wallAt.x, y: wallAt.y, near: tall ? 1.06 : 0.86, yaw: -0.10, pitch: 0.10, roll: -0.03), b: View(x: wallAt.x, y: wallAt.y, near: tall ? 0.98 : 0.80, yaw: 0.02, pitch: 0.0, roll: 0.0), sharp: 2.3, late: 0.34)]
 let middle = [
     // Slow?
     Hold(from: B(14), to: B(16.7), a: quit.view(604, 122, across: 625, yaw: 0.06, pitch: 0.02, up: (556, 219, 530)), b: quit.view(604, 124, across: 598, yaw: 0.03, pitch: 0.015, up: (552, 217, 510)), sharp: 2.3),
@@ -185,14 +187,14 @@ let later = [
     // Say it once.
     Hold(from: B(48), to: B(52.4), a: rule.view(637, 316, across: 675, yaw: 0.05, pitch: 0.025, up: (637, 292, 590)), b: rule.view(637, 319, across: 640, yaw: 0.0, pitch: 0.01, up: (637, 297, 560)), sharp: 2.3),
     Hold(from: B(53.8), to: B(56.5), a: rule.view(790, 190, across: 540, yaw: -0.03, pitch: 0.02, up: (806, 190, 465)), b: rule.view(794, 194, across: 508, yaw: -0.02, pitch: 0.015, up: (810, 192, 448)), sharp: 2.2),
-    Hold(from: B(57.9), to: B(60.7), a: View(x: 500, y: tall ? 4300 : 4270, near: tall ? 0.92 : 1.42, yaw: 0.06, pitch: 0.02), b: View(x: 500, y: tall ? 4300 : 4270, near: tall ? 1.0 : 1.54, yaw: 0.0), sharp: 2.3),
+    Hold(from: B(57.9), to: B(60.7), a: View(x: 500, y: toldAt + (tall ? 30 : 0), near: tall ? 0.92 : 1.42, yaw: 0.06, pitch: 0.02), b: View(x: 500, y: toldAt + (tall ? 30 : 0), near: tall ? 1.0 : 1.54, yaw: 0.0), sharp: 2.3),
     // The race
-    Hold(from: B(62), to: B(69.6), a: View(x: tall ? 0 : -40, y: 10480, near: tall ? 0.97 : 1.04, yaw: 0.05, pitch: 0.02), b: View(x: tall ? 0 : -40, y: 10480, near: tall ? 1.05 : 1.11, yaw: -0.01), sharp: 2.3),
+    Hold(from: B(62), to: B(69.6), a: View(x: tall ? 0 : -40, y: raceAt - 20, near: tall ? 0.97 : 1.04, yaw: 0.05, pitch: 0.02), b: View(x: tall ? 0 : -40, y: raceAt - 20, near: tall ? 1.05 : 1.11, yaw: -0.01), sharp: 2.3),
     // The words
-    Hold(from: B(71), to: B(76) - 0.02, a: View(x: 3000, y: 12500, near: 0.98, yaw: 0.07), b: View(x: 3000, y: 12500, near: 1.07, yaw: 0.0), sharp: 2.3)]
+    Hold(from: B(71), to: B(76) - 0.002, a: View(x: wordsAt.x, y: wordsAt.y, near: 0.98, yaw: 0.07), b: View(x: wordsAt.x, y: wordsAt.y, near: 1.07, yaw: 0.0), sharp: 2.3)]
 /// The same stretch, this many seconds sooner.
 func sooner(_ h: Hold, _ by: Double) -> Hold { Hold(from: h.from - by, to: h.to - by, a: h.a, b: h.b, sharp: h.sharp, late: h.late) }
-let camera = short ? Camera(holds: opening + drop.enumerated().map { let h = sooner($1, joins[0].1); return $0 == 0 ? h : Hold(from: h.from, to: B(22.6), a: h.a, b: h.b, sharp: h.sharp, late: h.late) } + [sooner(ending, joins[1].1)], hits: [(B(0), 0.03), (B(4), 0.022), (B(8), 0.02), (B(10), 0.03), (B(18), 0.02), (B(20), 0.02)])
+let camera = short ? Camera(holds: opening + drop.enumerated().map { let h = sooner($1, joins[0].1); return $0 == 0 ? h : Hold(from: h.from, to: B(24) - 0.002, a: h.a, b: h.b, sharp: h.sharp, late: h.late) } + [sooner(ending, joins[1].1)], hits: [(B(0), 0.03), (B(4), 0.022), (B(8), 0.02), (B(10), 0.03), (B(18), 0.02), (B(20), 0.02)])
     : Camera(holds: opening + middle + drop + later + [ending], hits: [(B(0), 0.03), (B(4), 0.022), (B(8), 0.02), (B(10), 0.03), (B(14), 0.015), (B(19), 0.022), (B(20), 0.03), (B(24), 0.015), (B(34), 0.02), (B(36), 0.02), (B(44), 0.022), (B(45), 0.03), (B(52), 0.022), (B(58), 0.03), (B(64), 0.015), (B(65), 0.03), (B(69), 0.015), (B(71), 0.02), (B(72), 0.02), (B(73), 0.025)])
 
 let iconParts: [String: MTLTexture] = Dictionary(uniqueKeysWithValues: ["tile", "orange", "teal", "purple", "handle"].map { n in
@@ -213,12 +215,12 @@ func glow(_ m: inout Moment, _ t: Double, _ a: Double, _ b: Double, _ colour: SI
 
 func moment(_ now: Double, _ frame: CGSize) -> Moment {
     let t = film(now); var m = Moment(frame); m.camera = camera.view(now); let shut = B(76)
-    glow(&m, t, -1, short ? B(30) : B(14), Hue.files); if !short { glow(&m, t, B(14), B(24), Hue.mac); glow(&m, t, B(24), B(31), Hue.warm) }; glow(&m, t, B(40), B(48), Hue.warm); glow(&m, t, B(48), B(71), Hue.files); glow(&m, t, B(71), shut, Hue.lilac)
+    glow(&m, t, -1, short ? B(32) : B(14), Hue.files); if !short { glow(&m, t, B(14), B(24), Hue.mac); glow(&m, t, B(24), B(31), Hue.warm) }; if !short { glow(&m, t, B(40), B(48), Hue.warm); glow(&m, t, B(48), B(71), Hue.files); glow(&m, t, B(71), shut, Hue.lilac) }
 
     // It noticed.
     let up = clean.spot(238, 52)
-    clean.draw(&m, t, on: 0...B(short ? 15 : 14), pointer: part(t, B(5.4), B(5.8)) * (1 - part(t, B(8.4), B(8.8))), press: [B(8)])
-    title(&m, "Your Mac is a mess.", t, at: -0.7, until: B(4) - 0.24, x: up.x, y: up.y - 62, size: 78, left: true)
+    clean.draw(&m, t, on: 0...(short ? B(32) - 0.02 : B(14)), pointer: part(t, B(5.4), B(5.8)) * (1 - part(t, B(8.4), B(8.8))), press: [B(8)])
+    title(&m, tall ? "Your Mac| is a mess." : "Your Mac is a mess.", t, at: -0.7, until: B(4) - 0.24, x: up.x, y: up.y - 62, size: 78, left: true)
     title(&m, "It noticed.", t, at: B(4) - 0.15, until: B(7.6), x: up.x, y: up.y - 62, size: 78, left: true)
 
     if !short {
@@ -234,7 +236,7 @@ func moment(_ now: Double, _ frame: CGSize) -> Moment {
 
     // The drop
     drawWall(&m, t)
-    title(&m, "100+ tools.", t, at: B(34) - 0.12, until: B(38.4), x: 0, y: -84, size: 190, flat: true, high: -100, wrap: 176); title(&m, "One app.", t, at: B(36) - 0.12, until: B(38.4), x: 0, y: 110, size: 190, flat: true, high: 90, wrap: 176)
+    title(&m, "100+ tools.", t, at: B(34) - 0.12, until: B(short ? 40 : 38.4), x: 0, y: -84, size: 190, flat: true, high: -100, wrap: 176); title(&m, "One app.", t, at: B(36) - 0.12, until: B(short ? 40 : 38.4), x: 0, y: 110, size: 190, flat: true, high: 90, wrap: 176)
 
     // Organize
     if !short {
@@ -246,18 +248,18 @@ func moment(_ now: Double, _ frame: CGSize) -> Moment {
     if tall, !short { title(&m, "Undo anytime.", t, at: B(45) - 0.02, until: B(47), x: 0, y: 0, size: 0, wrap: 140); title(&m, "Check the plan.", t, at: B(53.8) - 0.15, until: B(56.5), x: 0, y: 0, size: 0, wrap: 134) }
 
     // Say it once.
-    rule.draw(&m, t, on: B(38.7)...B(57.9), pointer: part(t, B(50.9), B(51.3)) * (1 - part(t, B(52.4), B(52.8))), press: [B(52)])
+    rule.draw(&m, t, on: B(46)...B(58.6), pointer: part(t, B(50.9), B(51.3)) * (1 - part(t, B(52.4), B(52.8))), press: [B(52)])
     if tall { title(&m, "Just say it.", t, at: B(48) - 0.15, until: B(52.3), x: 0, y: 0, size: 0) }
     if t > B(56.5), t < B(62) + 0.1 {
-        title(&m, "It does the rest.", t, at: B(57.9) - 0.2, until: tall ? B(60.7) : .infinity, x: 500, y: 4110, size: 116, high: -230, wrap: 128)
-        let since = t - B(58) + 0.03, k = spring(since, 0.46, 0.72), w = 1000.0, h = 1000.0 * 72 / 340, seen = clamp(since / 0.1), x = 500 + (1 - k) * 420, y = 4335.0
+        title(&m, "It does the rest.", t, at: B(57.9) - 0.2, until: tall ? B(60.7) : .infinity, x: 500, y: toldAt - 160, size: 116, high: -230, wrap: 128)
+        let since = t - B(58) + 0.03, k = spring(since, 0.46, 0.72), w = 1000.0, h = 1000.0 * 72 / 340, seen = clamp(since / 0.1), x = 500 + (1 - k) * 420, y = toldAt + 65
         m.shadow(x: x, y: y + 26, width: w * 0.96, height: h, radius: 46, soft: 44, opacity: seen); m.film(told, at: told.times[0] + 0.3, x: x, y: y, width: w, opacity: seen)
     }
 
     race(&m, t)
 
     // The words stay once they've come, so there's time for all three.
-    for (i, one) in [("No subscription.", 71.0), ("Open source.", 72.0), ("Runs on your Mac.", 73.0)].enumerated() { title(&m, one.0, t, at: B(one.1) - 0.15, x: 3000, y: 12500 + Double(i - 1) * (tall ? 170 : 240), size: 200, gap: 0.06, wrap: 116, here: true) }
+    for (i, one) in [("No subscription.", 71.0), ("Open source.", 72.0), ("Runs on your Mac.", 73.0)].enumerated() { title(&m, one.0, t, at: B(one.1) - (tall && i == 0 ? 0.3 : 0.15), x: wordsAt.x, y: wordsAt.y + Double(i - 1) * (tall ? 170 : 240), size: 200, gap: 0.06, wrap: 116, here: true) }
 
     // The end
     if t > shut {
