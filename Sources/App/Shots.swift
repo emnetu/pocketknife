@@ -105,6 +105,10 @@ import SwiftUI
                 guard let root = Finders.fixture, let tool = Tools.find(id) else { continue }
                 ClickThrough.ready(); model.openTool = nil; await settle(0.3); model.attached = [root.appending(path: file)]; model.openTool = tool; await settle(3)
                 if !press.isEmpty { _ = await ClickThrough.click(window, press); await settle(id == "summarize" ? 14 : 3) }
+                if id == "trim-video", let a = await ScreenCheck.place(window, "Start of part 1"), let b = await ScreenCheck.place(window, "End of part 1") {
+                    await ScreenCheck.drag(window, .init(x: a.midX, y: a.midY), .init(x: a.midX + (b.midX - a.midX) * 0.2, y: a.midY))
+                    await ScreenCheck.drag(window, .init(x: b.midX, y: b.midY), .init(x: b.midX - (b.midX - a.midX) * 0.25, y: b.midY)); await settle(1)
+                }
                 shoot(window, "\(name)-\(look)", folder); model.openTool = nil
             }
             if "also".hasPrefix(only) || only == "also" {

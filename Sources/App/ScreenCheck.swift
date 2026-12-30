@@ -132,7 +132,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
     // MARK: Editors
 
     /// Finds something by the start of its name, in the window's own coordinates.
-    private static func place(_ window: NSWindow, _ label: String) async -> CGRect? {
+    static func place(_ window: NSWindow, _ label: String) async -> CGRect? {
         let end = Date.now + 8
         while .now < end {
             var left: [AnyObject] = window.contentView.map { [$0] } ?? [], seen = 0
@@ -146,7 +146,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         check(false, "No “\(label)” on screen. There is: \(words(window).suffix(25))"); return nil
     }
     /// A real press, drag and release, given to this window alone.
-    private static func drag(_ window: NSWindow, _ from: CGPoint, _ to: CGPoint) async {
+    static func drag(_ window: NSWindow, _ from: CGPoint, _ to: CGPoint) async {
         func send(_ type: NSEvent.EventType, _ at: CGPoint) { if let e = NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { window.sendEvent(e) } }
         // The split view holds a view of its own that refuses a first press while the app is behind others, as this one always is.
         if let hit = window.contentView?.superview?.hitTest(from) {

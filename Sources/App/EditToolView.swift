@@ -74,7 +74,7 @@ struct TrimEditor: View {
         VStack(spacing: Theme.Space.m) {
             if let clip {
                 if clip.hasPicture { PlayerView(player: player).clipShape(.rect(cornerRadius: Theme.Radius.control)).frame(maxHeight: .infinity) }
-                strip(clip).frame(height: clip.hasPicture ? 64 : 150)
+                VStack(spacing: 5) { strip(clip).frame(height: clip.hasPicture ? 64 : 150); times(clip) }
                 controls(clip)
                 if !clip.hasPicture { Spacer(minLength: 0) }
             } else if let problem { Text(problem).frame(maxHeight: .infinity) } else { ProgressView("Reading the file").frame(maxHeight: .infinity) }
@@ -140,18 +140,38 @@ struct TrimEditor: View {
         seek(start ? edits.keep[i].start : edits.keep[i].end)
     }
 
+    /// Under each part, where it starts and ends in the original.
+    private func times(_ clip: Peek.Clip) -> some View {
+        GeometryReader { box in
+            ForEach(Array(edits.keep.enumerated()), id: \.offset) { _, part in
+                let from = part.start / clip.length * box.size.width, wide = part.length / clip.length * box.size.width
+                Group {
+                    if wide > 110 { HStack { Text(Self.clock(part.start)); Spacer(minLength: 0); Text(Self.clock(part.end)) }.frame(width: wide) }
+                    else if wide > 44 { Text(Self.clock(part.start)).frame(width: wide) }
+                }.offset(x: from)
+            }
+        }.frame(height: 15).font(.system(size: 12, weight: .medium)).monospacedDigit().foregroundStyle(Theme.quiet).accessibilityHidden(true)
+    }
+
     private func controls(_ clip: Peek.Clip) -> some View {
-        HStack(spacing: Theme.Space.s) {
-            Button(player.rate > 0 ? "Pause" : "Play") { if player.rate > 0 { player.pause() } else { if now >= (edits.keep.last?.end ?? 0) - 0.05 { seek(edits.keep.first?.start ?? 0) }; player.play() } }.keyboardShortcut(.space, modifiers: [])
-            Text(Self.clock(now)).monospacedDigit()
-            Divider().frame(height: 16)
-            Button("Start Here") { if let i = part { move(i, true, now, clip.length) } }.disabled(part == nil).keyboardShortcut("i", modifiers: [])
-            Button("End Here") { if let i = part { move(i, false, now, clip.length) } }.disabled(part == nil).keyboardShortcut("o", modifiers: [])
-            Button("Split Here") { split() }.disabled(part.map { now - edits.keep[$0].start < 0.1 || edits.keep[$0].end - now < 0.1 } ?? true)
-            Button("Remove This Part") { if let i = part, edits.keep.count > 1 { edits.keep.remove(at: i) } }.disabled(part == nil || edits.keep.count < 2)
-            Button("Start Over") { edits.keep = [.init(0, clip.length)] }
-            Spacer()
-            Text("Keeping \(Self.clock(edits.keep.reduce(0) { $0 + $1.length })) of \(Self.clock(clip.length))").monospacedDigit().foregroundStyle(Theme.quiet)
+        let kept = edits.keep.reduce(0) { $0 + $1.length }, playing = player.rate > 0
+        return HStack(spacing: Theme.Space.m) {
+            Button { if playing { player.pause() } else { if now >= (edits.keep.last?.end ?? 0) - 0.05 { seek(edits.keep.first?.start ?? 0) }; player.play() } } label: {
+                Image(systemName: playing ? "pause.fill" : "play.fill").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white).frame(width: 44, height: 44).background(Color.accentColor, in: .circle).contentShape(.circle).contentTransition(.symbolEffect(.replace))
+            }.buttonStyle(.plain).keyboardShortcut(.space, modifiers: []).help(playing ? "Pause" : "Play").accessibilityLabel(playing ? "Pause" : "Play")
+            VStack(alignment: .leading, spacing: -2) {
+                Text(Self.clock(kept)).font(.system(size: 30, weight: .bold)).monospacedDigit().foregroundStyle(Theme.ink)
+                Text(kept < clip.length - 0.05 ? "kept of \(Self.clock(clip.length))" : "all of it").font(.system(size: 13)).monospacedDigit().foregroundStyle(Theme.quiet)
+            }.fixedSize().accessibilityElement(children: .ignore).accessibilityLabel("Keeping \(Self.clock(kept)) of \(Self.clock(clip.length))")
+            Spacer(minLength: Theme.Space.m)
+            HStack(spacing: Theme.Space.s) {
+                Button("Start Here") { if let i = part { move(i, true, now, clip.length) } }.disabled(part == nil).keyboardShortcut("i", modifiers: []).help("Cut everything before the white line (I)")
+                Button("End Here") { if let i = part { move(i, false, now, clip.length) } }.disabled(part == nil).keyboardShortcut("o", modifiers: []).help("Cut everything after the white line (O)")
+                Button("Split Here") { split() }.disabled(part.map { now - edits.keep[$0].start < 0.1 || edits.keep[$0].end - now < 0.1 } ?? true).help("Cut in two at the white line")
+                // These two are only there once they'd do something.
+                if edits.keep.count > 1 { Button("Remove This Part") { if let i = part { edits.keep.remove(at: i) } }.disabled(part == nil) }
+                if edits.keep != [.init(0, clip.length)] { Button { edits.keep = [.init(0, clip.length)] } label: { Image(systemName: "arrow.counterclockwise") }.help("Start over").accessibilityLabel("Start Over") }
+            }.controlSize(.large)
         }
     }
 
@@ -188,6 +208,9 @@ struct MarkEditor: View {
     @State private var fields: [FormField] = []
     @State private var signature = SignaturePad.saved()
     @State private var signing = false
+    /// What's under each box, so the list shows it.
+    @State private var under: [Mark.ID: Under] = [:]
+    private struct Under: @unchecked Sendable { let frame: CGRect, image: CGImage }
 
     private var kinds: [(Mark.Kind, String, String)] {
         switch tool.id {
@@ -201,6 +224,7 @@ struct MarkEditor: View {
     var body: some View {
         VStack(spacing: Theme.Space.s) {
             bar
+            HStack(alignment: .top, spacing: Theme.Space.m) {
             if let shown, shown.page == page {
                 let image = shown.image
                 ZStack {
@@ -213,6 +237,8 @@ struct MarkEditor: View {
                     if kind == nil, !fields.isEmpty { FieldLayer(ratio: Double(image.width) / Double(max(1, image.height)), page: page, fields: Binding { fields } set: { now in fields = now; edits.fields = now.map { .init($0.id, $0.value) } }) }
                 }.padding(6).recess()
             } else if let problem { Text(problem).frame(maxWidth: .infinity, maxHeight: .infinity) } else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
+            if tool.id == "redact", !covers.isEmpty { list.frame(width: 236) }
+            }
             if pages > 1 { pager }
         }
         .task {
@@ -225,6 +251,51 @@ struct MarkEditor: View {
         }
         .onDisappear { AppModel.shared.notice = nil }
         .sheet(isPresented: $signing) { sign }
+    }
+
+    // MARK: What's covered
+
+    private var covers: [Mark] { edits.marks.filter { $0.kind == .cover }.sorted { ($0.page, $0.frame.minY, $0.frame.minX) < ($1.page, $1.frame.minY, $1.frame.minX) } }
+    private var list: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("\(covers.count) covered").font(Theme.Text.heading).foregroundStyle(Theme.ink).contentTransition(.numericText())
+                Text("Gone for good in the copy.").font(.system(size: 12)).foregroundStyle(Theme.quiet)
+            }.padding(14)
+            Divider()
+            ScrollView { LazyVStack(spacing: 0) { ForEach(covers) { row($0) } }.padding(6) }.scrollBounceBehavior(.basedOnSize)
+        }.frame(maxHeight: .infinity, alignment: .top).card().task(id: covers) { await look() }
+    }
+    private func row(_ mark: Mark) -> some View {
+        HStack(spacing: 8) {
+            Button { page = mark.page; selected = mark.id } label: {
+                VStack(alignment: .leading, spacing: 3) {
+                    Group { if let image = under[mark.id]?.image { Image(decorative: image, scale: 1).resizable().interpolation(.high).scaledToFit() } else { RoundedRectangle(cornerRadius: 3).fill(Theme.well) } }.frame(maxWidth: 170, alignment: .leading).frame(height: 18, alignment: .leading).clipShape(.rect(cornerRadius: 3))
+                    Text("Page \(mark.page + 1)").font(.system(size: 11)).foregroundStyle(Theme.quiet)
+                }.frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+            }.buttonStyle(.plain).help("Show it on the page").accessibilityLabel("Box on page \(mark.page + 1)")
+            Button { past.append(edits.marks); edits.marks.removeAll { $0.id == mark.id }; if selected == mark.id { selected = nil } } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 14)).foregroundStyle(.secondary) }
+                .buttonStyle(.plain).help("Take this box away").accessibilityLabel("Take away the box on page \(mark.page + 1)")
+        }.padding(8).background(selected == mark.id ? Color.accentColor.opacity(0.14) : .clear, in: .rect(cornerRadius: 8, style: .continuous))
+    }
+    /// Cuts the list's small pictures out of the pages. Nothing is kept once the screen closes.
+    private func look() async {
+        let file = file, all = covers, new = all.filter { under[$0.id]?.frame != $0.frame }
+        for (page, marks) in Dictionary(grouping: new, by: \.page).sorted(by: { $0.key < $1.key }) {
+            let made = await Task.detached { () -> [Mark.ID: Under] in
+                guard let image = try? Peek.page(page, of: file) else { return [:] }
+                let w = Double(image.width), h = Double(image.height)
+                return Dictionary(uniqueKeysWithValues: marks.compactMap { m in image.cropping(to: CGRect(x: m.frame.minX * w, y: m.frame.minY * h, width: m.frame.width * w, height: m.frame.height * h).integral).flatMap(Self.alone).map { (m.id, Under(frame: m.frame, image: $0)) } })
+            }.value
+            if Task.isCancelled { return }
+            under.merge(made) { $1 }
+        }
+        under = under.filter { id, _ in all.contains { $0.id == id } }
+    }
+    /// A copy that doesn't hold on to the whole page behind it.
+    nonisolated private static func alone(_ image: CGImage) -> CGImage? {
+        guard let c = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        c.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height)); return c.makeImage()
     }
 
     private var bar: some View {

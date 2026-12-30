@@ -2,6 +2,21 @@
 
 Newest first. Each entry: what was chosen, what was rejected, and why.
 
+## The look: a drawing and a colour for every tool
+This replaces the fitted tray, which Thomas found ugly and hard to use. Each tool has one big object on a colour of its own, the same on its tile, its icon and its page, so it can be found without reading. Pictures are hardly ever shared: the pears are on Convert Images and nowhere else. The rest is ordinary macOS: sidebar, toolbar, system font and standard controls. Rejected one shared photo with small changes, because nine image tools looked the same at a glance.
+
+## The sparkle only marks what an AI does
+It's Apple's symbol in violet, never an emoji. The size on Home's card comes from file dates, so the number has no sparkle and the "Let Claude Choose" button does. Rejected putting it on the number, which would claim something that isn't true.
+
+## Only what can be got back starts ticked
+Clean Up ticks a zip when every file in it is beside it, byte for byte, and an installer or disk image when macOS noted the web address it came from. Being in Downloads proves nothing, since a backup can be saved or AirDropped there. Old downloads, videos and screenshots are listed and never ticked.
+
+## Apple's model on this Mac doesn't choose files to remove
+On a made-up list it ticked a wedding film or a family backup in 6 of 8 tries. So with no provider connected, "Let AI Choose…" opens the AI settings instead.
+
+## Activity is remembered for 90 days, on this Mac only
+It keeps file names, places and sizes, up to 1,000 of them, in the app's own folder. That makes the week's total and Undo work after a restart. Clear Activity forgets the list and leaves the files. Rejected keeping it only until the app quits, because people look for yesterday's file.
+
 ## Uninstall App matches identifiers, not names
 Every app has an identifier such as `com.example.app`, and only folders named exactly that are ticked. A folder that shares just the app's name is listed but not ticked, because two apps can share a name. A longer identifier that belongs to another installed app is left out.
 
@@ -72,6 +87,7 @@ Apple's text recognition reads each one and a few word lists guess its purpose. 
 It deletes the files this cleanup put in the Trash, after its own confirmation. Rejected emptying the whole Trash, which could hold things someone still wants.
 
 ## Colour belongs to the tools, buttons stay neutral
+*Replaced too: the main button now uses the Mac's own accent colour.*
 The main button is ink on foam in both themes. The mockup's amber button in dark mode was dropped: amber already means Docs.
 
 ## Two items in Finder's menu, not seven
@@ -81,6 +97,7 @@ The main button is ink on foam in both themes. The mockup's amber button in dark
 Files dropped on the menu bar panel come from somewhere, so results land beside them, like Finder. A clipboard picture has no folder, so it goes to the dated one in Downloads.
 
 ## Design direction: the fitted tray
+*Replaced by "The look: a drawing and a colour for every tool".*
 Every tool is a shape cut out of a foam tray, with its category's colour showing underneath. An empty cut-out is also the drop zone, so the look explains itself. Rejected "Handle" (steel tools on coloured knife handles: the tools go grey and hide behind the handle at menu size) and "Manual" (line drawings, serif headings, one red: elegant, but nothing separates video from PDFs once there are 102 tools). Five category colours carry the sorting; everything else stays neutral.
 Fixes to make while building it, seen in the mockups: cards must share one height, descriptions mustn't be cut off, and amber and orange need dark text on them. Boards are in `docs/design`.
 
