@@ -20,7 +20,7 @@ struct RulesView: View {
     }
 
     private var welcome: some View {
-        Welcome(title: "Say it once", note: "Type what should happen to new files. You see the rule and what it would do before it’s on.") { ToolScene(tool: tool) } controls: { SentenceBox(rules: rules, examples: true).frame(maxWidth: 520) }
+        Welcome(title: "Say it once", note: "Type what should happen to new files. You see the rule and what it would do before it’s on.") { ToolScene(tool: tool) } controls: { VStack(spacing: 18) { SentenceBox(rules: rules, examples: true); NamingSwitch(rules: rules).padding(12).card() }.frame(maxWidth: 520) }
     }
 
     private var list: some View {
@@ -29,6 +29,7 @@ struct RulesView: View {
                 SentenceBox(rules: rules)
                 if let trouble = rules.state.trouble { Label(trouble, systemImage: "exclamationmark.triangle").font(Theme.Text.body).fixedSize(horizontal: false, vertical: true) }
                 if !rules.state.questions.isEmpty { section("Where do these belong?") { ForEach(rules.state.questions) { QuestionRow(rules: rules, question: $0).padding(12).card() } } }
+                if rules.naming == nil { NamingSwitch(rules: rules).padding(12).card() }
                 if !rules.state.rules.isEmpty { section("Your rules") { ForEach(rules.state.rules) { RuleRow(rules: rules, rule: $0) } } }
                 if !rules.deeds.isEmpty { section("What they did") { VStack(spacing: 0) { ForEach(rules.deeds) { DeedRow(rules: rules, deed: $0).padding(.vertical, 7); if $0.id != rules.deeds.last?.id { Divider() } } }.padding(.horizontal, 12).padding(.vertical, 4).card() } }
             }.padding(20).frame(maxWidth: 760).frame(maxWidth: .infinity)
@@ -54,7 +55,7 @@ private struct SentenceBox: View {
             if let name = ai.provider?.name {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     ProviderMark(name: name, size: 13)
-                    Text("Sends your sentence and folder names to \(name). A rule that judges also sends the names, sizes and dates of files it watches, never what’s in them.").font(Theme.Text.small).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text("Sends your sentence and folder names to \(name). A rule that judges also sends the names, sizes and dates of files it watches, never what’s in them. Naming files reads them on this Mac only.").font(Theme.Text.small).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }.frame(maxWidth: examples ? 440 : .infinity, alignment: .leading)
             }
             if examples {
@@ -62,6 +63,19 @@ private struct SentenceBox: View {
                 if ai.provider == nil { ConnectAI(title: "Connect AI to Say It Any Way You Like…", use: .rules, sparkle: true) }
             }
         }
+    }
+}
+
+/// The one rule that can be turned on without a sentence. The same switch is in Settings.
+struct NamingSwitch: View {
+    @ObservedObject var rules: RulesModel
+    var body: some View {
+        Toggle(isOn: Binding { rules.naming.map { !$0.isPaused } ?? false } set: { rules.nameDownloads($0) }) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Name downloads by what’s in them")
+                Text(rules.namingProblem.map { "This uses Apple’s model on this Mac. \($0)" } ?? "Files called IMG_2041 or document(3) get a name that says what they are. They’re read on this Mac, and names that already fit stay.").font(Theme.Text.small).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }.toggleStyle(.switch).disabled(rules.namingProblem != nil && rules.naming == nil)
     }
 }
 
@@ -95,6 +109,7 @@ struct RuleIcon: View {
     var size = 36.0
     var body: some View {
         if case .tool(let id, _, _) = rule.action, let tool = Tools.find(id) { ToolIcon(tool, size: size) }
+        else if rule.action == .name, let tool = Tools.find("batch-rename") { ToolIcon(tool, size: size) }
         else { ToolIcon(id: rule.isFixed ? "unzip" : "rules", category: .files, size: size) }
     }
 }
@@ -159,6 +174,9 @@ private struct RuleCard: View {
             // The box under it says what happens to the original.
             Text(rule.does.components(separatedBy: ", and ")[0]).font(Theme.Text.body)
             Toggle("Put the original in the Trash", isOn: Binding { replaces } set: { on in rules.change { $0.action = .tool(id: id, settings: settings, replaces: on) } }).font(Theme.Text.body)
+        case .name:
+            Text(rule.does).font(Theme.Text.body).fixedSize(horizontal: false, vertical: true)
+            Text("Apple’s model on this Mac reads the file or looks at the picture. What’s in it is never sent. A name that already says what it is stays, and so does one where it isn’t clear.").font(Theme.Text.small).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         case .sort:
             HStack(spacing: 6) { if let provider = ai.provider { ProviderMark(name: provider.name) }; Text(rule.does).font(Theme.Text.body) }
             Text(ai.provider.map { "\($0.name) picks among the folders you have. It gets each new file’s name, folder, size, date and kind, your folder names and a few file names from each, never what’s in them. If it isn’t sure, the file stays and you’re asked once." }
@@ -185,7 +203,7 @@ private struct RuleCard: View {
                     Button { rules.rehearse() } label: { if !rule.isFixed, let provider = ai.provider { AILabel("Preview", provider) } else { Text("Preview") } }
                     if !rule.isFixed, let name = ai.provider?.name { Text("Sends the names, sizes, dates and kinds of up to 40 files in \(rule.places), your folder names and a few file names from each, to \(name).").font(Theme.Text.small).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 280) }
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
-            case .looking: VStack(spacing: 10) { ProgressView(); Text(!rule.isFixed ? ai.provider.map { "\($0.name) is looking" } ?? "Looking" : "Looking").foregroundStyle(.secondary) }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .looking: VStack(spacing: 10) { ProgressView(); Text(!rule.isFixed ? ai.provider.map { "\($0.name) is looking" } ?? "Looking" : rule.action == .name ? "Reading them on this Mac" : "Looking").foregroundStyle(.secondary) }.frame(maxWidth: .infinity, maxHeight: .infinity)
             case .failed(let why): Message(symbol: "exclamationmark.triangle", title: "No preview", note: why, button: "Try Again") { rules.rehearse() }
             case .ready(let seen):
                 if seen.rows.isEmpty { Message(symbol: "tray", title: "Nothing there yet", note: "The rule waits for new files.") }
@@ -208,13 +226,14 @@ private struct RuleCard: View {
         case .moves(let to, let why): (rules.short(to), why)
         case .stays(let why): ("Stays", why)
         case .asks(_, let why): ("Asks you", why)
+        case .renames(let name): (name, "")
         case .becomes(let ending): (isConversion ? row.url.deletingPathExtension().lastPathComponent + "." + ending : ending, "")
         }
         return HStack(spacing: 10) {
             FileIcon(url: row.url, size: 28)
             Text(row.url.lastPathComponent).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading).help(row.url.path)
             Image(systemName: "arrow.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(.tertiary).opacity(row.acts ? 1 : 0).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) { Text(text).foregroundStyle(row.acts ? .primary : .secondary).lineLimit(1).truncationMode(.middle); if !why.isEmpty { Text(why).font(Theme.Text.small).foregroundStyle(.secondary).lineLimit(1).help(why) } }.frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 1) { Text(text).foregroundStyle(row.acts ? .primary : .secondary).lineLimit(rule.action == .name ? 3 : 1).truncationMode(.middle).fixedSize(horizontal: false, vertical: true); if !why.isEmpty { Text(why).font(Theme.Text.small).foregroundStyle(.secondary).lineLimit(1).help(why) } }.frame(maxWidth: .infinity, alignment: .leading)
         }.font(Theme.Text.body).padding(.horizontal, 16).padding(.vertical, 7).accessibilityElement(children: .combine)
     }
     private var isConversion: Bool { if case .tool(_, let settings, _) = rule.action { settings["format"] != nil } else { false } }

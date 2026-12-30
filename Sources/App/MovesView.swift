@@ -61,7 +61,7 @@ struct MovesView: View {
                 Spacer()
                 if let reading { ProgressView(value: reading).frame(width: 90).accessibilityLabel("Reading the files"); Button("Stop") { ideas?.cancel(); self.reading = nil } }
                 else if !rule.ideas.isEmpty { Button("Use the Old Names") { rule.ideas = [:]; note = nil } }
-                else if Writer.macProblem == nil { Button("Suggest Names", action: suggest).disabled(files.isEmpty).help("Apple’s model reads the words inside each file, on this Mac") }
+                else if Writer.macProblem == nil { Button("Suggest Names", action: suggest).disabled(files.isEmpty).help("Apple’s model reads each file or looks at the picture, on this Mac") }
                 Button("Add Files") { add(chooseFiles(for: tool)) }
             }
         }.padding(14).card()
@@ -133,7 +133,7 @@ struct MovesView: View {
                 let made = try await NameIdeas.suggest(files) { done in Task { @MainActor in if reading != nil { reading = done } } }
                 guard !Task.isCancelled else { return }
                 rule.ideas = made.names
-                note = "Names from the words inside, read on this Mac. Check them before you rename." + (made.failed == 0 ? "" : " \(made.failed.of("file")) had nothing to go by, and \(made.failed == 1 ? "keeps its" : "keep their") name.")
+                note = "Names from what’s in them, read on this Mac. Check them before you rename." + (made.failed == 0 ? "" : " \(made.failed.of("file")) had nothing to go by, and \(made.failed == 1 ? "keeps its" : "keep their") name.")
             } catch { if !Task.isCancelled { problem = error.localizedDescription } }
             reading = nil
         }

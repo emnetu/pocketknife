@@ -222,6 +222,14 @@ import SwiftUI
             check(!pane.isKeyWindow && NSWorkspace.shared.frontmostApplication?.processIdentifier == was, "Rules: the notice takes neither the keyboard nor the front")
             if await click(pane, "Undo") { let back = await wait(6) { disk.fileExists(atPath: down.appendingPathComponent("lease.pdf").path) && !disk.fileExists(atPath: papers.appendingPathComponent("lease.pdf").path) }; check(back, "Rules: one click on Undo in the notice puts it back") }
         } else { check(false, "Rules: no notice, or no menu bar icon to put it under") }
+        // Naming, with Apple's own model, all the way from a file landing to Undo.
+        if rules.namingProblem == nil {
+            let downloads = root.appendingPathComponent("Downloads", isDirectory: true), file = downloads.appendingPathComponent("document(3).txt"); try? disk.createDirectory(at: downloads, withIntermediateDirectories: true)
+            notice.hide(); rules.nameDownloads(true); check(await wait(4) { rules.naming?.isPaused == false }, "Naming: one switch turns it on. \(rules.note ?? "")")
+            try? Data("INVOICE no. 4471\nAkerlund Boat Repairs\nNew mast, 12,000 kronor. Due 14 March 2027.".utf8).write(to: file)
+            let named = await wait(30) { !disk.fileExists(atPath: file.path) && notice.pane?.isVisible == true }; check(named && rules.deeds.first?.text.contains("Akerlund") == true, "Naming: a new file gets a name from its words. \(rules.deeds.first?.text ?? "nothing")"); await settle(400)
+            if let pane = notice.pane { photo(pane, "naming-notice"); if await click(pane, "Undo") { let back = await wait(6) { disk.fileExists(atPath: file.path) }; check(back, "Naming: one click on Undo gives the old name back") } }
+        }
         await rules.stop(); notice.hide()
     }
 

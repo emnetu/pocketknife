@@ -377,7 +377,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
             await press(window, "Undo"); let back = await sees(window, "put back"); check(back && there() == before, "Batch Rename: Undo puts the names back")
             if Writer.macProblem == nil {
                 let scan = root.appendingPathComponent("Scan 14.txt"); try? Data("Lease agreement between Åse Reed and Harbour Homes, starting June 2027. The rent is 9,400 kronor a month.".utf8).write(to: scan)
-                await open(window, "batch-rename", [scan]); await press(window, "Suggest Names"); let ok = await sees(window, "Names from the words inside", seconds: 25)
+                await open(window, "batch-rename", [scan]); await press(window, "Suggest Names"); let ok = await sees(window, "Names from what’s in them", seconds: 25)
                 let new = await sees(window, ", Lease ")
                 // The list is worked out again after the names arrive, so it's waited for on its own.
                 let said = words(window), right = ok && new && said.contains { $0.contains("Lease") && $0.contains(".txt") }; check(right, "Batch Rename: a name from inside. \(said.first { $0.contains("Scan 14.txt") } ?? "")" + (right ? "" : ". On screen: \(said.prefix(40))")); photo(window, "batch-rename-ideas", pictures)
@@ -465,6 +465,16 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         if let tidy = rules.state.rules.first(where: { $0.name == "Tidy Downloads" }) { rules.toggle(tidy); let paused = await sees(window, "Paused"); check(paused, "Rules: a rule can be paused") }
         for _ in 0..<2 { if let rule = rules.state.rules.first { await press(window, "Delete \(rule.name)"); let asked = await waitFor { window.attachedSheet != nil }; check(asked, "Rules: asks before deleting a rule"); if let sheet = window.attachedSheet { await press(sheet, "Delete Rule") }; _ = await waitFor { !rules.state.rules.contains { $0.id == rule.id } && window.attachedSheet == nil } } }
         check(rules.state.rules.isEmpty, "Rules: deleted rules are gone"); _ = try? PretendRules.photo("IMG_2.heic", in: downloads); try? await Task.sleep(for: .seconds(4)); check(there("Downloads/IMG_2.heic"), "Rules: nothing runs once the rules are deleted")
+        // The one switch. Names come from Apple's own model, so this needs a Mac that has it.
+        if rules.namingProblem == nil {
+            let asked = heard.all.count; await open(window, "rules"); let offered = await sees(window, "Name downloads by what’s in them"); check(offered && rules.naming == nil, "Rules: naming is offered, and off")
+            rules.nameDownloads(true); let named = await waitFor { rules.naming?.isPaused == false }; check(named && there("Downloads/IMG_2.heic"), "Rules: one switch turns naming on, and what’s there keeps its name")
+            let scan = downloads.appendingPathComponent("document(3).txt"); try? Data("INVOICE no. 4471\nAkerlund Boat Repairs\nNew mast, 12,000 kronor. Due 14 March 2027.".utf8).write(to: scan); let was = PretendHome.everything(in: home)
+            let renamed = await waitFor(40) { !there("Downloads/document(3).txt") && rules.deeds.first?.isRename == true }; check(renamed && rules.deeds.first?.text.contains("Akerlund") == true && heard.all.count == asked, "Rules: a new file gets a name from its words, and nothing is sent")
+            if let pane = notice.pane { let says = await sees(pane, "document(3).txt is now"); check(says, "Rules: the notice says the new name"); photo(pane, "rules-notice-name", pictures) }; photo(window, "rules-naming", pictures)
+            if let deed = rules.deeds.first { rules.undo([deed]) }; let back = await waitFor(10) { there("Downloads/document(3).txt") }; check(back && PretendHome.everything(in: home) == was, "Rules: Undo gives the old name back exactly")
+            rules.nameDownloads(false); let off = await waitFor { rules.naming?.isPaused == true }; check(off, "Rules: the same switch turns naming off"); if let rule = rules.naming { rules.remove(rule) }; _ = await waitFor { rules.state.rules.isEmpty }
+        }
         await rules.stop()
     }
 

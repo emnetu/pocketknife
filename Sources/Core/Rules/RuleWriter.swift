@@ -45,7 +45,8 @@ public enum RuleWriter {
             - "sort": each file has to be judged, as in "keep my Downloads tidy". Use this whenever the right place depends on the file.
             - "move": everything it's about goes to one folder. Give "into", the id of a folder that's there, or null and "newFolder", a name for a new one in the home folder.
             - "tool": one of the tools runs on each file. Give "tool" and only the settings they asked for.
-            - "ask": it isn't clear, or rules can't do it. Rules can't delete things, send things, run at a set time, or act on what's in a file. Put one short question, or what a rule could do instead, in "reason", in at most 30 words.
+            - "name": each new file gets a name from what's in it, as in "name my downloads by what's in them" or "give new files proper names". The app reads the file on their Mac for this. It can't follow a pattern of theirs, such as a date first, so that's "ask".
+            - "ask": it isn't clear, or rules can't do it. Rules can't delete things, send things, run at a set time, or act on what's in a file except to name it. Put one short question, or what a rule could do instead, in "reason", in at most 30 words.
             "watch": ids of the folders to watch. If they don't say, it's Downloads. "Everything" or "all my new files" means Desktop and Downloads.
             What it's about, all optional:
             - "what": "anything", "files", "folders", "projects" (folders with code), or "repositories" (cloned with Git).
@@ -60,7 +61,7 @@ public enum RuleWriter {
         func list(_ values: [String]) -> String { "[" + values.map { "\"\($0)\"" }.joined(separator: ",") + "]" }
         return """
         {"type":"object","additionalProperties":false,"required":["do","name","reason","watch","what","endings","kinds","words","into","newFolder","tool","settings","replaces"],"properties":{\
-        "do":{"type":"string","enum":["sort","move","tool","ask"]},"name":{"type":"string"},"reason":{"type":"string"},"watch":{"type":"array","items":{"type":"integer"}},\
+        "do":{"type":"string","enum":["sort","move","tool","name","ask"]},"name":{"type":"string"},"reason":{"type":"string"},"watch":{"type":"array","items":{"type":"integer"}},\
         "what":{"type":"string","enum":\(list(Rule.Match.What.allCases.map(\.rawValue)))},"endings":{"type":"array","items":{"type":"string"}},"kinds":{"type":"array","items":{"type":"string","enum":\(list(FileQuery.Kind.allCases.map(\.rawValue)))}},"words":{"type":"array","items":{"type":"string"}},\
         "into":{"type":["integer","null"]},"newFolder":{"type":["string","null"]},"tool":{"type":["string","null"]},\
         "settings":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["id","value"],"properties":{"id":{"type":"string"},"value":{"type":["string","number","boolean"]}}}},"replaces":{"type":["boolean","null"]}}}
@@ -80,6 +81,7 @@ public enum RuleWriter {
         let action: Rule.Action
         switch reply.do {
         case "sort": action = .sort
+        case "name": action = .name
         case "move":
             if let into = reply.into { guard known.contains(into) else { throw AIFailure.unreadable }; action = .move(to: map[into].url, makes: false) }
             else if let name = reply.newFolder?.trimmingCharacters(in: .whitespacesAndNewlines), let to = folder(called: name, map) { action = to }
@@ -102,6 +104,7 @@ public enum RuleWriter {
     static func title(_ action: Rule.Action) -> String {
         switch action {
         case .sort: "Keep it tidy"
+        case .name: "Name by what’s inside"
         case .move(let to, _): "Move to \(to.lastPathComponent)"
         case .tool(let id, let settings, _): settings["format"]?.text.flatMap(Format.init).map { "Convert to \($0.title)" } ?? Tools.find(id)?.name ?? "Rule"
         }
@@ -135,6 +138,14 @@ public enum RuleWriter {
         func rule(_ folders: [URL], _ match: Rule.Match, _ action: Rule.Action) -> Draft { folders.isEmpty ? .ask("Which folder should it watch?") : .rule(Rule(words: text.tidy(300), name: title(action), folders: folders, match: match, action: action)) }
 
         if has("delete", "trash", "erase", "remove") && !has("background") { return .ask("Rules never delete things. They can move, convert or tidy new files.") }
+
+        // "Name my downloads by what's in them"
+        if has("rename", "renames", "renaming") || low.hasPrefix(" name ") || low.hasPrefix(" call ") || has("name", "names") && has("give", "fix", "change", "better", "proper", "accurate") {
+            guard !has("date", "number", "prefix", "pattern") else { return .ask("A rule can name new files by what’s in them. For names that follow a pattern, use Batch Rename.") }
+            var folders = watched(in: low); if folders.isEmpty { folders = usual }
+            let about = thing(low) ?? .init()
+            return rule(folders, about.what == .files || about.what == .anything ? about : .init(), .name)
+        }
 
         // "Convert any HEIC I download to JPG"
         if let hit = Finding.hits(text.trimmingCharacters(in: CharacterSet(charactersIn: " ."))).first, hit.score >= 1_000, let tool = Rule.usable.first(where: { $0.id == hit.tool.id }), let settings = try? tool.checked(hit.settings) {

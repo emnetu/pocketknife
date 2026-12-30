@@ -19,6 +19,8 @@ public struct Rule: Codable, Identifiable, Equatable, Sendable {
         case move(to: URL, makes: Bool)
         /// One of the app's own tools. `replaces` when the original goes to the Trash once the new file is in place.
         case tool(id: String, settings: SettingValues, replaces: Bool)
+        /// A name from what's in the file, when its own says nothing. Read on this Mac, whoever is connected.
+        case name
         /// Someone has to judge where each thing belongs: the AI, or plain rules on this Mac when nothing is connected.
         case sort
     }
@@ -88,6 +90,7 @@ extension Rule {
     /// Whether this is for it at all. A tool also has to take that kind of file, and not one that's already what it makes.
     func takes(_ item: Arrival) -> Bool {
         guard match.takes(item) else { return false }
+        if action == .name { return !item.isFolder && NameIdeas.reads(item.url) }
         guard case .tool(let id, let settings, _) = action else { return true }
         guard !item.isFolder, let tool = Tools.find(id), tool.takes([FileKind(url: item.url)]) else { return false }
         return settings["format"]?.text.flatMap(Format.init)?.matches(item.url.pathExtension) != true
@@ -103,6 +106,7 @@ extension Rule {
         if case .tool(let id, _, _) = action, match.endings.isEmpty, kinds.isEmpty, let tool = Tools.find(id) {
             text = tool.accepts.sorted { $0.rawValue < $1.rawValue }.map { $0.counted(2).drop { !$0.isLetter } }.map(String.init).formatted(.list(type: .and))
         }
+        if action == .name, text == "everything new" || text == "files" { text = "documents and pictures" }
         if !match.words.isEmpty { text += " with " + match.words.map { "“\($0)”" }.formatted(.list(type: .or)) + " in the name" }
         return text
     }
@@ -116,6 +120,7 @@ extension Rule {
             guard let tool = Tools.find(id) else { return "A tool that isn’t here any more" }
             let format = settings["format"]?.text.flatMap(Format.init).map { "Convert to \($0.title)" }
             return (tool.name.hasPrefix("Convert") ? format ?? tool.name : tool.name) + (replaces ? ", and put the original in the Trash" : ", and keep the original")
+        case .name: return "Name each one by what’s in it, if its name says nothing"
         case .sort: return "Put each one where it belongs"
         }
     }
