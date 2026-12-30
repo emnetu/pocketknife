@@ -106,6 +106,10 @@ import SwiftUI
             DeveloperView.drafts["json-formatter"] = .init(text: ["{\"trip\":\"Copenhagen\",\"nights\":3,\"seats\":[\"12A\",\"12B\"],\"paid\":true}"], values: [:], file: nil)
             await take("developer", { model.openTool = Tools.find("json-formatter") }, wait: 1)
             Fixtures.week(); await take("activity") { model.go(.activity) }; History.shared.clear()
+            for state in Fixtures.Slow.allCases {
+                await take("slow-\(state.rawValue)", { Fixtures.slow(state); SlowModel.shared.showsList = state == .list || state == .explained; model.openTool = Tools.find("slow-mac") }, wait: 1)
+            }
+            model.openTool = nil; SlowModel.shared.unstage()
             await take("tool-empty") { model.openTool = Tools.find("compress-video") }
             let out = folder.deletingLastPathComponent().appendingPathComponent("made")
             for (name, set, id) in [("tool-single", Array(named("Hills").prefix(1)), "convert-images"), ("tool-many", files, "convert-images"), ("tool-mkv", Array(named("Talk").prefix(1)), "convert-video")] where name.hasPrefix(only) || only.hasPrefix(name) {
@@ -229,8 +233,9 @@ import SwiftUI
                 }
                 try? FileManager.default.removeItem(at: take)
             }
-            for (name, set) in [("panel", []), ("steps-panel", []), ("panel-files", Array(named("Hills").prefix(1)))] as [(String, [URL])] where name.hasPrefix(only) {
+            for (name, set) in [("panel", []), ("slow-panel", []), ("slow-panel-after", []), ("steps-panel", []), ("panel-files", Array(named("Hills").prefix(1)))] as [(String, [URL])] where name.hasPrefix(only) {
                 model.attached = set; Recents.shared.refresh(); await settle(0.5)
+                if name.hasPrefix("slow") { Fixtures.slow(name.hasSuffix("after") ? .after : .memory) }; defer { SlowModel.shared.unstage() }
                 let view = NSHostingController(rootView: PanelView(queue: model.queue) { _ in }.environmentObject(model).environment(\.controlActiveState, .key)); view.sizingOptions = .preferredContentSize
                 let panel = FloatingPanel(contentViewController: view); panel.styleMask = [.borderless, .nonactivatingPanel]; panel.hidesOnDeactivate = false; panel.isOpaque = false; panel.backgroundColor = .clear; panel.appearance = NSApp.appearance
                 panel.setFrameOrigin(.init(x: -3000, y: 300)); panel.orderFrontRegardless(); await settle(0.8)
@@ -253,6 +258,30 @@ import SwiftUI
             guard let output = try? Output(url) else { continue }
             History.shared.add(.init(tool: kind == .pdf ? "compress-pdf" : kind == .video ? "compress-video" : i % 3 == 0 ? "convert-images" : "compress-images", name: url.lastPathComponent, date: .now - day * 86_400, before: size * 3, after: size, outputs: [output]))
         }
+    }
+    enum Slow: String, CaseIterable { case memory, processor, calm, after, list, explained }
+    /// A made-up afternoon of work, with some things left over from the morning.
+    static func slow(_ state: Slow) {
+        var pid: Int32 = 90_000
+        func one(_ name: String, _ megabytes: Double, _ group: Running.Group, _ reason: String, app: String? = nil, project: String? = nil, ports: [UInt16] = [], helpers: Int = 0, idle: Double = 0) -> Running {
+            let members = (0...helpers).map { i in pid += 1; var f = ProcessFacts(key: .init(pid: pid, seconds: 1, micros: 0), parent: 1); f.memory = Int64(megabytes * 1e6) / Int64(helpers + 1); f.ports = i == 0 ? ports : []; return f }
+            var r = Running(id: name, name: name, members: members, group: group, reason: reason); r.app = app.map { URL(fileURLWithPath: $0) }; r.isApp = app != nil; r.project = project; r.idle = idle; return r
+        }
+        let left = [one("Next.js server", 2_340, .leftover, "A dev server for “old-shop”, which hasn’t changed in 12 days.", project: "old-shop", ports: [3000], helpers: 3), one("Claude Code", 910, .leftover, "A finished agent run. Nothing has happened in it for 5 hours.", project: "landing-page", helpers: 2),
+                    one("Python", 640, .leftover, "Left from “scraper”, which is closed. It has done nothing for 3 hours.", project: "scraper"), one("github-mcp-server", 180, .leftover, "A helper for an agent that has quit.")]
+        let rest = [one("Figma", 1_450, .idle, "Not used for 4 hours.", app: "/Applications/Figma.app", helpers: 6), one("Music", 380, .idle, "Not used for 6 hours.", app: "/System/Applications/Music.app"),
+                    one("GitHub Actions runner", 420, .onPurpose, "Waiting for jobs from GitHub.", helpers: 1), one("webhook-listener", 96, .onPurpose, "Waiting for GitHub webhooks.", ports: [8787]), one("Postgres", 210, .onPurpose, "A database, waiting for connections.", ports: [5432], helpers: 5),
+                    one("Cursor", 3_120, .inUse, "The app you’re working in.", app: "/Applications/Cursor.app", helpers: 11), one("Blender", 2_870, .inUse, "Used 8 minutes ago.", app: "/Applications/Blender.app"), one("Vite", 520, .inUse, "Part of “pocket-garden”, which is open.", project: "pocket-garden", ports: [5173])]
+        var load = MacLoad(), d = Diagnosis(); load.available = 0.11; load.pressure = .high; d.problem = .memory; d.processor = 0.34; d.graphics = 0.12; d.isSettling = false; d.culprit = "Cursor"; d.upkeep = ["Spotlight is indexing your files so search works. It finishes by itself."]
+        var list = left + rest, step = SlowModel.Step.idle
+        switch state {
+        case .memory, .list, .explained: break
+        case .processor: load.available = 0.62; load.pressure = .normal; d.problem = .processor; d.processor = 0.91; d.culprit = "Python"; d.upkeep = []
+        case .calm: load.available = 0.71; load.pressure = .normal; d.problem = nil; d.processor = 0.08; d.graphics = 0.04; d.upkeep = []; list = rest
+        case .after:
+            var now = load; now.available = 0.31; now.pressure = .normal; var o = Quitter.Outcome(); o.quit = left.map(\.name); o.forced = ["Python"]; step = .done(o, before: load, after: now); load = now; d.problem = nil; d.upkeep = []; list = rest
+        }
+        SlowModel.shared.stage(list, d, load, opening: "You’re working in Cursor and Blender, so those are protected.", step: step, by: state == .explained ? "Claude" : nil)
     }
     static func file(_ path: String, _ megabytes: Double, _ days: Double) -> FoundFile {
         let date = Date.now.addingTimeInterval(-days * 86_400), size = Int64(megabytes * 1_000_000)

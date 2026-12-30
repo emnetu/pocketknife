@@ -2,6 +2,18 @@
 
 Newest first. Each entry: what was chosen, what was rejected, and why.
 
+## Only what nobody needs is ticked in What's Slowing My Mac
+Leftovers are ticked: dev servers of closed projects, finished agent runs, and helpers of apps that quit. Idle apps are listed and never ticked. Anything that waits, syncs, serves or is scheduled is asked about by itself, and what's in use has no button at all. When it can't tell, a program counts as running on purpose. A dev server on a port still counts as left over when its project is closed, because every dev server listens. Any other listener doesn't.
+
+## Quitting checks everything again first
+Between the list and the press, a program can end and its number can go to another one. So each is matched on its number and its start time, and sorted afresh right before it's asked to quit. Something that came into use stays. Apps with windows are asked the way the Dock asks and never forced, because one that stays may be asking about unsaved work. macOS programs and other people's are only ever explained.
+
+## A load counts once it lasts
+A minute and a half, not a moment, so opening an app doesn't raise a warning. Memory goes by macOS's own pressure level, not by how full it is, since a healthy Mac fills its memory. The app says how much the leftovers use and never how much comes back. Graphics numbers are marked as estimates.
+
+## AI can only make the list more careful
+It explains when someone presses the button, never by itself. It gets programs by number, with passwords, keys, addresses and the user name taken out, and nothing that's in use. It can call something left over only where this Mac's own rules found nothing against it, and "not sure" or no answer means on purpose.
+
 ## An archived project is one packed file and a small one that opens it
 The whole folder goes into one `.aar`, Apple's own archive format, which keeps dates, permissions, links, locks and tags, and which Finder can open without this app. In the folder's place stays `Name.archived`, plain text saying what it was, where it is and how to get it back. Opening it offers to restore and never does so by itself. Rejected moving the loose folder to a drive or iCloud: iCloud chokes on tens of thousands of small files, and most drives come in a format that drops links and permissions. Rejected zip, which loses some of those too.
 

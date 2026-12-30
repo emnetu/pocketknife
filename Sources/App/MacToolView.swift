@@ -11,6 +11,7 @@ struct MacToolView: View {
     var body: some View {
         switch tool.id {
         case "uninstall-app": UninstallScreen().frame(maxHeight: .infinity, alignment: .top).paper(Theme.color(.mac))
+        case "slow-mac": SlowView()
         case "clipboard-history": ClipboardScreen(history: MacModel.shared.clipboard, tool: tool)
         default: ToolPage(tool: tool) { screen }
         }

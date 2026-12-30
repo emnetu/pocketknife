@@ -75,6 +75,7 @@ final class FloatingPanel: NSPanel {
         Self.mark("panel ready")
         model.checkFinder()
         MacModel.shared.resume()
+        SlowModel.shared.start()
         HotKey.shared.action = { [weak self] in self?.togglePanel() }
         HotKey.shared.register(Shortcut(rawValue: model.shortcut) ?? .none)
         model.showTool = { [weak self] in self?.showWindow($0) }

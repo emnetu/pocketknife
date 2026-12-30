@@ -197,7 +197,7 @@ struct CategoryView: View {
     }
     /// The two people reach for most lead the page.
     private func lead(_ tools: [Tool]) -> [Tool] {
-        let first = ["record-screen", "compress-video", "clean-audio", "extract-audio", "convert-images", "remove-background", "merge-pdfs", "compress-pdf", "zip", "qr-code", "keep-awake", "uninstall-app"].compactMap { id in tools.first { $0.id == id } }
+        let first = ["record-screen", "compress-video", "clean-audio", "extract-audio", "convert-images", "remove-background", "merge-pdfs", "compress-pdf", "zip", "qr-code", "slow-mac", "uninstall-app"].compactMap { id in tools.first { $0.id == id } }
         return Array((first + tools).reduce(into: [Tool]()) { all, t in if !all.contains(where: { $0.id == t.id }) { all.append(t) } }.prefix(2))
     }
 }

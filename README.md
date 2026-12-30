@@ -1,6 +1,6 @@
 # Pocketknife
 
-90 everyday tools for your Mac, in one free app. Convert a video, merge PDFs, cut out a background or clear out old files, from the menu bar or a right-click in Finder. The tools work on your Mac, and your files stay there.
+91 everyday tools for your Mac, in one free app. Convert a video, merge PDFs, cut out a background or clear out old files, from the menu bar or a right-click in Finder. The tools work on your Mac, and your files stay there.
 
 Built with Swift and Blood. Open source, no account, no analytics, no paid tier.
 
@@ -13,6 +13,7 @@ Built with Swift and Blood. Open source, no account, no analytics, no paid tier.
 - **The next step, ready.** A scan arrives and one tap makes it searchable. iPhone photos become JPEGs, and a huge screen recording shrinks to a size you can send. Worked out on your Mac, without AI.
 - **Screen recordings that look finished.** Smooth zooms on your clicks, a camera bubble and a clean background.
 - **Free up space.** Say how much you need. Pocketknife proposes files, you review the list, and only what you confirm goes to the Trash.
+- **Find out what's slowing your Mac.** It says whether memory, the processor or the graphics is the problem, what each program is, and what's left over from work you've closed. What you're using is never offered.
 - **AI that sets things up for you to approve.** It finds files, picks the right tool and proposes a cleanup. It never deletes, moves or renames anything itself.
 
 | | |
@@ -34,7 +35,7 @@ The files in these pictures are made up.
 | Docs | Add Password, Compress PDF, Convert Documents, Crop PDF, Extract Text, Fill & Sign, Images to PDF, Make PDF Searchable, Merge PDFs, Organize PDF, PDF to Images, PDF to Word, PowerPoint & Excel to PDF, Redact, Remove Password, Scan Document, Split PDF, Web Page to PDF, Word to PDF |
 | Text and speech | Ask a Document, Capture Text, Case Converter, Summarize, Text to Speech, Transcribe, Translate, Word Counter |
 | Files | Archive Old Projects, Ask, Batch Rename, Find Duplicates, Free Up Space, Organize Downloads, Organize My Mac, QR Code, Screenshot Sweep, Storage Explorer, Unzip, Zip |
-| Mac | Battery Health, Clean Keyboard, Clipboard History, Dead Pixel Test, Disk Speed Test, Display Control, Eject All Disks, Fix “App Is Damaged”, Hidden Settings, Keep Awake, Login Items, Mouse Fixes, Network Speed Test, Presentation Mode, Reset Permissions, Uninstall App, Wi-Fi Password & QR |
+| Mac | Battery Health, Clean Keyboard, Clipboard History, Dead Pixel Test, Disk Speed Test, Display Control, Eject All Disks, Fix “App Is Damaged”, Hidden Settings, Keep Awake, Login Items, Mouse Fixes, Network Speed Test, Presentation Mode, Reset Permissions, Uninstall App, What’s Slowing My Mac, Wi-Fi Password & QR |
 | Developer | One panel with 14 tabs: Base64, CSV and JSON, Clean Links, Coordinate Picker, Diff Checker, Hash Generator, JSON Formatter, JWT Decoder, Lorem Ipsum, Password Generator, Regex Tester, Timestamp Converter, UUID Generator, Unicode Inspector |
 
 ## AI and privacy
