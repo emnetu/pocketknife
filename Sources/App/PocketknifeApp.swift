@@ -82,7 +82,6 @@ final class FloatingPanel: NSPanel {
         }
         RuleNotice.shared.isCovered = { [weak self] in self?.panel?.isVisible ?? false }
         RulesModel.shared.tell = { RuleNotice.shared.show($0) }
-        RulesModel.shared.start()
         HotKey.shared.action = { [weak self] in self?.togglePanel() }
         HotKey.shared.register(Shortcut(rawValue: model.shortcut) ?? .none)
         model.showTool = { [weak self] in self?.showWindow($0) }
@@ -107,6 +106,8 @@ final class FloatingPanel: NSPanel {
         #if DEBUG
         if let i = CommandLine.arguments.firstIndex(of: "--click-through") { Task { let code = await ClickThrough.run(self, to: CommandLine.arguments.dropFirst(i + 1).first); fflush(stdout); exit(code) }; return }
         #endif
+        // After the checks above, which make their own folders first.
+        RulesModel.shared.start()
         // Opened by hand, it shows itself. Started at login, or by Finder with a job to do, it stays in the menu bar.
         let atLogin = NSAppleEventManager.shared().currentAppleEvent?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
         if !model.welcomed || !(atLogin || wasAsked) { model.welcomed = true; showWindow(nil) }
