@@ -30,12 +30,13 @@ Estimate at the start (29 December 2026, 6:20 PM): about three hours of working 
 | Screenshot, Capture Text, Color Picker, Coordinate Picker, Record Audio, Web Page to PDF, Download Video, Media Info | 8 built, with the gaps listed below |
 | Three more AI features: Ask with nothing connected, names from what's inside a file, quiet suggestions in the menu bar | Built, all on this Mac |
 | Upscale Image: three models, downloads, preview, and models added from a link | Built, see below |
+| Archive Old Projects: finds them, packs and checks them, leaves a small file, restores | Built, see below |
 | New design joined up, each tool clicked through | Done, in light and dark |
 | Contributing guide, packaging script, release steps, README text | Done. A fresh clone builds. `Scripts/package.sh` makes the disk image |
 | README screenshots | Done in the new design, with made-up files and sample pictures drawn for this |
 | README demo, made with our own recorder | Waiting for one real recording |
 
-That covers every job on the list of 102, in 86 tools. Upscale Image and Compress Audio were added later and make 88. Some do two or three of the jobs, and the 14 developer tools are tabs of one Developer panel, as Thomas asked.
+That covers every job on the list of 102, in 86 tools. Upscale Image and Compress Audio were added later and make 88, and Archive Old Projects makes 89. Some do two or three of the jobs, and the 14 developer tools are tabs of one Developer panel, as Thomas asked.
 
 What was checked for the 79 new tools:
 
@@ -53,6 +54,16 @@ What was checked for the 79 new tools:
 - Screenshot and Capture Text ran with a stand-in for macOS's screenshot program. Coordinate Picker ran without covering the screen. Record Audio and Color Picker were only opened.
 - Web Page to PDF and Download Video were tested against a small web server on this Mac, never on a real site.
 - Blur Faces was tested on drawn faces only, not on a photo of a person.
+
+### Archive Old Projects
+
+Tested only on projects made for the tests, never on anyone's real ones.
+
+- A project with links, a named pipe, locks, access rules, tags, read-only folders, odd names and an empty file came back identical, down to the nanosecond of each date. Apple's own `aa` tool unpacked the same archive to the same result. Pipes are left out, since they hold nothing.
+- The original stayed put when a file changed during packing, when it was stopped, when the drive filled up halfway, when the Trash refused it and when a program was using it. A damaged archive was never restored or trusted, and archives made to write outside their folder were refused.
+- An external drive was stood in for by an ExFAT disk image, unplugged and plugged back in. No real drive has been used.
+- In the app: listed, ticked, archived, undone, archived again and restored by opening the small file, with `--self-check --screens` and `PK_ONLY=archive-projects`.
+- Not tried: iCloud Drive for real, including "Remove Download" and restoring a file that's only in iCloud, because that would write to a real account. Double-clicking the small file in Finder hasn't been tried either. The app was sent the same message Finder sends. The largest project packed was 50 MB, so there is no measured speed for one of several gigabytes.
 
 ### Upscale Image
 
@@ -123,7 +134,7 @@ Estimate at the start (29 December 2026): about two to three hours of working ti
 
 ### How to run the checks
 
-- `Scripts/test.sh`: 280 tests, side by side. Four are skipped unless asked for, because they use a real subscription, sign-in, Spotlight index or a lot of data. Each has been run and passed for Claude and Copilot.
+- `Scripts/test.sh`: 297 tests, side by side. Four are skipped unless asked for, because they use a real subscription, sign-in, Spotlight index or a lot of data. Each has been run and passed for Claude and Copilot.
 - `PK_FIXTURE=$PWD/build/Check build/Pocketknife.app/Contents/MacOS/Pocketknife --self-check`: the AI tools and recorder, start to finish. Add `--tools` for every conversion, or `--screens` for the tools with a screen of their own.
 - The same with `--click-through FOLDER`: the app clicks its own window and panel, and saves a picture of each step.
 
