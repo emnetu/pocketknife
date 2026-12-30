@@ -70,7 +70,7 @@ struct ProviderRows: View {
     private func row(_ provider: AIProvider) -> some View {
         let status = ai.statuses[provider.id], chosen = ai.isChosen(provider)
         return HStack(spacing: 12) {
-            ProviderMark(name: provider.name, size: 22).frame(width: 30)
+            ProviderMark(name: provider.name, size: 22).frame(width: 26)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) { Text(provider.name).font(.system(size: 13.5, weight: .semibold)); if chosen, case .signedIn = status { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityHidden(true) } }
                 Text(line(provider, status, chosen)).font(.system(size: 11.5)).foregroundStyle(ai.problems[provider.id] != nil ? AnyShapeStyle(Theme.alert) : AnyShapeStyle(.secondary)).fixedSize(horizontal: false, vertical: true)
@@ -170,10 +170,10 @@ struct AISettings: View {
 
     @ViewBuilder private func icon(_ use: AIUse) -> some View { if let tool = use.tool { ToolIcon(tool, size: 26) } else if use == .overview { Image(systemName: "macbook").font(.system(size: 18)).foregroundStyle(.secondary) } }
     private func fact(_ title: String, _ text: String, @ViewBuilder _ icon: () -> some View) -> some View {
-        HStack(spacing: 12) {
+        HStack(alignment: .top, spacing: 12) {
             icon().frame(width: 26).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) { Text(title).fontWeight(.medium); Text(text).font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-        }.padding(.vertical, 2).accessibilityElement(children: .combine)
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 2).accessibilityElement(children: .combine)
     }
 }
 

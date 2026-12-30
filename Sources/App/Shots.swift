@@ -254,13 +254,26 @@ import SwiftUI
                 staged.frame = host.frame; staged.sizingOptions = []; staged.sceneBridgingOptions = [.toolbars, .title]; model.openTool = id.flatMap(Tools.find); let stage = Self.stage(staged); await settle(1.2); if stage.frame.height > 760 { print("\(name) grew the window to \(stage.frame.size)") }
                 shoot(stage, "\(name)-\(look)", folder); stage.orderOut(nil); model.openTool = nil
             }
-            for (name, view) in [("settings-general", AnyView(SettingsView())), ("settings-ai", AnyView(AISettings())), ("settings-ai-on", AnyView(AISettings())), ("settings-ai-open", AnyView(AISettings(open: true))), ("connect", AnyView(ConnectSheet(use: .freeUp))), ("connect-organize", AnyView(ConnectSheet(use: .organize))), ("connect-done", AnyView(ConnectSheet(use: .overview, then: {}, isDone: true))), ("confirm", Fixtures.confirm), ("confirm-only", Fixtures.confirmOnly), ("size-target", Fixtures.sizes)] where name.hasPrefix(only) {
+            for (name, view) in [("settings-general", AnyView(SettingsView())), ("settings-ai", AnyView(AISettings())), ("settings-ai-on", AnyView(AISettings())), ("settings-ai-open", AnyView(AISettings(open: true))), ("settings-ai-open-end", AnyView(AISettings(open: true))), ("connect", AnyView(ConnectSheet(use: .freeUp))), ("connect-organize", AnyView(ConnectSheet(use: .organize))), ("connect-done", AnyView(ConnectSheet(use: .overview, then: {}, isDone: true))), ("confirm", Fixtures.confirm), ("confirm-only", Fixtures.confirmOnly), ("size-target", Fixtures.sizes)] where name.hasPrefix(only) {
                 let stood = AIModel.shared.stand; AIModel.shared.stand = Finders.fixture == nil ? MockProvider { _ in "" } : nil; AIModel.shared.statuses = ["claude": .signedIn(as: nil), "chatgpt": .signedOut, "copilot": .missing]
                 // With made-up files the choice is made up too, so these can show it both ways.
                 if Finders.fixture != nil { if name.hasPrefix("settings-ai-o") || name == "connect-done" { AIModel.shared.use(Providers.all[0]) } else { AIModel.shared.disconnect() } }
                 let small = NSHostingView(rootView: view.environmentObject(model).environment(\.controlActiveState, .key)), box = Aside(contentRect: .init(origin: .zero, size: small.fittingSize), styleMask: [.titled, .closable], backing: .buffered, defer: false)
                 box.appearance = NSApp.appearance; box.contentView = small; box.title = name.hasPrefix("confirm") || name.hasPrefix("connect") || name == "size-target" ? "" : "Settings"; box.setFrameOrigin(.init(x: -4000, y: 100)); box.orderFrontRegardless(); await settle(0.8)
+                if name.hasSuffix("-end") { await ClickThrough.scroll(box, by: 2_000); await settle(0.4) }
                 shoot(box, "\(name)-\(look)", folder); box.orderOut(nil); AIModel.shared.stand = stood
+            }
+            // The one window that opens on screen, so only when it's asked for by its whole name.
+            if only == "real-settings", Finders.fixture != nil {
+                AIModel.shared.statuses = ["claude": .signedIn(as: nil), "chatgpt": .signedOut, "copilot": .missing]; AIModel.shared.use(Providers.all[0])
+                Kept.store.set("ai", forKey: "settingsPage"); let before = Set(NSApp.windows.map(\.windowNumber))
+                if let menu = NSApp.mainMenu?.items.first?.submenu, let i = menu.items.firstIndex(where: { $0.keyEquivalent == "," }) { menu.performActionForItem(at: i) } else { print("no Settings in the menu") }
+                await settle(1.5)
+                if let real = NSApp.windows.first(where: { $0.isVisible && !before.contains($0.windowNumber) }) {
+                    print("real settings \(real.frame.size)"); shoot(real, "real-settings-\(look)", folder)
+                    await ClickThrough.scroll(real, by: 2_000); _ = await ClickThrough.click(real, "What gets sent"); await settle(0.6); await ClickThrough.scroll(real, by: 2_000); await settle(0.4); shoot(real, "real-settings-sent-\(look)", folder)
+                    Kept.store.set("general", forKey: "settingsPage"); await settle(0.8); shoot(real, "real-settings-general-\(look)", folder); real.close()
+                } else { print("FAIL no Settings window") }
             }
             if "editor".hasPrefix(only) || only.hasPrefix("editor"), let data = try? Data(contentsOf: folder.appendingPathComponent("home-\(look).png")), let picture = CIImage(data: data) {
                 let take = folder.deletingLastPathComponent().appendingPathComponent("take-\(UUID().uuidString)")
