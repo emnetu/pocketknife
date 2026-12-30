@@ -152,7 +152,7 @@ import SwiftUI
         let made = { (try? FileManager.default.contentsOfDirectory(atPath: out.path)) ?? [] }
         check(await wait { made() == ["Harbour.heic"] }, "Window: Convert Images makes a HEIC. \(made())")
         photo(window, "converted")
-        _ = await click(window, "Undo")
+        _ = await click(window, "Undo", until: { made().isEmpty })
         check(await wait(4) { made().isEmpty }, "Window: Undo takes it back. \(made())")
 
         // Screenshots: look, keep one, remove the rest, undo.
@@ -178,7 +178,7 @@ import SwiftUI
         let downloads = twin.deletingLastPathComponent(), listed = (try? FileManager.default.contentsOfDirectory(atPath: downloads.path).sorted()) ?? []
         model.perform("tool:find-duplicates", on: [downloads.path]); await settle()
         check(await wait { sees(window, "Keep One of Each") }, "Find Duplicates finds the copy"); photo(window, "duplicates")
-        _ = await click(window, "Keep One of Each"); print("     step", CleanUp.shared.copies.cleanup.step, "sheet", window.attachedSheet as Any)
+        _ = await click(window, "Keep One of Each", until: { CleanUp.shared.copies.cleanup.isConfirming })
         await confirm(window, downloads, listed, "Find Duplicates")
 
         // Search opens over the page, understands plain words, and Return opens what it found.
@@ -217,7 +217,7 @@ import SwiftUI
         photo(sheet, "confirm")
         _ = await click(sheet, "Move to Trash", last: true)
         check(await wait { now().count < before.count }, "\(name): files move after it"); await settle(400); photo(window, "trashed")
-        _ = await click(window, "Undo")
+        _ = await click(window, "Undo", until: { now() == before })
         check(await wait { now() == before }, "\(name): Undo brings them back")
     }
 }
