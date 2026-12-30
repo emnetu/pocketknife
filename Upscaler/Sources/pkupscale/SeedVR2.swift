@@ -6,7 +6,7 @@ import MLXFast
 /// Ported from mflux (MIT).
 struct SeedVR2: Upscaler {
     static let head = 128, heads = 20
-    static var tile = 512
+    static let tile = 768
     private let w: Weights, vae: VAE, text: MLXArray, layers: Int
     /// Shift, scale and gate for attention, then for the feed-forward part. Always the same step, so worked out once.
     private let moment: [MLXArray]

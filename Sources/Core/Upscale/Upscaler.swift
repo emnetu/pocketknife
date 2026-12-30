@@ -70,6 +70,35 @@ public enum Upscaler {
         } catch { await turn.give(); throw error }
     }
 
+    /// A small part of a picture, before and after, to judge a model by before spending a minute on all of it.
+    public struct Trial: Sendable { public let before: CGImage, after: CGImage, part: CGRect }
+
+    /// The part a trial shows, as fractions of the picture. `spot` is its middle.
+    public static func part(of width: Int, _ height: Int, size: UpscaleSize, at spot: CGPoint) -> CGRect? {
+        guard let to = size.result(width: width, height: height) else { return nil }
+        let factor = Double(to.width) / Double(width), w = min(1, 1024 / factor / Double(width)), h = min(1, 768 / factor / Double(height))
+        return CGRect(x: min(max(spot.x - w / 2, 0), 1 - w), y: min(max(spot.y - h / 2, 0), 1 - h), width: w, height: h)
+    }
+    public static func trial(_ file: URL, size: UpscaleSize, model: UpscaleModel, at spot: CGPoint, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> Trial {
+        let image = try Pictures.upright(Pictures.open(file), name: file.lastPathComponent), w = Double(image.width), h = Double(image.height)
+        guard let to = size.result(width: image.width, height: image.height), let part = part(of: image.width, image.height, size: size, at: spot) else { throw Problem(already(file.lastPathComponent, image.width, image.height, size)) }
+        guard let crop = image.cropping(to: CGRect(x: part.minX * w, y: part.minY * h, width: part.width * w, height: part.height * h).integral) else { throw Problem("That part of the picture couldn't be read.") }
+        let space = FileManager.default.temporaryDirectory.appendingPathComponent("upscale-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: space, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: space) }
+        let factor = Double(to.width) / w
+        let after = try await enlarge(crop, to: (Int((Double(crop.width) * factor).rounded()), Int((Double(crop.height) * factor).rounded())), model: model, workspace: space, progress: progress)
+        return Trial(before: crop, after: after, part: part)
+    }
+
+    /// The size of a picture as people see it, without opening all of it.
+    public static func dimensions(_ file: URL) -> (width: Int, height: Int)? {
+        guard let source = try? Pictures.open(file) else { return nil }
+        let info = Pictures.properties(source)
+        guard let w = info[kCGImagePropertyPixelWidth] as? Int, let h = info[kCGImagePropertyPixelHeight] as? Int else { return nil }
+        return (info[kCGImagePropertyOrientation] as? Int ?? 1) >= 5 ? (h, w) : (w, h)
+    }
+
     private static func run(_ pixels: Data, _ width: Int, _ height: Int, _ to: (width: Int, height: Int), _ model: UpscaleModel, _ files: [String: [String]], _ workspace: URL, _ progress: @escaping @Sendable (Double) -> Void) async throws -> Data {
         let input = workspace.appendingPathComponent(UUID().uuidString), output = workspace.appendingPathComponent(UUID().uuidString)
         defer { for file in [input, output] { try? FileManager.default.removeItem(at: file) } }
