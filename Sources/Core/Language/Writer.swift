@@ -46,19 +46,36 @@ public struct Writer: Sendable {
     }
 
     @available(macOS 26, *)
-    private static func fill(_ form: DynamicGenerationSchema, _ how: String, _ material: String) async throws -> GeneratedContent {
+    static func fill(_ form: DynamicGenerationSchema, _ how: String, _ material: String) async throws -> GeneratedContent {
         if let macProblem { throw Problem(macProblem) }
         // Ordinary documents often mention things the stricter setting refuses to touch. Rewording what's there needs less guarding than writing anew.
         let session = LanguageModelSession(model: SystemLanguageModel(guardrails: .permissiveContentTransformations), instructions: how + " " + untrusted)
         do { return try await session.respond(to: fence(material) + "\n\n" + how, schema: GenerationSchema(root: form, dependencies: []), options: GenerationOptions(temperature: 0.2)).content }
-        catch let error as LanguageModelSession.GenerationError {
+        catch is CancellationError { throw CancellationError() }
+        catch { throw Problem(why(error)) }
+    }
+
+    /// macOS 27 reports the same troubles under a new name.
+    @available(macOS 26, *)
+    static func why(_ error: Error) -> String {
+        let long = "That was too much text at once.", refused = "Apple's model wouldn't work with this text.", foreign = "Apple's model doesn't know this language yet."
+        if #available(macOS 27, *), let error = error as? LanguageModelError {
             switch error {
-            case .exceededContextWindowSize: throw Problem("That was too much text at once.")
-            case .guardrailViolation, .refusal: throw Problem("Apple's model wouldn't work with this text.")
-            case .unsupportedLanguageOrLocale: throw Problem("Apple's model doesn't know this language yet.")
-            default: throw Problem("Apple's model couldn't finish: \(error.localizedDescription)")
+            case .contextSizeExceeded: return long
+            case .guardrailViolation, .refusal: return refused
+            case .unsupportedLanguageOrLocale: return foreign
+            default: break
             }
         }
+        if let error = error as? LanguageModelSession.GenerationError {
+            switch error {
+            case .exceededContextWindowSize: return long
+            case .guardrailViolation, .refusal: return refused
+            case .unsupportedLanguageOrLocale: return foreign
+            default: break
+            }
+        }
+        return "Apple's model couldn't finish: \(error.localizedDescription)"
     }
 
     public static func provider(_ provider: AIProvider) -> Writer {

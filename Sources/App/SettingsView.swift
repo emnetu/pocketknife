@@ -39,6 +39,7 @@ struct SettingsView: View {
                 Picker("Shortcut", selection: $model.shortcut) { ForEach(Shortcut.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) } }
                     .onChange(of: model.shortcut) { HotKey.shared.register(Shortcut(rawValue: model.shortcut) ?? .none) }
                 Toggle("Open at login", isOn: Binding { model.launchAtLogin } set: { model.launchAtLogin = $0 })
+                SuggestionSettings()
             }
         }
         .formStyle(.grouped).frame(width: 480, height: 380)

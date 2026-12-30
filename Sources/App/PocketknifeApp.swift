@@ -50,6 +50,7 @@ final class FloatingPanel: NSPanel {
         #if DEBUG
         if CommandLine.arguments.contains("--self-check") { Task { let code = await SelfCheck.run(); fflush(stdout); exit(code) }; return }
         #endif
+        SuggestionModel.shared.start()
         Self.mark("launched")
         NSApp.servicesProvider = self
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)

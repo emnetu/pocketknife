@@ -27,7 +27,7 @@ Estimate at the start (29 December 2026, 6:20 PM): about three hours of working 
 | PowerPoint & Excel to PDF, Transcribe, Summarize, Ask a Document, Translate, Text to Speech | 6 built, all on this Mac |
 | Batch Rename, Organize Downloads | 2 built |
 | Screenshot, Capture Text, Color Picker, Coordinate Picker, Record Audio, Web Page to PDF, Download Video, Media Info | 8 built, with the gaps listed below |
-| More AI features, and Apple Intelligence on the Mac itself | To do |
+| Three more AI features: Ask with nothing connected, names from what's inside a file, quiet suggestions in the menu bar | Built, all on this Mac |
 | New design joined up, each tool clicked through | Waits for the design |
 | README, contributing guide, release build | Waits for the design |
 
@@ -97,7 +97,7 @@ Estimate at the start (29 December 2026): about two to three hours of working ti
 
 ### How to run the checks
 
-- `Scripts/test.sh`: 182 tests, side by side. Four are skipped unless asked for, because they use a real subscription, sign-in, Spotlight index or a lot of data. Each has been run and passed for Claude and Copilot.
+- `Scripts/test.sh`: 188 tests, side by side. Four are skipped unless asked for, because they use a real subscription, sign-in, Spotlight index or a lot of data. Each has been run and passed for Claude and Copilot.
 - `PK_FIXTURE=$PWD/build/Check build/Pocketknife.app/Contents/MacOS/Pocketknife --self-check`: the AI tools and recorder, start to finish. Add `--tools` for every conversion, or `--screens` for the tools with a screen of their own.
 - The same with `--click-through FOLDER`: the app clicks its own window and panel, and saves a picture of each step.
 

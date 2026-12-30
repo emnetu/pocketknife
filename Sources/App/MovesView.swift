@@ -17,6 +17,9 @@ struct MovesView: View {
     @State private var problem: String?
     @State private var busy = false
     @State private var targeted = false
+    @State private var reading: Double?
+    @State private var ideas: Task<Void, Never>?
+    @State private var note: String?
 
     private var renames: Bool { tool.id == "batch-rename" }
     private var going: Int { plan.filter { $0.changes && $0.problem == nil }.count }
@@ -32,6 +35,7 @@ struct MovesView: View {
             }
             Notice()
             if moved == nil { if renames { naming } else { sorting } }
+            if let note, moved == nil { Text(note).font(Theme.Text.small).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true) }
             if let problem { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.alert).fixedSize(horizontal: false, vertical: true) }
             if let said { outcome(said) } else { list; confirm }
         }
@@ -41,6 +45,7 @@ struct MovesView: View {
             if renames { files = model.attached } else { folder = model.attached.first { FileKind(url: $0) == .folder } }
             model.attached = []
         }
+        .onDisappear { ideas?.cancel() }
         .onDrop(of: [.fileURL], isTargeted: $targeted) { load($0) { urls in if renames { add(urls) } else if let first = urls.first(where: { FileKind(url: $0) == .folder }) { reset(); folder = first } } }
         .task(id: Asked(files: files, folder: folder, rule: rule, by: by)) { await look() }
     }
@@ -59,6 +64,9 @@ struct MovesView: View {
                 TextField("Replace with", text: $rule.replace).textFieldStyle(.roundedBorder).frame(maxWidth: 200)
                 Picker("Letters", selection: $rule.letters) { Text("As they are").tag(NameRule.Letters.same); Text("lower case").tag(NameRule.Letters.lower); Text("UPPER CASE").tag(NameRule.Letters.upper); Text("Title Case").tag(NameRule.Letters.title) }.fixedSize()
                 Spacer()
+                if let reading { ProgressView(value: reading).frame(width: 90).accessibilityLabel("Reading the files"); Button("Stop") { ideas?.cancel(); self.reading = nil } }
+                else if !rule.ideas.isEmpty { Button("Use the old names") { rule.ideas = [:]; note = nil } }
+                else if Writer.macProblem == nil { Button("Suggest names", action: suggest).disabled(files.isEmpty).help("Apple’s model reads the words inside each file, on this Mac") }
                 Button("Add files") { add(chooseFiles(for: tool)) }
             }
         }
@@ -118,8 +126,21 @@ struct MovesView: View {
         }
     }
 
+    private func suggest() {
+        let files = Array(files.prefix(200))
+        reading = 0; note = nil
+        ideas = Task {
+            do {
+                let made = try await NameIdeas.suggest(files) { done in Task { @MainActor in if reading != nil { reading = done } } }
+                guard !Task.isCancelled else { return }
+                rule.ideas = made.names
+                note = "Names from the words inside, read on this Mac. Check them before you rename." + (made.failed == 0 ? "" : " \(made.failed.of("file")) had nothing to go by, and \(made.failed == 1 ? "keeps its" : "keep their") name.")
+            } catch { if !Task.isCancelled { problem = error.localizedDescription } }
+            reading = nil
+        }
+    }
     private func add(_ urls: [URL]) { if moved != nil { reset(); files = [] }; files += urls.filter { !files.contains($0) } }
-    private func reset() { moved = nil; said = nil; problem = nil }
+    private func reset() { rule.ideas = [:]; note = nil; moved = nil; said = nil; problem = nil }
     private func look() async {
         guard moved == nil else { return }
         let files = files, folder = folder, rule = rule, by = by, renames = renames

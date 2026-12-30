@@ -131,12 +131,14 @@ public struct NameRule: Equatable, Sendable {
     public enum Letters: String, CaseIterable, Sendable { case same, lower, upper, title }
     /// Any words, with {name}, {number} and {date} filled in.
     public var pattern = "{name}", find = "", replace = "", letters = Letters.same, start = 1
+    /// Better words for {name}, by path, when the person asked for suggestions.
+    public var ideas: [String: String] = [:]
     public init() {}
 
     public func plan(_ files: [URL], mover: Mover = Mover()) -> [Move] {
         let digits = max(2, String(start + files.count - 1).count), needsDate = pattern.contains("{date}")
         return mover.checked(files.enumerated().compactMap { i, file in
-            let folder = Self.isFolder(file), stem = folder ? file.lastPathComponent : file.stem, ext = folder ? "" : file.pathExtension
+            let folder = Self.isFolder(file), stem = ideas[file.path] ?? (folder ? file.lastPathComponent : file.stem), ext = folder ? "" : file.pathExtension
             let made = name(stem, number: start + i, digits: digits, date: needsDate ? Self.date(file) : nil)
             let full = made + (ext.isEmpty ? "" : "." + ext)
             guard var move = Move(file, to: file.deletingLastPathComponent().appendingPathComponent(full, isDirectory: folder)) else { return nil }

@@ -16,6 +16,7 @@ public struct Asker: Sendable {
 
     public func ask(_ text: String, files: [URL]) async throws -> Answer {
         let tools = Tools.ready.filter(\.runsInQueue)
+        if #available(macOS 26, *), provider is MacProvider { return try await SmallAsk.ask(text, files: files, tools: tools) }
         return try Self.check(await provider.reply(to: Self.prompt(text, files: files, tools: tools)), files: files, tools: tools)
     }
 

@@ -13,7 +13,12 @@ import SwiftUI
     /// Previews and tests put a stand-in here.
     var stand: AIProvider?
 
-    var provider: AIProvider? { stand ?? Providers.all.first { $0.id == chosen } }
+    /// Checks use this to act as someone who has connected nothing, without touching the real choice.
+    var alone = false
+    var provider: AIProvider? { stand ?? (alone ? nil : Providers.all.first { $0.id == chosen }) }
+    /// Who answers Ask. Apple's model on this Mac does when nobody is connected, so Ask works without signing in to anything.
+    var asker: AIProvider? { provider ?? (Writer.macProblem == nil ? MacProvider() : nil) }
+    var staysHere: Bool { provider == nil }
     func isChosen(_ provider: AIProvider) -> Bool { chosen == provider.id }
 
     func refresh() async {

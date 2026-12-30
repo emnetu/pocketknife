@@ -303,6 +303,11 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
             photo(window, "batch-rename", pictures); await press(window, "Rename 2 files"); let done = await sees(window, "2 files renamed")
             check(done && there() == ["Half.crdownload", "Song.mp3", "a 02.txt", "b 01.txt"], "Batch Rename: \(there())")
             await press(window, "Undo"); let back = await sees(window, "put back"); check(back && there() == before, "Batch Rename: Undo puts the names back")
+            if Writer.macProblem == nil {
+                let scan = root.appendingPathComponent("Scan 14.txt"); try? Data("Lease agreement between Åse Reed and Harbour Homes, starting June 2027. The rent is 9,400 kronor a month.".utf8).write(to: scan)
+                await open(window, "batch-rename", [scan]); await press(window, "Suggest names"); let ok = await sees(window, "Names from the words inside", seconds: 25)
+                check(ok && words(window).contains { $0.contains("Lease") && $0.contains(".txt") }, "Batch Rename: a name from inside. \(words(window).first { $0.contains("Scan 14.txt") } ?? "")"); photo(window, "batch-rename-ideas", pictures)
+            }
         }
         if only != "batch-rename" {
             await open(window, "organize-downloads", [folder]); let shown = await sees(window, "Documents"); check(shown && there() == before, "Organize Downloads: the plan is shown and nothing has moved yet")
@@ -311,6 +316,42 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
             await press(window, "Undo"); let back = await sees(window, "put back"); check(back && there() == before, "Organize Downloads: Undo puts everything back and leaves no folders")
         }
         check(files.allSatisfy { (try? String(contentsOf: $0, encoding: .utf8)) == $0.lastPathComponent }, "Moves: every file still holds its own words")
+    }
+
+    /// Ask with nothing connected: Apple's model answers, on made-up files.
+    private static func askAlone(_ window: NSWindow, _ root: URL, _ pictures: URL?) async {
+        guard ProcessInfo.processInfo.environment["PK_ONLY"].map({ $0 == "ask-alone" }) ?? true, Writer.macProblem == nil else { return }
+        let ai = AIModel.shared, ask = AskModel.shared, stand = ai.stand, real = ask.finder; ai.stand = nil; ai.alone = true; defer { ai.stand = stand; ai.alone = false; ask.finder = real; ask.stop() }
+        let place = root.appendingPathComponent("Papers", isDirectory: true); try? FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+        for name in ["Lease Reed.pdf", "Recipe.pdf", "Lease photo.png"] { try? Data(name.utf8).write(to: place.appendingPathComponent(name)) }
+        ask.finder = FolderFinder(place)
+        await open(window, "ask", []); let says = await sees(window, "nothing is sent"); check(says, "Ask alone: says it stays on this Mac")
+        func settled() async { for _ in 0..<150 { if case .working = ask.state { try? await Task.sleep(for: .milliseconds(100)) } else { return } } }
+        ask.ask("where's my lease pdf?", files: []); await settled()
+        if case .answer(.found(_, let files, let byName)) = ask.state { check(files.map(\.url.lastPathComponent) == ["Lease Reed.pdf"] && !byName, "Ask alone: finds the right file. \(files.map(\.url.lastPathComponent))") } else { check(false, "Ask alone: finds the right file. \(ask.state)") }
+        photo(window, "ask-alone", pictures)
+        ask.ask("make this a jpg", files: [place.appendingPathComponent("Lease photo.png")]); await settled()
+        if case .answer(.action(let tool, _, let settings, _)) = ask.state { check(tool.id == "convert-images" && settings["format"]?.text == "jpeg", "Ask alone: sets up the right tool and waits for Run") } else { check(false, "Ask alone: sets up the right tool. \(ask.state)") }
+        check((try? FileManager.default.contentsOfDirectory(atPath: place.path).count) == 3, "Ask alone: nothing changed by asking")
+    }
+
+    /// Quiet suggestions, on a made-up Downloads folder. The person's own choices are put back afterwards.
+    private static func suggestions(_ window: NSWindow, _ root: URL, _ pictures: URL?) async {
+        guard ProcessInfo.processInfo.environment["PK_ONLY"].map({ $0 == "suggestions" }) ?? true else { return }
+        let kept = UserDefaults.standard.dictionaryRepresentation().filter { $0.key.hasPrefix("suggest.") }, tips = SuggestionModel.shared, real = tips.folders, model = AppModel.shared, show = model.showTool
+        defer { for key in UserDefaults.standard.dictionaryRepresentation().keys where key.hasPrefix("suggest.") { UserDefaults.standard.removeObject(forKey: key) }; for (key, value) in kept { UserDefaults.standard.set(value, forKey: key) }; tips.folders = real; model.showTool = show }
+        for key in kept.keys { UserDefaults.standard.removeObject(forKey: key) }
+        let down = root.appendingPathComponent("Downloads", isDirectory: true), desk = root.appendingPathComponent("Desktop", isDirectory: true)
+        for folder in [down, desk] { try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        for i in 1...45 { try? Data("\(i)".utf8).write(to: down.appendingPathComponent("Loose \(i).txt")) }
+        tips.folders = (down, desk); model.attached = []; model.openTool = nil
+        var opened: Tool?; model.showTool = { opened = $0 }
+        window.contentView = CheckHost(rootView: AnyView(PanelView(queue: model.queue, open: { _ in }).environmentObject(model))); window.orderBack(nil)
+        let asks = await sees(window, "No thanks"); check(asks && tips.shown.isEmpty, "Suggestions: asks first, and does nothing until then")
+        await press(window, "Turn on"); let said = await sees(window, "45 loose files in Downloads", seconds: 20); check(said, "Suggestions: says what it found"); photo(window, "suggestions", pictures)
+        check(!tips.notifies, "Suggestions: no notifications unless asked for")
+        if let first = tips.shown.first { tips.open(first, in: model); check(opened?.id == "organize-downloads" && model.attached == [down], "Suggestions: opens the right tool on that folder"); tips.hide(first); check(tips.shown.isEmpty, "Suggestions: hidden when asked") }
+        model.attached = []
     }
 
     /// Reads, answers, translates and speaks for real, on this Mac, from a file.
@@ -388,6 +429,8 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         if ProcessInfo.processInfo.environment["PK_ONLY"].map({ only in only == "editors" || Tools.find(only)?.hasEditor == true }) ?? true { await editing(window, root, pictures) }
         await capture(window, root, pictures)
         await moves(window, root, pictures)
+        await suggestions(window, root, pictures)
+        await askAlone(window, root, pictures)
         await language(window, root, pictures)
         model.openTool = nil; window.close()
         return failures == 0 ? 0 : 1

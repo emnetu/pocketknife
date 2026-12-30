@@ -1,0 +1,93 @@
+import AppKit
+import Core
+import Registry
+import SwiftUI
+import UserNotifications
+
+/// Looks now and then for things worth tidying. Off until someone turns it on, silent unless they ask for notifications, and all on this Mac.
+@MainActor final class SuggestionModel: ObservableObject {
+    static let shared = SuggestionModel()
+    @AppStorage("suggest.on") var isOn = false
+    @AppStorage("suggest.asked") var asked = false
+    @AppStorage("suggest.notify") private(set) var notifies = false
+    @AppStorage("suggest.looked") private var looked = 0.0
+    @AppStorage("suggest.told") private var told = 0.0
+    @AppStorage("suggest.found") private var stored = Data()
+    @AppStorage("suggest.hidden") private var hidden = Data()
+    @Published private(set) var isLooking = false
+    private var timer: Timer?
+    var folders = (downloads: URL.downloadsDirectory, desktop: URL.desktopDirectory)
+
+    private var quietUntil: [String: Date] { (try? JSONDecoder().decode([String: Date].self, from: hidden)) ?? [:] }
+    /// The two that matter most. More would be a to-do list.
+    var shown: [Suggestion] {
+        guard isOn else { return [] }
+        let quiet = quietUntil
+        return Array(((try? JSONDecoder().decode([Suggestion].self, from: stored)) ?? []).filter { (quiet[$0.id] ?? .distantPast) < .now }.prefix(2))
+    }
+
+    /// Called when the panel opens and once an hour, but really looks at most every six hours.
+    func lookIfDue() {
+        guard isOn, !isLooking, Date.now.timeIntervalSince1970 - looked > 6 * 3600, !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
+        look()
+    }
+    func look() {
+        guard !isLooking else { return }
+        isLooking = true
+        let folders = folders
+        Task {
+            // Behind everything else the Mac is doing.
+            if let found = try? await Task.detached(priority: .background, operation: { try await Suggestions.look(downloads: folders.downloads, desktop: folders.desktop) }).value {
+                stored = (try? JSONEncoder().encode(found)) ?? Data(); looked = Date.now.timeIntervalSince1970
+                tell()
+            }
+            isLooking = false
+        }
+    }
+    func start() { timer = .scheduledTimer(withTimeInterval: 3600, repeats: true) { _ in MainActor.assumeIsolated { SuggestionModel.shared.lookIfDue() } }; timer?.tolerance = 600 }
+    func turn(on: Bool) { asked = true; isOn = on; if on { look() } else { stored = Data(); looked = 0 } }
+    /// Not this one again for a month.
+    func hide(_ one: Suggestion) { var quiet = quietUntil; quiet[one.id] = .now + 30 * 86_400; hidden = (try? JSONEncoder().encode(quiet)) ?? hidden; objectWillChange.send() }
+    func open(_ one: Suggestion, in model: AppModel) { model.attached = one.folder.map { [$0] } ?? []; model.showTool(Tools.find(one.tool)) }
+
+    func notify(_ on: Bool) {
+        guard on else { notifies = false; return }
+        Task { notifies = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert])) ?? false }
+    }
+    /// At most once a week, and only for something of a gigabyte or more.
+    private func tell() {
+        guard notifies, let first = shown.first, first.bytes >= 1_000_000_000, Date.now.timeIntervalSince1970 - told > 7 * 86_400 else { return }
+        told = Date.now.timeIntervalSince1970
+        let note = UNMutableNotificationContent(); note.title = first.text; note.body = "Open \(AppInfo.name) from the menu bar to go through them."
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "suggestion", content: note, trigger: nil))
+    }
+}
+
+/// One or two quiet lines in the menu bar panel.
+struct SuggestionsView: View {
+    @ObservedObject private var tips = SuggestionModel.shared
+    @EnvironmentObject var model: AppModel
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if !tips.asked {
+                Text("Want a quiet word here when Downloads or the Desktop fill up? \(AppInfo.name) looks every few hours, on this Mac only.").font(Theme.Text.small).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
+                HStack { Button("Turn on") { tips.turn(on: true) }; Button("No thanks") { tips.turn(on: false) } }.controlSize(.small)
+            }
+            ForEach(tips.shown) { one in
+                HStack {
+                    Button { tips.open(one, in: model) } label: { Text(one.text).font(Theme.Text.body).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }.buttonStyle(.plain)
+                    Button { tips.hide(one) } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)) }.buttonStyle(.plain).foregroundStyle(Theme.quiet).help("Hide for a month").accessibilityLabel("Hide \(one.text)")
+                }.padding(10).card()
+            }
+        }.onAppear { tips.lookIfDue() }.onReceive(NotificationCenter.default.publisher(for: .panelOpened)) { _ in tips.lookIfDue() }
+    }
+}
+
+/// The same choices, in Settings.
+struct SuggestionSettings: View {
+    @ObservedObject private var tips = SuggestionModel.shared
+    var body: some View {
+        Toggle("Suggest things to tidy, in the menu bar", isOn: Binding { tips.isOn } set: { tips.turn(on: $0) })
+        if tips.isOn { Toggle("Also send a notification, once a week at most", isOn: Binding { tips.notifies } set: { tips.notify($0) }) }
+    }
+}

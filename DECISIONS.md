@@ -128,3 +128,15 @@ Files move in one step that refuses a taken name, swaps go through a spare name,
 
 ## Download Video doesn't come with yt-dlp
 Direct links to a video file work by themselves. For pages, the app uses yt-dlp if the person has installed it, with their own settings for it switched off. Rejected bundling it: it needs updating every few weeks, and it would put a site's rules on this app. The screen says to save only what you have permission to keep.
+
+## The three extra AI features all run on the Mac
+Ask with nothing connected, names suggested from what's inside a file, and quiet suggestions in the menu bar. All three save effort without sending anything or needing a sign-in. The first two need macOS 26 and Apple Intelligence, and say so. Suggestions use no AI at all. Rejected more features that need a provider, since those already have Ask and Free Up Space.
+
+## Apple's model gets its own, shorter version of Ask
+It's far smaller than the others, and given their full instructions and tool list it didn't finish. So it answers two short questions with only possible answers to pick from, and plain code catches what it tends to miss, such as "PDF" or a person's name. Its reply passes the same checks as any other. A connected provider is still used first.
+
+## A suggested file name is put together from parts
+Asked for a whole name, the model used the one that a sentence inside the file told it to. Now it gives the kind, the subject and the date, and the app joins them. A number that isn't in the file is refused, because a wrong date is worse than none.
+
+## Suggestions start off, and stay quiet
+The panel asks once. When on, it looks at Downloads and the Desktop at most every six hours, never in Low Power Mode, and shows two lines at most. Each can be hidden for a month. Notifications are a second switch, at most one a week and only for 1 GB or more.

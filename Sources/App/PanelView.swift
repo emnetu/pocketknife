@@ -22,6 +22,7 @@ struct PanelView: View {
             } else {
                 if model.attached.isEmpty { favourites }
                 tray
+                SuggestionsView()
                 Notice()
                 if !queue.jobs.isEmpty { jobs }
             }
@@ -57,7 +58,7 @@ struct PanelView: View {
                 HStack(spacing: 10) {
                     CutoutView(id: "ask", color: Theme.color(.files), size: 30, surface: Theme.foam)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(ai.provider.map { "Ask \($0.name)" } ?? "Find files by name").font(Theme.Text.strong).foregroundStyle(Theme.ink)
+                        Text(ai.provider.map { "Ask \($0.name)" } ?? (ai.asker == nil ? "Find files by name" : "Ask")).font(Theme.Text.strong).foregroundStyle(Theme.ink)
                         Text(ai.provider == nil ? "Stays on this Mac" : model.attached.isEmpty ? "Sends only these words" : "Sends these words and the file names").font(Theme.Text.small).foregroundStyle(Theme.quiet)
                     }
                     Spacer()

@@ -30,8 +30,8 @@ import SwiftUI
         guard !text.isEmpty else { return }
         task?.cancel()
         asked = text; self.files = files; reviewing = false
-        guard let provider = AIModel.shared.provider else { return searchByName(text) }
-        state = .working("Asking \(provider.name)")
+        guard let provider = AIModel.shared.asker else { return searchByName(text) }
+        state = .working(AIModel.shared.staysHere ? "Working it out" : "Asking \(provider.name)")
         task = Task {
             do {
                 let answer = try await Asker(provider).ask(text, files: files)
@@ -268,8 +268,9 @@ struct AskView: View {
         VStack(alignment: .leading, spacing: 10) {
             Flow { ForEach(examples, id: \.self) { example in Button(example) { text = example; typing = true }.buttonStyle(MainButton(primary: false)) } }
             if let provider = ai.provider { Text("\(provider.name) gets your words and the names of files you attach. It never gets what’s inside them.").font(Theme.Text.small).foregroundStyle(Theme.quiet) }
+            else if ai.asker != nil { HStack { Text("Apple’s model answers on this Mac, and nothing is sent. A connected provider understands harder requests.").font(Theme.Text.small).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true); AISettingsLink(primary: false) } }
             else {
-                HStack { Text("Without AI, this searches your files by name.").font(Theme.Text.body).foregroundStyle(Theme.quiet); AISettingsLink(primary: false) }
+                HStack { Text("Without AI, this searches your files by name. \(Writer.macProblem ?? "")").font(Theme.Text.body).foregroundStyle(Theme.quiet); AISettingsLink(primary: false) }
             }
         }
     }
