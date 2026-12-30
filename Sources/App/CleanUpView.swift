@@ -2,16 +2,16 @@ import Core
 import Registry
 import SwiftUI
 
-/// The four ways of making room, kept side by side so moving between them loses nothing.
+/// The five ways of making room, kept side by side so moving between them loses nothing.
 @MainActor final class CleanUp: ObservableObject {
     static let shared = CleanUp()
-    static let tools = ["free-up-space", "screenshot-sweep", "find-duplicates", "storage-explorer"]
+    static let tools = ["free-up-space", "screenshot-sweep", "find-duplicates", "archive-projects", "storage-explorer"]
     static func holds(_ tool: Tool?) -> Bool { tool.map { tools.contains($0.id) } ?? false }
     @Published var tab = "free-up-space"
-    let free: FreeUpModel, sweep: SweepModel, copies: DuplicatesModel, map: StorageModel
+    let free: FreeUpModel, sweep: SweepModel, copies: DuplicatesModel, projects: ProjectsModel, map: StorageModel
     /// Picked in one view, used by the other too.
     var folder: URL?
-    init(free: FreeUpModel? = nil, sweep: SweepModel? = nil, copies: DuplicatesModel? = nil, map: StorageModel? = nil) { self.free = free ?? .init(); self.sweep = sweep ?? .init(); self.copies = copies ?? .init(); self.map = map ?? .init() }
+    init(free: FreeUpModel? = nil, sweep: SweepModel? = nil, copies: DuplicatesModel? = nil, projects: ProjectsModel? = nil, map: StorageModel? = nil) { self.free = free ?? .init(); self.sweep = sweep ?? .init(); self.copies = copies ?? .init(); self.projects = projects ?? .init(); self.map = map ?? .init() }
 }
 
 struct CleanUpView: View {
@@ -23,6 +23,7 @@ struct CleanUpView: View {
             switch clean.tab {
             case "screenshot-sweep": SweepView(tool: Tools.find("screenshot-sweep")!, sweep: clean.sweep)
             case "find-duplicates": DuplicatesView(tool: Tools.find("find-duplicates")!, duplicates: clean.copies, folder: Binding { clean.folder } set: { clean.folder = $0 })
+            case "archive-projects": ProjectsView(projects: clean.projects)
             case "storage-explorer": StorageView(tool: Tools.find("storage-explorer")!, storage: clean.map, folder: Binding { clean.folder } set: { clean.folder = $0 })
             default: FreeUpView(tool: Tools.find("free-up-space")!, free: clean.free)
             }
@@ -32,7 +33,7 @@ struct CleanUpView: View {
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Picker("Show", selection: $clean.tab) {
-                    Text("Suggested").tag("free-up-space"); Text("Screenshots").tag("screenshot-sweep"); Text("Duplicates").tag("find-duplicates"); Text("Map").tag("storage-explorer")
+                    Text("Suggested").tag("free-up-space"); Text("Screenshots").tag("screenshot-sweep"); Text("Duplicates").tag("find-duplicates"); Text("Projects").tag("archive-projects"); Text("Map").tag("storage-explorer")
                 }.pickerStyle(.segmented).fixedSize()
             }
         }

@@ -2,6 +2,15 @@
 
 Newest first. Each entry: what was chosen, what was rejected, and why.
 
+## An archived project is one packed file and a small one that opens it
+The whole folder goes into one `.aar`, Apple's own archive format, which keeps dates, permissions, links, locks and tags, and which Finder can open without this app. In the folder's place stays `Name.archived`, plain text saying what it was, where it is and how to get it back. Opening it offers to restore and never does so by itself. Rejected moving the loose folder to a drive or iCloud: iCloud chokes on tens of thousands of small files, and most drives come in a format that drops links and permissions. Rejected zip, which loses some of those too.
+
+## The original goes to the Trash only after the copy is read back
+The archive is unpacked in memory and compared with the original, byte for byte and tag for tag. If anything in the project changed meanwhile, it stays. Room comes back only when the original leaves the Trash, and deleting it from there is a separate question that reads the archive through once more first. Packages and build files are archived too, because a project that can't be built again without them isn't restored.
+
+## "Untouched" means nobody's own work changed
+Dates of packages, build files and background Git fetches don't count, and neither does "last opened", which macOS doesn't keep reliably. A project someone copied here in the last 30 days, or that something on this Mac starts from, is shown and not ticked. One that shares its Git history with another folder, holds a photo library or is in use can't be ticked. No AI chooses, so there is no sparkle.
+
 ## Compress tools aim at a size, not a quality
 You type or pick a size and each file lands just under it. A megabyte is 1,000,000 bytes, as in Finder, which also keeps the result under any limit that counts in larger ones. Quality gives way first, then pixels, and the tool says so when pixels go. A PNG stays a PNG and an MP3 stays an MP3.
 
@@ -210,6 +219,21 @@ A field that takes "2.5 MB" as people write it, with quick choices under it. A m
 
 ## The click test moves the pointer first, and gets one try
 Test clicks on "Keep One of Each" and Undo were sometimes lost. Pressed the instant the page appeared, with no pointer near, our button lost 7 of 12, and so did a bare SwiftUI button in a window with none of our code. After a fifth of a second it lost none of 12, and none of 12 when the pointer moved onto it first, as a hand does. The test now does that, and the second try is gone.
+
+## Organize My Mac proposes with numbers, and the app decides what's allowed
+The provider gets a numbered list of names, places, sizes, dates and kinds, 260 lines at most, and answers with numbers. Every change is then checked on its own: nothing it wasn't sent, nothing into or out of a project, no names like "Misc", nothing across iCloud or disks. What fails is left out and shown under "left out". One bad line doesn't spoil the plan.
+
+## Some things are never in the plan at all
+Library, Applications, photo and music libraries, sync folders such as Dropbox, folders other programs look for by name, hidden files and links aren't in the list, so no answer can name them. The Desktop, Documents and the like stay put, but things in them can move. Projects and files keep their names. A folder holding hidden files, links or apps can move whole but is never emptied into another.
+
+## Every step is written down before it happens
+The move log says what is about to move, then moves it, so Undo works even if the app stops halfway. Undo checks that each thing is still the same one, puts it back, and restores the folder dates. Folders left empty go to the Trash. The log and the code that recognises a project are shared with other tools, and neither knows about the Organize screen.
+
+## Questions go to a provider only if one made the plan
+Someone who chose the rules on this Mac gets answers from what the app knows: size, kinds, date and the reason. Without AI, a note can only name folders to leave alone, and the screen says so rather than ignoring the rest.
+
+## Old paths are warned about, never rewritten
+Shell files, scripts, login items, links, Git worktrees, Python environments and editors' lists of recent folders are searched on this Mac for the old places. The app lists what it finds before and after. Changing someone's scripts for them could break more than it fixes.
 
 ## A file that can't be opened gets one message and one button
 The editors used to show their empty tools around the error, with Save a Copy still lit. Now the reason stands alone, with a button to choose another file.

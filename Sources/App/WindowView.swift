@@ -58,6 +58,7 @@ struct WindowView: View {
         case "record-screen": RecorderView(tool: tool)
         case "ask": AskView().paper(Theme.color(.files))
         case "upscale-image": UpscaleView(tool: tool, queue: model.queue).id("\(tool.id) \(model.visit)")
+        case "organize-mac": OrganizeView(tool: tool)
         case "batch-rename", "organize-downloads": MovesView(tool: tool).id(tool.id)
         case _ where tool.engine == .own: CaptureToolView(tool: tool).id(tool.id)
         case _ where tool.engine == .language: LanguageToolView(tool: tool).id(tool.id)

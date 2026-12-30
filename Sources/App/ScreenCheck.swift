@@ -351,6 +351,34 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         check(files.allSatisfy { (try? String(contentsOf: $0, encoding: .utf8)) == $0.lastPathComponent }, "Moves: every file still holds its own words")
     }
 
+    /// Organize My Mac on a made-up home folder, with a stand-in for the AI: see it, change it, say yes, take it back.
+    private static func organize(_ window: NSWindow, _ root: URL, _ pictures: URL?) async {
+        guard ProcessInfo.processInfo.environment["PK_ONLY"].map({ $0 == "organize-mac" }) ?? true else { return }
+        final class Heard: @unchecked Sendable { private let lock = NSLock(); private var list: [AIPrompt] = []; func add(_ p: AIPrompt) { lock.withLock { list.append(p) } }; var all: [AIPrompt] { lock.withLock { list } } }
+        let ai = AIModel.shared, organize = OrganizeModel.shared, stand = ai.stand, heard = Heard()
+        guard let home = try? PretendHome.use(root.appendingPathComponent("Organize", isDirectory: true)) else { check(false, "Organize My Mac: no pretend home folder"); return }
+        defer { ai.stand = stand; ai.alone = false; PretendHome.putBack() }
+        let before = PretendHome.everything(in: home); func there(_ path: String) -> Bool { FileManager.default.fileExists(atPath: home.appendingPathComponent(path).path) }
+        ai.stand = PretendHome.provider { heard.add($0) }; window.setContentSize(.init(width: 860, height: 560)); defer { window.setContentSize(.init(width: 1060, height: 720)) }
+        await open(window, "organize-mac"); let opens = await sees(window, "Nothing inside them"); check(opens && heard.all.isEmpty && organize.map == nil, "Organize My Mac: opens without reading or sending anything, and says what it would send"); photo(window, "organize-mac", pictures)
+        await press(window, "Suggest with Claude"); let shown = await sees(window, "Suggested by Claude", seconds: 15), count = organize.settled?.count ?? 0
+        check(shown && count > 8 && PretendHome.everything(in: home) == before, "Organize My Mac: the plan is shown, \(count) moves, and nothing has moved yet"); photo(window, "organize-mac-plan", pictures)
+        check(heard.all.first.map { !$0.data.contains(home.path) && !$0.data.contains("left-pad") && !$0.data.contains("com.example") } == true, "Organize My Mac: only names went out")
+        window.setContentSize(.init(width: 1060, height: 1500)); try? await Task.sleep(for: .milliseconds(300))
+        await press(window, "website, moved"); let why = await sees(window, "Three folders held your code"); check(why && organize.selected != nil, "Organize My Mac: picking something says why")
+        organize.ask("What’s in here?", about: organize.selected ?? 0, with: ai.provider); let said = await sees(window, "small website"); check(said, "Organize My Mac: a question gets a short answer"); photo(window, "organize-mac-ask", pictures)
+        await press(window, "Change budget.xlsx"); let fewer = await sees(window, "Move \(count - 1) Items"); check(fewer, "Organize My Mac: unticking leaves it out")
+        organize.again(with: ai.provider, wish: "fewer folders"); let again = await sees(window, "Drop “fewer folders”", seconds: 10); check(again && !words(window).contains("Lisbon, new") && heard.all.last?.instructions.contains("fewer folders") == true, "Organize My Mac: a note makes a new plan"); let now = organize.settled?.count ?? 0
+        await press(window, "Move \(now) Items…"); try? await Task.sleep(for: .milliseconds(500))
+        if let sheet = window.attachedSheet { let asks = await sees(sheet, "on your disk?"), warns = await sees(sheet, ".zshrc"); check(asks && warns && PretendHome.everything(in: home) == before, "Organize My Mac: asks first, with the count and what still points at old places"); photo(sheet, "organize-mac-confirm", pictures); await press(sheet, "Move \(now) Items") } else { check(false, "Organize My Mac: no confirmation") }
+        window.setContentSize(.init(width: 860, height: 560)); let done = await sees(window, "items moved", seconds: 15); check(done && there("Projects/website/.git/HEAD") && there("Projects/old-site") && !there("dev-projects") && there("Documents/Taxes 2023/w2.pdf") && there("Library/Preferences/com.example.plist"), "Organize My Mac: \(now) items moved"); photo(window, "organize-mac-done", pictures)
+        await press(window, "Undo"); let back = await sees(window, "Everything is back where it was", seconds: 15); check(back && PretendHome.everything(in: home) == before, "Organize My Mac: Undo restores the original exactly")
+        // With nothing connected.
+        ai.stand = nil; ai.alone = true; let sent = heard.all.count
+        await open(window, "organize-mac"); organize.startOver(); await press(window, "Suggest a Structure"); let rules = await sees(window, "Suggested by rules on this Mac", seconds: 15)
+        check(rules && (organize.settled?.count ?? 0) > 4 && heard.all.count == sent && PretendHome.everything(in: home) == before, "Organize My Mac: works with nothing connected, and sends nothing"); photo(window, "organize-mac-rules", pictures)
+    }
+
     /// Ask with nothing connected: Apple's model answers, on made-up files.
     private static func askAlone(_ window: NSWindow, _ root: URL, _ pictures: URL?) async {
         guard ProcessInfo.processInfo.environment["PK_ONLY"].map({ $0 == "ask-alone" }) ?? true, Writer.macProblem == nil else { return }
@@ -407,6 +435,40 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         check(!tips.notifies, "Suggestions: no notifications unless asked for")
         if let first = tips.shown.first { tips.open(first, in: model); check(opened?.id == "organize-downloads" && model.attached == [down], "Suggestions: opens the right tool on that folder"); tips.hide(first); check(tips.shown.isEmpty, "Suggestions: hidden when asked") }
         model.attached = []
+    }
+
+    /// A made-up project, from the list to its archive, back again, then away once more and restored from its small file.
+    private static func projects(_ window: NSWindow, _ root: URL, _ pictures: URL?) async {
+        guard ProcessInfo.processInfo.environment["PK_ONLY"].map({ $0 == "archive-projects" }) ?? true else { return }
+        let files = FileManager.default, code = root.appendingPathComponent("Code"), shop = code.appendingPathComponent("shop"), stub = code.appendingPathComponent("shop.archived"), old = Date.now - 400 * 86_400
+        func put(_ path: String, _ data: Data, _ date: Date) { let url = code.appendingPathComponent(path); try? files.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true); try? data.write(to: url); try? files.setAttributes([.modificationDate: date], ofItemAtPath: url.path) }
+        let art = Data((0..<4_000_000).map { UInt8(truncatingIfNeeded: ($0 &* 2_654_435_761) >> 13) })
+        put("shop/package.json", Data("{}".utf8), old); put("shop/art.raw", art, old); put("shop/node_modules/big/index.js", Data(repeating: 65, count: 6_000_000), .now)
+        put("busy/package.json", Data("{}".utf8), .now); put("busy/art.raw", art, .now); put("tiny/Makefile", Data("all:".utf8), old)
+        // One whose history is somewhere else, so it has to stay.
+        put("branch/art.raw", art, old); put("branch/art 2.raw", art, old); put("branch/.git", Data("gitdir: \(root.path)/Elsewhere/.git/worktrees/branch".utf8), old)
+        let model = CleanUp.shared.projects, before = CleanUp.shared.tab; defer { CleanUp.shared.tab = before; AppModel.shared.openTool = nil }
+        await open(window, "archive-projects"); let welcome = await sees(window, "Put old projects away"); check(welcome, "Archive Old Projects: opens"); photo(window, "projects-start", pictures)
+        await open(window, "archive-projects", [code]); let listed = await sees(window, "Last worked on", seconds: 15); check(listed && Set(model.shown.map(\.name)) == ["shop", "branch"], "Archive Old Projects: lists what’s old and big. \(model.shown.map(\.name))")
+        let held = await sees(window, "Its history is kept in another project"); check(held && !words(window).contains("Archive branch"), "Archive Old Projects: one that shares its history can’t be ticked")
+        check(model.picked.isEmpty && model.shown.contains { $0.caution != nil }, "Archive Old Projects: one that just arrived isn’t ticked for anyone")
+        await press(window, "Archive shop"); check(model.picked.map(\.name) == ["shop"], "Archive Old Projects: ticking picks it"); photo(window, "projects-list", pictures)
+        await press(window, "Archive Project")
+        let away = await waitFor(30) { !model.isBusy && !files.fileExists(atPath: shop.path) && files.fileExists(atPath: stub.path) }, told = await sees(window, "Archived 1 project")
+        check(away && told && files.fileExists(atPath: root.path + "/Archived Projects/shop.aar"), "Archive Old Projects: packed, and a small file left in its place"); photo(window, "projects-done", pictures)
+        await press(window, "Undo"); let undone = await waitFor { files.fileExists(atPath: shop.path) && !files.fileExists(atPath: stub.path) }; check(undone && model.kept.isEmpty, "Archive Old Projects: Undo puts it back")
+        model.look(in: code); _ = await waitFor(15) { model.state == .ready }; model.ticked = [shop.path]; await press(window, "Archive Project"); _ = await waitFor(30) { !model.isBusy && files.fileExists(atPath: stub.path) }
+        model.outcome = nil; model.isShowingKept = true; let kept = await sees(window, "on this Mac"); check(kept, "Archive Old Projects: the list of what’s archived"); photo(window, "projects-kept", pictures)
+        // Opening the small file, with the same message Finder sends.
+        AppDelegate.current?.aside = window; defer { AppDelegate.current?.aside = nil }
+        let message = NSAppleEventDescriptor(eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEOpenDocuments), targetDescriptor: .currentProcess(), returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+        let names = NSAppleEventDescriptor.list(); names.insert(NSAppleEventDescriptor(fileURL: stub), at: 1); message.setParam(names, forKeyword: AEKeyword(keyDirectObject))
+        // Sent to itself it says it timed out, though it arrives. What’s on screen next is the proof.
+        _ = try? message.sendEvent(options: .noReply, timeout: 1)
+        let offered = await sees(window, "It comes back beside the file you opened"); check(offered && !files.fileExists(atPath: shop.path), "Archive Old Projects: opening the small file only offers"); photo(window, "projects-opened", pictures)
+        await press(window, "Restore"); let back = await waitFor(30) { !model.isBusy && files.fileExists(atPath: shop.path) }, said = await sees(window, "is back")
+        check(back && said && (try? Data(contentsOf: shop.appendingPathComponent("art.raw"))) == art && !files.fileExists(atPath: stub.path), "Archive Old Projects: restored from its small file"); photo(window, "projects-restored", pictures)
+        model.outcome = nil; model.state = .idle
     }
 
     /// Next steps for made-up files that just arrived, on Home and in the panel.
@@ -541,7 +603,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         await mac(window, root, pictures)
         if ProcessInfo.processInfo.environment["PK_ONLY"].map({ only in only == "editors" || Tools.find(only)?.hasEditor == true }) ?? true { await editing(window, root, pictures) }
         await capture(window, root, pictures)
-        await moves(window, root, pictures)
+        await moves(window, root, pictures); await organize(window, root, pictures); await projects(window, root, pictures)
         await suggestions(window, root, pictures); await steps(window, root, pictures)
         await askAlone(window, root, pictures)
         await language(window, root, pictures)

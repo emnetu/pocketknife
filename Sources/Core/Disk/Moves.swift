@@ -109,7 +109,8 @@ public struct Mover: Sendable {
     }
 
     private func same(_ url: URL, _ move: Move) -> Bool { var info = stat(); return lstat(url.path, &info) == 0 && info.st_ino == move.inode && info.st_dev == move.device }
-    private static func rename(_ from: URL, _ to: URL) -> Int32 {
+    /// Never replaces anything. Gives back 0, or why not.
+    static func rename(_ from: URL, _ to: URL) -> Int32 {
         if renamex_np(from.path, to.path, UInt32(RENAME_EXCL)) == 0 { return 0 }
         let code = errno
         var a = stat(), b = stat()
