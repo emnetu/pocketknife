@@ -125,7 +125,7 @@ import SwiftUI
                     let made = RecorderSnapshots(editor: editor, screen: picture, camera: face.map { CIImage(cgImage: $0) })
                     editor.recording.edit.backdrop = .blue; editor.selected = editor.recording.edit.zooms.first?.id; editor.time = 2.6
                     await editor.loadFrames(); RecorderModel.shared.state = .editing(editor)
-                    let view = NSHostingView(rootView: NavigationSplitView { Sidebar(queue: model.queue).navigationSplitViewColumnWidth(214) } detail: { RecorderView(tool: Tools.find("record-screen")!, still: made.still(2.6)).background(Theme.page).navigationTitle("Record Screen") }.environmentObject(model).environment(\.controlActiveState, .key))
+                    let view = NSHostingView(rootView: NavigationSplitView(columnVisibility: .constant(.detailOnly)) { Sidebar(queue: model.queue).navigationSplitViewColumnWidth(214) } detail: { RecorderView(tool: Tools.find("record-screen")!, still: made.still(2.6)).background(Theme.page).navigationTitle("Record Screen") }.environmentObject(model).environment(\.controlActiveState, .key))
                     view.sizingOptions = []; view.sceneBridgingOptions = [.toolbars, .title]; window.contentView = view; model.openTool = Tools.find("record-screen"); await settle(1)
                     shoot(window, "editor-\(look)", folder); RecorderModel.shared.state = .ready; window.contentView = host; model.openTool = nil
                 }

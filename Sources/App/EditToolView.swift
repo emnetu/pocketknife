@@ -34,11 +34,7 @@ struct EditToolView: View {
                     Button("Save a copy") { save() }.main().controlSize(.extraLarge).keyboardShortcut("s", modifiers: .command)
                 }
             } else {
-                VStack(spacing: 18) {
-                    ToolScene(tool: tool).frame(width: 300, height: 186).clipShape(.rect(cornerRadius: 20, style: .continuous)).shadow(color: .black.opacity(0.1), radius: 12, y: 5)
-                    VStack(spacing: 4) { Text(tool.summary).font(.system(size: 20, weight: .bold)); Text("Drop a file here, or choose one. The original stays as it is.").foregroundStyle(.secondary) }
-                    Button("Choose a file") { if let first = chooseFiles(for: tool).first { open(first) } }.main().controlSize(.extraLarge).keyboardShortcut(.defaultAction)
-                }.frame(maxWidth: .infinity, maxHeight: .infinity).overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(targeted ? Color.accentColor : .clear, lineWidth: 2) }
+                FileStart(tool: tool, targeted: targeted, one: true) { if let first = $0.first { open(first) } }
             }
         }
         .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).paper(Theme.color(tool.category))

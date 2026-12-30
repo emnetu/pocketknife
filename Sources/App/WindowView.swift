@@ -7,14 +7,20 @@ import SwiftUI
 struct WindowView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.accessibilityReduceMotion) private var still
+    @ObservedObject private var recorder = RecorderModel.shared
+    @State private var columns = NavigationSplitViewVisibility.all
+    @State private var wasShown = NavigationSplitViewVisibility.all
+    private var isEditing: Bool { if case .editing = recorder.state { model.openTool?.id == "record-screen" } else { false } }
 
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columns) {
             Sidebar(queue: model.queue).navigationSplitViewColumnWidth(min: 196, ideal: 214, max: 280)
         } detail: {
             // Takes whatever room there is, so a tall page scrolls or squeezes and never pushes the window about.
             GeometryReader { g in detail.frame(width: g.size.width, height: g.size.height) }.background(Theme.page)
         }
+        // A recording being edited gets the whole window. The sidebar comes back with the next page, unless it was already put away.
+        .onChange(of: isEditing) { if isEditing { wasShown = columns; columns = .detailOnly } else if columns == .detailOnly { columns = wasShown } }
         .background { Button("Search") { model.searching = true }.keyboardShortcut("f").hidden() }
         .overlay { if model.searching { SearchOverlay().transition(.scale(scale: 0.97, anchor: .top).combined(with: .opacity)) } }
         .animation(still ? nil : .spring(response: 0.24, dampingFraction: 0.86), value: model.searching)
@@ -41,7 +47,7 @@ struct WindowView: View {
     private func isDeveloper(_ tool: Tool) -> Bool { tool.engine == .panel || tool.panel != nil }
 
     /// Pages that open with the tool's picture and what it does don't need it said twice.
-    private func saysItself(_ tool: Tool) -> Bool { tool.id == "ask" || CleanUp.holds(tool) || tool.hasEditor || [.mac, .own].contains(tool.engine) || ["password-generator", "uuid-generator", "lorem-ipsum"].contains(tool.id) }
+    private func saysItself(_ tool: Tool) -> Bool { !(tool.engine == .text || ["batch-rename", "organize-downloads"].contains(tool.id)) || ["password-generator", "uuid-generator", "lorem-ipsum"].contains(tool.id) }
 
     @ViewBuilder private func page(_ tool: Tool) -> some View {
         switch tool.id {
@@ -186,13 +192,31 @@ struct CategoryView: View {
     }
 }
 
+/// Counts as each job finishes, which the queue itself doesn't announce.
+private struct Tally: View {
+    @StateObject var run: Run
+    var body: some View {
+        let done = run.made.count.of("job")
+        HStack(alignment: .firstTextBaseline) {
+            Text("Since you opened \(AppInfo.name)").font(Theme.Text.heading)
+            Spacer()
+            Text(run.after < run.before ? "\(done) done, \((run.before - run.after).bytes) smaller in all" : "\(done) done").foregroundStyle(.secondary).monospacedDigit()
+        }
+    }
+}
+
 struct ActivityView: View {
     @ObservedObject var queue: JobQueue
     var body: some View {
         if queue.jobs.isEmpty {
             ContentUnavailableView("Nothing yet", systemImage: "clock.arrow.circlepath", description: Text("Files you make show up here, ready to drag out or undo."))
         } else {
-            List { ForEach(queue.jobs) { JobRow(job: $0).padding(.vertical, 4) } }.listStyle(.inset).scrollContentBackground(.hidden)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    Tally(run: Run(queue.jobs)).id(queue.jobs.count).padding(.horizontal, 4).padding(.bottom, 4)
+                    ForEach(queue.jobs) { JobRow(job: $0, roomy: true).padding(.leading, 10).padding(.trailing, 14).frame(minHeight: 66).card(12) }
+                }.padding(24).frame(maxWidth: 820).frame(maxWidth: .infinity)
+            }.paper(Theme.color(.files))
         }
     }
 }

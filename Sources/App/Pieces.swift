@@ -70,11 +70,13 @@ enum FileFacts {
 
 struct JobRow: View {
     @ObservedObject var job: Job
+    /// On a page of its own a row shows what was made, not only what kind of file it is.
+    var roomy = false
     @EnvironmentObject var model: AppModel
 
     var body: some View {
         HStack(spacing: 11) {
-            if job.canUndo, let url = job.outputs.first?.url { FileIcon(url: url, size: 30) } else { ToolIcon(job.tool, size: 28).frame(width: 30) }
+            if job.canUndo, let url = job.outputs.first?.url { if roomy { Thumbnail(url: url, size: 50).frame(width: 62, height: 50) } else { FileIcon(url: url, size: 30) } } else { ToolIcon(job.tool, size: roomy ? 36 : 28).frame(width: roomy ? 62 : 30) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(job.canUndo && job.outputs.count == 1 ? job.outputs[0].url.lastPathComponent : job.name).font(.system(size: 13, weight: .medium)).lineLimit(1).truncationMode(.middle)
                 if job.state == .running { ProgressView(value: job.progress).controlSize(.small) }

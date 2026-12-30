@@ -2,12 +2,12 @@ import AppKit
 import Registry
 import SwiftUI
 
-/// A blade pointing up from its pivot at the bottom: straight spine, curved belly.
+/// A blade pointing up from its pivot at the bottom: a straight spine all the way to the point, and an edge that curves up to meet it.
 struct Blade: Shape {
     func path(in r: CGRect) -> Path {
-        var p = Path(); let w = r.width, h = r.height
-        p.move(to: .init(x: 0, y: h)); p.addLine(to: .init(x: 0, y: w * 0.35)); p.addQuadCurve(to: .init(x: w * 0.16, y: 0), control: .init(x: 0, y: w * 0.06))
-        p.addCurve(to: .init(x: w, y: h * 0.52), control1: .init(x: w * 0.62, y: h * 0.06), control2: .init(x: w, y: h * 0.26)); p.addLine(to: .init(x: w, y: h)); p.closeSubpath()
+        var p = Path(); let w = r.width, h = r.height, turn = w * 1.35
+        p.move(to: .init(x: 0, y: h)); p.addLine(to: .init(x: 0, y: w * 0.09)); p.addQuadCurve(to: .init(x: w * 0.11, y: w * 0.05), control: .init(x: 0, y: -w * 0.03))
+        p.addCurve(to: .init(x: w, y: turn), control1: .init(x: w * 0.62, y: turn * 0.36), control2: .init(x: w, y: turn * 0.62)); p.addLine(to: .init(x: w, y: h)); p.closeSubpath()
         return p
     }
 }
@@ -19,7 +19,7 @@ struct Knife: View {
     private let pivot = CGPoint(x: 400, y: 380)
     var body: some View {
         ZStack {
-            blade(0xFFA550, 0xF07A14, 72, 265, 92); blade(0x2CC4B1, 0x0F9585, 24, 315, 98); blade(0x7B7BFA, 0x5252DC, -24, 350, 104)
+            blade(0xFFA550, 0xF07A14, 70, 280, 84); blade(0x2CC4B1, 0x0F9585, 22, 335, 88); blade(0x7B7BFA, 0x5252DC, -26, 375, 92)
             handle
         }.compositingGroup().frame(width: 640, height: 640)
     }
@@ -27,6 +27,11 @@ struct Knife: View {
         ZStack {
             if flat { Blade().stroke(.black, lineWidth: 60).blendMode(.destinationOut) }
             Blade().fill(flat ? AnyShapeStyle(.black) : AnyShapeStyle(Self.tone(top, bottom)))
+            if !flat {
+                // The ground edge catches the light, and the notch is where a nail goes.
+                Blade().fill(.white.opacity(0.22)).mask(alignment: .trailing) { Rectangle().frame(width: width * 0.26) }
+                Capsule().fill(.black.opacity(0.24)).frame(width: 13, height: 74).position(x: width * 0.24, y: length * 0.4)
+            }
         }
         .frame(width: width, height: length).shadow(color: .black.opacity(flat ? 0 : 0.18), radius: 12, y: 6)
         .rotationEffect(.degrees(turn), anchor: .bottom).position(x: pivot.x, y: pivot.y - length / 2)
@@ -48,7 +53,7 @@ struct AppIcon: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 186, style: .continuous)
         shape.fill(Knife.tone(0xFFFFFF, 0xE9ECF1))
-            .overlay { Knife().scaleEffect(1.12).offset(x: 4, y: 4) }.clipShape(shape)
+            .overlay { Knife().scaleEffect(1.12).offset(x: -40, y: 4) }.clipShape(shape)
             .overlay { shape.strokeBorder(.black.opacity(0.05), lineWidth: 2) }
             .frame(width: 824, height: 824).shadow(color: .black.opacity(0.28), radius: 14, y: 10).frame(width: 1024, height: 1024)
     }

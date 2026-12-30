@@ -78,6 +78,19 @@ import SwiftUI
             return found.sorted { $0.date > $1.date }.prefix(3).map(\.url)
         }.value
     }
+    /// The newest files a tool could start on.
+    static func fitting(_ kinds: Set<FileKind>) async -> [Item] {
+        let places = Self.places, wanted = kinds.subtracting([.folder, .other])
+        return await Task.detached(priority: .userInitiated) {
+            var found: [Item] = []
+            for (folder, what) in [(places.shots, "Desktop"), (places.downloads, "Download")] {
+                for url in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.addedToDirectoryDateKey], options: .skipsHiddenFiles)) ?? [] where wanted.contains(FileKind(url: url)) {
+                    found.append(Item(url: url, what: what, date: (try? url.resourceValues(forKeys: [.addedToDirectoryDateKey]))?.addedToDirectoryDate ?? .distantPast))
+                }
+            }
+            return Array(found.sorted { $0.date > $1.date }.prefix(5))
+        }.value
+    }
     /// macOS marks its own captures, whatever language their names are in.
     nonisolated private static func isShot(_ url: URL) -> Bool {
         getxattr(url.path, "com.apple.metadata:kMDItemIsScreenCapture", nil, 0, 0, 0) > 0 || ["Screenshot", "Screen Shot", "Screen Recording"].contains { url.lastPathComponent.hasPrefix($0) }

@@ -49,7 +49,7 @@ struct ToolView: View {
                 Notice().padding([.horizontal, .top], 16)
                 stage.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            if !files.isEmpty || !tool.settings.isEmpty { side.frame(width: 284) }
+            if !files.isEmpty { side.frame(width: 284) }
         }
         .background { Wash(glow: files.count == 1 && before?.isReal == true ? before?.glow : nil, hue: Theme.color(tool.category)).animation(still ? nil : .easeInOut(duration: 0.6), value: before) }.toolbarBackground(.hidden, for: .windowToolbar)
         .onDrop(of: [.fileURL], isTargeted: $targeted) { load($0, then: add) }
@@ -93,7 +93,7 @@ struct ToolView: View {
     // MARK: Files
 
     @ViewBuilder private var stage: some View {
-        if files.isEmpty { Empty(tool: tool, targeted: targeted, add: add) } else if files.count == 1 { single(files[0]) } else { batch }
+        if files.isEmpty { FileStart(tool: tool, targeted: targeted, add: add) } else if files.count == 1 { single(files[0]) } else { batch }
     }
 
     /// One file gets the room to be looked at.
@@ -420,25 +420,54 @@ private struct BatchRow: View {
     }
 }
 
-/// Before there's a file: what the tool does, and somewhere to start.
-private struct Empty: View {
+/// Before there's a file: what the tool does, a button, and the newest files it could start on.
+struct FileStart: View {
     let tool: Tool, targeted: Bool
+    var one = false
     let add: ([URL]) -> Void
+    @ObservedObject private var recents = Recents.shared
+    @State private var fits: [Recents.Item] = []
+    @State private var over = false
+    @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
-        VStack(spacing: 16) {
-            ToolIcon(tool, size: 72).scaleEffect(targeted ? 1.08 : 1)
-            VStack(spacing: 5) {
-                Text(targeted ? "Let go to add" : tool.name).font(Theme.Text.page)
-                Text(tool.summary).font(.system(size: 15)).foregroundStyle(.secondary)
+        ViewThatFits(in: .vertical) { page(true); page(false) }
+            .frame(maxWidth: .infinity, maxHeight: .infinity).overlay { if targeted { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.accentColor, lineWidth: 2).padding(8) } }
+            .task { if recents.access == .allowed { fits = await Recents.fitting(tool.accepts) } }
+    }
+    private func page(_ roomy: Bool) -> some View {
+        VStack(spacing: 0) {
+            ToolScene(tool: tool, on: targeted || over).frame(width: roomy ? 300 : 200, height: roomy ? 186 : 124).clipShape(.rect(cornerRadius: 20, style: .continuous)).shadow(color: .black.opacity(0.12), radius: 14, y: 6).scaleEffect(targeted && !still ? 1.04 : 1).onHover { over = $0 }
+            Text(targeted ? "Let go to add" : tool.summary).font(.system(size: 22, weight: .bold)).padding(.top, 20)
+            Text("Drop \(wanted) anywhere here. \(one ? "The original stays as it is." : "Your originals stay as they are.")").foregroundStyle(.secondary).padding(.top, 5)
+            Button(one ? "Choose a File…" : "Choose Files…") { add(chooseFiles(for: tool)) }.main().controlSize(.extraLarge).keyboardShortcut("o").padding(.top, 18)
+            if !fits.isEmpty {
+                VStack(spacing: 10) {
+                    Text("Or start with one of these").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+                    HStack(spacing: 12) { ForEach(fits) { item in Starter(item: item) { add([item.url]) } } }
+                }.padding(.top, roomy ? 34 : 22).transition(.opacity)
             }
-            Button("Choose Files…") { add(chooseFiles(for: tool)) }.controlSize(.extraLarge).keyboardShortcut("o")
-            Text("Or drop \(wanted) anywhere in the window. Your originals stay as they are.").font(.system(size: 12)).foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity).overlay { if targeted { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.accentColor, lineWidth: 2).padding(8) } }
+        }.padding(24).animation(still ? nil : .easeOut(duration: 0.2), value: fits)
     }
     private var wanted: String {
-        let names = FileKind.allCases.filter(tool.accepts.contains).map { $0.counted(2).dropFirst(2) }
-        return names.count > 2 ? "files" : names.joined(separator: " or ")
+        let names = FileKind.allCases.filter(tool.accepts.contains).map { $0.counted(one ? 1 : 2).dropFirst(2) }
+        return names.count > 2 ? (one ? "a file" : "files") : names.map { one ? ("aeiou".contains($0.first ?? "x") ? "an \($0)" : "a \($0)") : String($0) }.joined(separator: " or ")
+    }
+}
+
+/// A recent file to start on, as itself.
+private struct Starter: View {
+    let item: Recents.Item, act: () -> Void
+    @State private var over = false
+    var body: some View {
+        Button(action: act) {
+            VStack(spacing: 0) {
+                Thumbnail(url: item.url, size: 74).frame(width: 112, height: 78).padding(.top, 10)
+                VStack(spacing: 1) {
+                    Text(item.url.lastPathComponent).font(.system(size: 11.5, weight: .medium)).lineLimit(1).truncationMode(.middle)
+                    Text(item.date, format: .relative(presentation: .named)).font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(1)
+                }.padding(.horizontal, 8).padding(.vertical, 9)
+            }.frame(width: 124).card(12, over: over).contentShape(.rect)
+        }.buttonStyle(.plain).onHover { over = $0 }.help(item.url.lastPathComponent).accessibilityLabel("Start with \(item.url.lastPathComponent)")
     }
 }
 

@@ -155,7 +155,7 @@ struct Fan: View {
         ZStack {
             leaf(-1) { FilmLeaf() }
             leaf(1) { PageLeaf() }
-            leaf(0) { Still() }
+            leaf(0) { Still(subject: .hills) }
         }
         .animation(still ? nil : .spring(response: 0.45, dampingFraction: 0.62), value: open).accessibilityHidden(true)
     }
@@ -372,8 +372,9 @@ struct FinderStep: View {
     }
 }
 
-struct RecordScene: View {
+struct RecordScene<Face: View>: View {
     var on: Bool
+    @ViewBuilder var face: Face
     var body: some View {
         ZStack {
             Backing(category: .video)
@@ -393,8 +394,7 @@ struct RecordScene: View {
             .scaleEffect(on ? 1.75 : 1, anchor: .init(x: 0.22, y: 0.75))
         }
         .overlay(alignment: .bottomTrailing) {
-            Circle().fill(Color(white: 0.93)).overlay { Image(systemName: "person.fill").font(.system(size: 15)).foregroundStyle(Color(white: 0.45)) }
-                .overlay(Circle().strokeBorder(.white, lineWidth: 2)).frame(width: 32, height: 32).shadow(color: .black.opacity(0.2), radius: 4, y: 2).padding(10)
+            face.padding(10)
         }
         .environment(\.colorScheme, .light)
     }

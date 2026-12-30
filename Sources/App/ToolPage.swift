@@ -7,26 +7,31 @@ struct ToolPage<Content: View>: View {
     let tool: Tool
     @ViewBuilder var content: Content
     var body: some View {
-        ScrollView {
+        GeometryReader { room in ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(spacing: 14) {
                     if tool.panel == nil || tool.engine == .own { ToolScene(tool: tool).frame(width: 236, height: 146).background(Theme.pair(0xFFFFFF, 0x242427)).clipShape(.rect(cornerRadius: 20, style: .continuous)).shadow(color: .black.opacity(0.12), radius: 12, y: 5) }
                     Text(tool.summary).font(.system(size: 22, weight: .bold)).multilineTextAlignment(.center).lineLimit(2)
                 }.frame(maxWidth: .infinity).padding(.bottom, 6)
                 Notice()
-                content
-            }.frame(maxWidth: 560, alignment: .topLeading).padding(.horizontal, 32).padding(.top, tool.panel == nil ? 12 : 24).padding(.bottom, 32).frame(maxWidth: .infinity)
-        }.scrollBounceBehavior(.basedOnSize).paper(of: tool)
+                content.environment(\.leads, true)
+            }.frame(maxWidth: 560, alignment: .topLeading).padding(.horizontal, 32).padding(.top, tool.panel == nil ? 12 : 24).padding(.bottom, 32)
+                // A short page sits in the middle, and a long one starts at the top.
+                .frame(maxWidth: .infinity, minHeight: room.size.height)
+        }.scrollBounceBehavior(.basedOnSize) }.paper(of: tool)
     }
 }
 
 /// What a thing is to the list it's in.
 enum RowKind { case row, note, bare, action }
 extension ContainerValues { @Entry var rowKind = RowKind.row }
+/// Under a tool's picture and title, which are centred, so the words that follow them are too.
+extension EnvironmentValues { @Entry var leads = false }
 
 /// Controls the way System Settings sets them out: rows that belong together on one surface, notes and buttons beneath.
 struct Rows<Content: View>: View {
     @ViewBuilder var content: Content
+    @Environment(\.leads) private var leads
     var body: some View {
         Group(subviews: Group { content }.toggleStyle(SwitchRow())) { all in
             let runs = Self.runs(all)
@@ -40,7 +45,9 @@ struct Rows<Content: View>: View {
                                 if item.id != run.items.last?.id { Divider().padding(.leading, 16) }
                             }
                         }.card()
-                    case .note: ForEach(run.items) { $0.padding(.horizontal, 4) }
+                    case .note:
+                        if leads, run.id == 0 || !runs.contains(where: { $0.kind == .row }) { ForEach(run.items) { $0.multilineTextAlignment(.center).padding(.horizontal, 24).frame(maxWidth: .infinity) } }
+                        else { ForEach(run.items) { $0.padding(.horizontal, 4) } }
                     case .bare: ForEach(run.items) { $0 }
                     case .action: HStack(spacing: 10) { ForEach(run.items) { $0 } }.controlSize(.extraLarge).frame(maxWidth: .infinity)
                     }
