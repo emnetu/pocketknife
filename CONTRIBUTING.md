@@ -36,6 +36,7 @@ If a change shows in the README pictures, `Scripts/readme-pictures.sh` takes the
 
 - `Sources/Registry` lists every tool once: its name, the files it takes, its settings and where it shows up. The Finder menu, menu bar, window, search and the AI's list of tools all come from it.
 - `Sources/Core` does the work, with no interface.
+- `Sources/Server` is the program AI apps start to use the tools. Which ones they get is in `Sources/Core/Connect/Exposed.swift`.
 - `Sources/App` is the app, and `Sources/FinderExtension` is the right-click menu.
 - `Blood` is the disk scanner.
 - `Upscaler` runs the upscaling models. The list of models is `Sources/Core/Upscale/UpscaleModels.swift`.

@@ -15,6 +15,8 @@
 
 ## More about some of them
 
+**Connect to AI apps.** In Settings, AI, connect Claude, Claude Code, Codex or Cursor. They can then convert, compress, trim, blur faces, cut out backgrounds, upscale, read text, transcribe, work on PDFs, and find duplicates. They can suggest a cleanup, and you approve it in Pocketknife. [What the AI app gets to see](privacy.md#using-pocketknife-from-an-ai-app)
+
 **Next steps.** Home and the menu bar offer one tap for a new file: make a scan searchable, turn iPhone photos into JPEGs, or shrink a huge screen recording. It's worked out on your Mac, without AI.
 
 **Record Screen.** Adds smooth zooms on your clicks, a camera bubble and a clean background. You can change all of it afterwards.

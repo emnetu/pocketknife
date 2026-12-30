@@ -558,7 +558,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
 
         await press(window, "Review, Claude Code suggests moving 2 files to the Trash"); let opened = await waitFor { window.attachedSheet != nil }; check(opened, "Plans: Review opens the list")
         guard let sheet = window.attachedSheet else { return }
-        let warned = await sees(sheet, "May be your only copy"), ticked = await sees(sheet, "1 of 2 chosen"); check(warned && ticked && words(sheet).contains { $0.contains("Move 1 to Trash") }, "Plans: only the file with a checked copy is ticked, whatever the AI app claimed. \(words(sheet).suffix(20))"); photo(sheet, "plan-sheet", pictures)
+        let warned = await sees(sheet, "may be your only copy"), ticked = await sees(sheet, "1 of 2 chosen"); check(warned && ticked && words(sheet).contains { $0.contains("Move 1 to Trash") }, "Plans: only the file with a checked copy is ticked, whatever the AI app claimed. \(words(sheet).suffix(20))"); photo(sheet, "plan-sheet", pictures)
         sheet.appearance = NSAppearance(named: .darkAqua); try? await Task.sleep(for: .milliseconds(300)); photo(sheet, "plan-sheet-dark", pictures); sheet.appearance = nil
 
         // While it's open: everything the AI app could send or write. None of it is the button.
