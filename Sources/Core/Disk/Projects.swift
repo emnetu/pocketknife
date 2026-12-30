@@ -35,6 +35,10 @@ public struct Project: Equatable, Sendable, Identifiable {
     public let markers: [String]
     public var id: String { url.path }
 }
+extension Project {
+    /// For pictures of the app, which show projects that don't exist.
+    public init(url: URL, kind: Kind) { self.init(url: url, kind: kind, isRepository: false, markers: []) }
+}
 
 public enum Projects {
     private static let files: [String: Project.Kind] = [
@@ -138,6 +142,10 @@ public struct Weight: Equatable, Sendable {
     public internal(set) var isPartial = false
     /// Two walks with the same mark saw the same files, sizes and dates.
     public internal(set) var mark: UInt64 = 0
+
+    init() {}
+    /// For pictures of the app, which show projects that don't exist.
+    public init(disk: Int64, madeAgain: Int64, files: Int, worked: Date) { self.disk = disk; self.madeAgain = madeAgain; self.files = files; self.worked = worked }
 
     static let libraryEndings: Set<String> = ["photoslibrary", "musiclibrary", "tvlibrary", "imovielibrary", "aplibrary", "migratedphotolibrary", "photolibrary"]
 

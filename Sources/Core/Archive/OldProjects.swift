@@ -21,7 +21,7 @@ public struct OldProjectList: Equatable, Sendable {
     public internal(set) var small = 0
     /// Every project it came across.
     public internal(set) var seen = 0
-    public init() {}
+    public init(_ projects: [OldProject] = [], small: Int = 0) { self.projects = projects; self.small = small; seen = projects.count + small }
     /// Every one found is kept, so choosing another age needs no second look.
     public func untouched(for months: Int, now: Date = .now) -> [OldProject] {
         guard let limit = Calendar.current.date(byAdding: .month, value: -months, to: now) else { return [] }
@@ -118,3 +118,4 @@ public struct ProjectFinder: Sendable {
         }
     }
 }
+extension OldProjectList { public mutating func drop(_ gone: Set<String>) { projects.removeAll { gone.contains($0.id) } } }

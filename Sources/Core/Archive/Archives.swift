@@ -84,8 +84,8 @@ public struct Archives: Sendable {
     public let list: ArchiveList
     let limits: Limits, trash: @Sendable (URL) throws -> URL, open: @Sendable () -> OpenFiles, places: @Sendable () -> [ArchivePlace]
     public init(list: ArchiveList = ArchiveList(), limits: Limits = .standard) { self.init(list: list, limits: limits, places: { ArchivePlace.all() }, trash: Self.toTrash) }
-    /// - Parameter trash: only tests change this, so that nothing of theirs ends up in the real Trash.
-    init(list: ArchiveList, limits: Limits, places: @escaping @Sendable () -> [ArchivePlace], open: @escaping @Sendable () -> OpenFiles = { OpenFiles.now() }, trash: @escaping @Sendable (URL) throws -> URL) {
+    /// - Parameter trash: only checks change this, so that nothing of theirs ends up in the real Trash.
+    public init(list: ArchiveList, limits: Limits, places: @escaping @Sendable () -> [ArchivePlace], open: @escaping @Sendable () -> OpenFiles = { OpenFiles.now() }, trash: @escaping @Sendable (URL) throws -> URL) {
         self.list = list; self.limits = limits; self.places = places; self.open = open; self.trash = trash
     }
     static func toTrash(_ url: URL) throws -> URL {
