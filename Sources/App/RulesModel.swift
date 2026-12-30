@@ -15,7 +15,7 @@ import SwiftUI
     }
     enum Preview { case none, looking, ready(Rehearsed), failed(String) }
     /// What the menu bar says for a few seconds.
-    enum Told { case did([RuleDeed]), asks(RuleQuestion), trouble(String, String), back(String) }
+    enum Told { case did([RuleDeed]), asks(RuleQuestion), trouble(String, String), back(String), plan(PlanReview) }
 
     @Published private(set) var state = RuleRunner.State()
     @Published private(set) var deeds: [RuleDeed] = []

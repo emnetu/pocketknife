@@ -42,7 +42,7 @@ import SwiftUI
 
     private func wait() {
         fading?.cancel(); guard !isHeld else { return }
-        let time = switch told { case .asks, .trouble: lasts * 2; case .back: lasts / 2; default: lasts }
+        let time = switch told { case .asks, .trouble, .plan: lasts * 2; case .back: lasts / 2; default: lasts }
         fading = Task { try? await Task.sleep(for: .seconds(time)); if !Task.isCancelled { hide() } }
     }
     private func make() -> NSPanel {
@@ -72,6 +72,7 @@ struct NoticeView: View {
             case .did(let deeds): row(icon: deeds.last.map { AnyView(FileIcon(url: $0.result ?? URL(fileURLWithPath: "/" + $0.name), size: 28)) }, Self.title(notice.told), nil, deeds: deeds) { Button(deeds.count == 1 ? "Undo" : "Undo All") { notice.hide(); rules.undo(deeds) } }
             case .asks(let question): QuestionRow(rules: rules, question: question, compact: true)
             case .trouble(let title, let why): row(icon: AnyView(symbol("exclamationmark.triangle.fill", Theme.alert)), title, why) { Button("Rules") { notice.hide(); AppModel.shared.showTool(Tools.find("rules")) } }
+            case .plan(let review): row(icon: AnyView(symbol("trash", .secondary)), Self.title(notice.told), "Nothing moves until you say so.") { Button("Review…") { notice.hide(); AppModel.shared.showTool(nil); PlansModel.shared.review(review) } }
             case .back(let text): row(icon: AnyView(symbol("arrow.uturn.backward.circle.fill", .secondary)), text, nil) { EmptyView() }
             case nil: Color.clear.frame(height: 36)
             }
@@ -107,6 +108,7 @@ struct NoticeView: View {
         case .asks(let question): "Where does \(question.name) go?"
         case .trouble(let title, let why): "\(title). \(why)"
         case .back(let text): text
+        case .plan(let review): review.title
         case nil: ""
         }
     }

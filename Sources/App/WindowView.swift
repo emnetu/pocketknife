@@ -9,6 +9,7 @@ struct WindowView: View {
     @Environment(\.accessibilityReduceMotion) private var still
     @ObservedObject private var recorder = RecorderModel.shared
     @ObservedObject private var ai = AIModel.shared
+    @ObservedObject private var plans = PlansModel.shared
     @State private var columns = NavigationSplitViewVisibility.all
     @State private var wasShown = NavigationSplitViewVisibility.all
     private var isEditing: Bool { if case .editing = recorder.state { model.openTool?.id == "record-screen" } else { false } }
@@ -26,6 +27,7 @@ struct WindowView: View {
         .overlay { if model.searching { SearchOverlay().transition(.scale(scale: 0.97, anchor: .top).combined(with: .opacity)) } }
         .animation(still ? nil : .spring(response: 0.24, dampingFraction: 0.86), value: model.searching)
         .sheet(item: $ai.offer) { ConnectSheet(use: $0.use, then: $0.then) }
+        .background { Color.clear.sheet(item: $plans.open) { PlanSheet(review: $0) } }
         .frame(minWidth: 860, minHeight: 560)
     }
 

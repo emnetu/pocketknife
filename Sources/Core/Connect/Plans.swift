@@ -89,6 +89,16 @@ public struct Plans: Sendable {
     }
 }
 
+/// Hears when a plan arrives. The folder is made first, because one that isn't there can't be watched.
+public final class PlanWatch: Sendable {
+    private let watch: FolderWatch
+    public init(_ plans: Plans, _ changed: @escaping @Sendable () -> Void) {
+        try? FileManager.default.createDirectory(at: plans.folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        watch = FolderWatch(changed); watch.watch([plans.folder])
+    }
+    deinit { watch.stop() }
+}
+
 /// A plan as the app shows it: each file looked at by the app itself. What the AI app claimed about one counts for nothing until it's checked.
 public struct PlanReview: Sendable, Equatable {
     public let plan: Plan
