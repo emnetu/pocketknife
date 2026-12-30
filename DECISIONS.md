@@ -221,8 +221,12 @@ It uses Apple's newer speech model from macOS 26 and the on-device recogniser be
 ## Renaming and tidying share one careful mover
 Files move in one step that refuses a taken name, swaps go through a spare name, and each file is checked to be the one that was shown. These two tools do change the names of originals, because that's the job. Contents never change, and Undo puts everything back.
 
-## Download Video doesn't come with yt-dlp
-Direct links to a video file work by themselves. For pages, the app uses yt-dlp if the person has installed it, with their own settings for it switched off. Rejected bundling it: it needs updating every few weeks, and it would put a site's rules on this app. The screen says to save only what you have permission to keep.
+## Download Video doesn't come with yt-dlp, but can fetch and update it
+Direct links to a video file work by themselves. For pages, the app uses yt-dlp, with people's own settings for it switched off. It still isn't in the app: it needs updating every few weeks, far more often than the app. A copy that was 15 months old failed on YouTube, with a message nobody should have to read. So when a site won't hand over a video, one button gets the newest yt-dlp and tries again.
+
+The button fetches the makers' official releases of yt-dlp and Deno from GitHub, checks each against the checksum published with it, and only then unpacks it into the app's own folder. The checksum catches a damaged file, not a break-in at the maker, which is the same trust yt-dlp's own updater has. Deno is there because yt-dlp now needs it for full YouTube support. Without it, "Only the sound" failed. From then on the app's copy is used first. A copy someone installed is never changed, because Homebrew or another tool looks after it. Rejected running `brew upgrade`: it can change other programs too, and many people don't have Homebrew.
+
+Nothing is fetched until the button is pressed. Videos that are copy-protected, private or need a sign-in are still refused, and the screen still says to save only what you have permission to keep.
 
 ## The three extra AI features all run on the Mac
 Ask with nothing connected, names suggested from what's inside a file, and quiet suggestions in the menu bar. All three save effort without sending anything or needing a sign-in. The first two need macOS 26 and Apple Intelligence, and say so. Suggestions use no AI at all. Rejected more features that need a provider, since those already have Ask and Free Up Space.

@@ -2,6 +2,7 @@
 import AppKit
 import AVFoundation
 import Core
+import CryptoKit
 import PDFKit
 import Registry
 import SwiftUI
@@ -333,6 +334,33 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         check(zip([paper, picture, clip, song], before).allSatisfy { (try? Data(contentsOf: $0)) == $1 }, "Editors: no original changed")
     }
 
+    /// An out-of-date downloader, and the button that gets a new one. Both are pretend, and come from this Mac.
+    private static func staleDownloader(_ window: NSWindow, _ root: URL, _ clip: URL, _ site: URL, _ port: Int, _ pictures: URL?) async {
+        let files = FileManager.default, before = (Downloader.ytdlp, Downloader.deno, Downloader.place, Downloader.installed), old = root.appendingPathComponent("old-yt-dlp"), home = URL(string: "http://localhost:\(port)")!
+        defer { (Downloader.ytdlp, Downloader.deno, Downloader.place, Downloader.installed) = before }
+        func script(_ text: String, _ place: URL) { try? files.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true); try? Data("#!/bin/bash\n\(text)\n".utf8).write(to: place); chmod(place.path, 0o755) }
+        let stuck = "echo 'ERROR: [youtube] abc: The page needs to be reloaded.' >&2; exit 1"
+        script("[ \"$1\" = --version ] && echo 2025.09.05 && exit; \(stuck)", old)
+        for (id, version, text) in [("deno", "v2.9.10", "echo 'deno 2.9.10'"), ("yt-dlp", "2026.12.12", "[ \"$1\" = --version ] && echo 2026.12.12 && exit; case \"$*\" in *watch*) ;; *) \(stuck);; esac; while [ $# -gt 0 ]; do [ \"$1\" = -P ] && cp '\(clip.path)' \"$2/Harbour film.mp4\"; shift; done")] {
+            let place = site.appendingPathComponent("\(id)/\(version)"), box = root.appendingPathComponent("box-\(id)"), zip = place.appendingPathComponent("\(id).zip")
+            try? files.createDirectory(at: place, withIntermediateDirectories: true); script(text, box.appendingPathComponent(id))
+            _ = try? await Helper.run(URL(fileURLWithPath: "/usr/bin/ditto"), ["-ck", box.path, zip.path])
+            let sum = SHA256.hash(data: (try? Data(contentsOf: zip)) ?? Data()).map { String(format: "%02x", $0) }.joined(); try? Data("\(sum)  \(id).zip\n".utf8).write(to: place.appendingPathComponent("SUMS"))
+        }
+        Downloader.place = root.appendingPathComponent("Downloader"); Downloader.installed = []
+        Downloader.ytdlp = Downloader.standIn("yt-dlp", at: home, version: "2026.12.12"); Downloader.deno = Downloader.standIn("deno", at: home, version: "v2.9.10")
+        await open(window, "download-video"); type(window, "\(home)/"); await press(window, "Download"); let none = await sees(window, "Get It and Try Again", seconds: 15)
+        check(none, "Download Video: without a downloader, it offers one\(none ? "" : ": \(words(window).prefix(12))")"); photo(window, "download-video-none", pictures)
+        Downloader.installed = [old]
+        await open(window, "download-video"); type(window, "https://example.com/watch"); await press(window, "Download"); let asks = await sees(window, "Update and Try Again", seconds: 15), all = words(window).joined(separator: " ")
+        check(asks && all.contains("from September 2025") && !all.contains("reloaded"), "Download Video: an old downloader is explained in plain words\(asks ? "" : ": \(words(window).prefix(12))")"); photo(window, "download-video-old", pictures)
+        await press(window, "Update and Try Again"); let saved = await sees(window, "Harbour film.mp4", seconds: 25)
+        check(saved && Downloader.own(Downloader.ytdlp)?.version == "2026.12.12", "Download Video: one press updates it and saves the video\(saved ? "" : ": \(words(window).prefix(12))")"); photo(window, "download-video-updated", pictures)
+        // One that's already the newest doesn't send people round in circles.
+        await open(window, "download-video"); type(window, "https://example.com/other"); await press(window, "Download"); _ = await sees(window, "Update and Try Again", seconds: 15); await press(window, "Update and Try Again"); let ends = await sees(window, "even with the newest downloader", seconds: 15)
+        check(ends && !words(window).contains("Update and Try Again"), "Download Video: when the newest can't either, it says so"); photo(window, "download-video-stuck", pictures)
+    }
+
     private static func type(_ window: NSWindow, _ words: String) {
         var left = window.contentView.map { [$0] } ?? [], field: NSTextField?
         while let view = left.popLast() { if let f = view as? NSTextField, f.isEditable { field = f }; left += view.subviews }
@@ -376,7 +404,9 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
                 } else { check(false, "Coordinate Picker: nothing opened") }
             case "web-to-pdf":
                 type(window, "http://localhost:\(port)/"); await press(window, "Save as PDF"); let ok = await sees(window, "Harbour news.pdf", seconds: 20); check(ok && made("Harbour news").flatMap { PDFDocument(url: $0)?.string }?.contains("Open at nine") == true, "Web Page to PDF: saved\(ok ? "" : ": \(self.words(window).prefix(8))")")
-            case "download-video": type(window, "http://localhost:\(port)/Trip.mp4"); await press(window, "Download"); let ok = await sees(window, "Show in Finder", seconds: 25); check(ok && made("Trip") != nil, "Download Video: \(ok ? "saved" : "\(self.words(window).prefix(10))")")
+            case "download-video":
+                type(window, "http://localhost:\(port)/Trip.mp4"); await press(window, "Download"); let ok = await sees(window, "Show in Finder", seconds: 25); check(ok && made("Trip") != nil, "Download Video: \(ok ? "saved" : "\(self.words(window).prefix(10))")")
+                await staleDownloader(window, root, clip, site, port, pictures)
             case "media-info": let ok = await sees(window, "H.264, 320 × 180"); check(ok, "Media Info: says what's inside")
             default: let ok = await sees(window, tool.id == "record-audio" ? "Start Recording" : "Pick a Color"); check(ok, "\(tool.name): opens. Using it needs a person")
             }

@@ -206,26 +206,52 @@ private struct DownloadScreen: View {
     @StateObject private var run = Runner<URL>()
     @State private var address = ""
     @State private var soundOnly = false
-    private let helper = Download.helper()
+    @State private var helper = Download.helper()
+    /// Set when a newer downloader, or a first one, is worth trying.
+    @State private var want: Download.Want?
+    @State private var isUpdating = false
     var body: some View {
         Rows {
-            TextField("Link to the video", text: $address).textFieldStyle(.plain).font(.system(size: 15)).onSubmit(save)
+            TextField("Link to the video", text: $address).textFieldStyle(.plain).font(.system(size: 15)).onSubmit { save() }
             Toggle("Only the sound", isOn: $soundOnly)
             Hint("Save only what's yours or what you have permission to keep.")
-            if helper == nil {
-                Hint("Direct links to a video file work now. For pages with a video in them, install the free yt-dlp and open this again.")
-                Link("How to install yt-dlp", destination: URL(string: "https://github.com/yt-dlp/yt-dlp/wiki/Installation")!)
-            } else { Hint("Uses the yt-dlp you have installed.") }
-            if run.isBusy { HStack { ProgressView(value: run.progress).accessibilityLabel("Downloading"); Button("Stop") { run.stop() } } }
-            else { Button("Download", action: save).main().disabled(address.isEmpty) }
+            if run.isBusy {
+                if isUpdating { Hint("Getting the newest downloader. Your video is next.") }
+                HStack { ProgressView(value: run.progress).accessibilityLabel(isUpdating ? "Getting the newest downloader" : "Downloading"); Button("Stop") { run.stop() } }
+            } else if let want {
+                Label(want.localizedDescription, systemImage: want.hasOne ? "arrow.triangle.2.circlepath" : "arrow.down.circle").fixedSize(horizontal: false, vertical: true)
+                Button(want.hasOne ? "Update and Try Again" : "Get It and Try Again") { save(updating: true) }.main()
+                Hint("Gets yt-dlp and Deno, which it needs for some sites, from their pages on GitHub. About 95 MB, checked before use.\(want.hasOne && isTheirs ? " The copy you installed stays as it is." : "")")
+                if !want.said.isEmpty { DisclosureGroup("What yt-dlp said") { Hint(want.said).textSelection(.enabled) }.font(.system(size: 12)).foregroundStyle(Theme.quiet).isBare() }
+            } else { Button("Download") { save() }.main().disabled(address.isEmpty) }
             ProblemText(text: run.problem)
             if let made = run.value { SavedFile(url: made) }
-        }.onDisappear { run.stop() }
+        }
+        .onChange(of: address) { want = nil }
+        .onDisappear { run.stop() }
     }
-    private func save() {
-        let address = address, soundOnly = soundOnly, folder = folder, run = run, helper = helper
-        run.value = nil
-        run.run { try await Download.save(WebAddress.read(address), soundOnly: soundOnly, in: folder, helper: helper) { done in Task { @MainActor in run.progress = done } } }
+    private var isTheirs: Bool { Downloader.own(Downloader.ytdlp) == nil }
+    private func save(updating: Bool = false) {
+        guard !address.isEmpty, !run.isBusy else { return }
+        let address = address, soundOnly = soundOnly, folder = folder, run = run
+        run.value = nil; isUpdating = updating
+        run.run {
+            let link = try WebAddress.read(address), show: @Sendable (Double) -> Void = { done in Task { @MainActor in run.progress = done } }
+            let stuck = Problem("The site still won't hand over this video, even with the newest downloader. Check that it plays in your browser, or try again another day.")
+            if updating {
+                let isNew = try await Downloader.update(progress: show)
+                await MainActor.run { helper = Download.helper(); isUpdating = false; run.progress = 0; if !isNew { want = nil } }
+                guard isNew else { throw stuck }
+            }
+            do {
+                let made = try await Download.save(link, soundOnly: soundOnly, in: folder, helper: Download.helper(), progress: show)
+                await MainActor.run { want = nil }
+                return made
+            } catch let found as Download.Want {
+                await MainActor.run { want = updating ? nil : found }
+                throw updating ? stuck : CancellationError() as Error
+            }
+        }
     }
 }
 
