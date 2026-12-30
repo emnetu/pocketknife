@@ -273,6 +273,7 @@ A field that takes "2.5 MB" as people write it, with quick choices under it. A m
 
 ## The click test moves the pointer first, and gets one try
 Test clicks on "Keep One of Each" and Undo were sometimes lost. Pressed the instant the page appeared, with no pointer near, our button lost 7 of 12, and so did a bare SwiftUI button in a window with none of our code. After a fifth of a second it lost none of 12, and none of 12 when the pointer moved onto it first, as a hand does. The test now does that, and the second try is gone.
+A few presses were still lost. In shuffled blocks in a bare window, the gap since the last press decided it: 7% lost with presses close together, 0.25% a second apart. Event numbers made no difference. So the test holds each press for 70 milliseconds and leaves 1.2 seconds between them. That makes a run a few minutes longer.
 
 ## Organize My Mac proposes with numbers, and the app decides what's allowed
 The provider gets a numbered list of names, places, sizes, dates and kinds, 260 lines at most, and answers with numbers. Every change is then checked on its own: nothing it wasn't sent, nothing into or out of a project, no names like "Misc", nothing across iCloud or disks. What fails is left out and shown under "left out". One bad line doesn't spoil the plan.
