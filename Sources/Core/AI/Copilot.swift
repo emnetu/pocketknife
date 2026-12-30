@@ -43,7 +43,14 @@ public struct CopilotProvider: AIProvider {
         fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
         try process.run()
         let timer = Task { try await Task.sleep(for: .seconds(seconds)); process.terminate() }
-        defer { timer.cancel(); if process.isRunning { process.terminate() } }
+        defer {
+            timer.cancel()
+            // It writes its history on the way out, so wait for that before clearing it.
+            if process.isRunning { process.terminate() }
+            let end = Date.now + 3
+            while process.isRunning, .now < end { usleep(20_000) }
+            if process.isRunning { kill(process.processIdentifier, SIGKILL); process.waitUntilExit() }
+        }
         return try await withTaskCancellationHandler {
             try await Task.detached {
                 var chat = ACP(input: input.fileHandleForWriting, output: output.fileHandleForReading)

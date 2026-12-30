@@ -65,9 +65,9 @@ public enum Tools {
         tool("extract-text", "Extract Text", "From photos, scans and PDFs", .docs, [.image, .pdf], .apple, everywhere, verb: "Extract text"),
         tool("storage-explorer", "Storage Explorer", "See what’s filling the disk", .files, [.folder], .disk, [.menuBar, .window], verb: "Scan", .ready),
         tool("find-duplicates", "Find Duplicates", "Exact copies only", .files, [.folder], .disk, everywhere, verb: "Find duplicates", .ready),
-        tool("free-up-space", "Free Up Space", "Pick a target, review the list", .files, [], .ai, [.menuBar, .window], verb: "Find files"),
-        tool("screenshot-sweep", "Screenshot Sweep", "Clear out old screenshots", .files, [], .ai, [.menuBar, .window], verb: "Find screenshots"),
-        tool("ask", "Ask", "Say what you need", .files, [], .ai, [.menuBar, .window], verb: "Ask"),
+        tool("free-up-space", "Free Up Space", "Pick a target, review the list", .files, [], .ai, [.menuBar, .window], verb: "Find files", .ready),
+        tool("screenshot-sweep", "Screenshot Sweep", "Clear out old screenshots", .files, [], .ai, [.menuBar, .window], verb: "Find screenshots", .ready),
+        tool("ask", "Ask", "Say what you need", .files, [], .ai, [.menuBar, .window], verb: "Ask", .ready),
     ]
 
     public static let ready = all.filter { $0.status == .ready }

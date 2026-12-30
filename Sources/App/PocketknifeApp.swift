@@ -40,9 +40,12 @@ final class FloatingPanel: NSPanel {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if let i = CommandLine.arguments.firstIndex(of: "--snapshots"), CommandLine.arguments.count > i + 1 {
-            Snapshots.run(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
+            Snapshots.run(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]), only: CommandLine.arguments.count > i + 2 ? CommandLine.arguments[i + 2] : "")
             exit(0)
         }
+        #if DEBUG
+        if CommandLine.arguments.contains("--self-check") { Task { let code = await SelfCheck.run(); fflush(stdout); exit(code) }; return }
+        #endif
         Self.mark("launched")
         NSApp.servicesProvider = self
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -130,7 +133,10 @@ final class FloatingPanel: NSPanel {
             let made = NSWindow(contentRect: .init(x: 0, y: 0, width: 900, height: 620), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
             made.titlebarAppearsTransparent = true; made.titleVisibility = .hidden; made.title = AppInfo.name
             made.isReleasedWhenClosed = false; made.delegate = self
-            made.contentView = NSHostingView(rootView: WindowView().ignoresSafeArea().environmentObject(model))
+            let host = NSHostingView(rootView: WindowView().ignoresSafeArea().environmentObject(model))
+            // Long text would otherwise stretch the window to fit it.
+            host.sizingOptions = []; made.contentMinSize = .init(width: 780, height: 520)
+            made.contentView = host
             made.center(); made.setFrameAutosaveName("Main")
             window = made
         }

@@ -16,6 +16,8 @@ final class AppModel: ObservableObject {
     @Published var openTool: Tool?
     @Published var attached: [URL] = []
     @Published var attachedFromClipboard = false
+    /// Settings the next tool opens with, when Ask has already chosen them.
+    var presets: SettingValues = [:]
     @Published var category: ToolCategory?
     @Published var notice: String?
     /// Nil until macOS has answered.
@@ -52,6 +54,11 @@ final class AppModel: ObservableObject {
     func run(_ tool: Tool, _ files: [URL], _ settings: SettingValues = [:], to destination: Destination) -> Job? {
         do { return try queue.add(tool, inputs: files, settings: settings, destination: destination) }
         catch { notice = error.localizedDescription; return nil }
+    }
+
+    /// Merging is one job. Everything else is one for each file, so each can finish or fail alone.
+    func start(_ tool: Tool, _ files: [URL], _ settings: SettingValues, to destination: Destination) -> [Job] {
+        (tool.minimumFiles > 1 ? [files] : files.map { [$0] }).compactMap { run(tool, $0, settings, to: destination) }
     }
 
     /// Everything that starts from a selection comes through here: Finder, Services and the drop zone.

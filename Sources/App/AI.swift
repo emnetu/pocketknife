@@ -1,0 +1,108 @@
+import AppKit
+import Core
+import Registry
+import SwiftUI
+
+/// Which provider the person connected. Being signed in to a provider's tool isn't enough: nothing is sent until they connect it here.
+@MainActor final class AIModel: ObservableObject {
+    static let shared = AIModel()
+    @Published var statuses: [String: AIStatus] = [:]
+    @Published var signingIn: String?
+    @Published var problems: [String: String] = [:]
+    @AppStorage("aiProvider") private var chosen = ""
+    /// Previews and tests put a stand-in here.
+    var stand: AIProvider?
+
+    var provider: AIProvider? { stand ?? Providers.all.first { $0.id == chosen } }
+    func isChosen(_ provider: AIProvider) -> Bool { chosen == provider.id }
+
+    func refresh() async {
+        await withTaskGroup(of: (String, AIStatus).self) { group in
+            for provider in Providers.all { group.addTask { (provider.id, await provider.status()) } }
+            for await (id, status) in group { statuses[id] = status }
+        }
+    }
+    func use(_ provider: AIProvider) { chosen = provider.id }
+    func disconnect() { chosen = "" }
+    func signIn(_ provider: AIProvider) {
+        signingIn = provider.id; problems[provider.id] = nil
+        Task {
+            do {
+                try await provider.signIn()
+                statuses[provider.id] = await provider.status()
+                if case .signedIn = statuses[provider.id] { use(provider) }
+            } catch { problems[provider.id] = error.localizedDescription }
+            signingIn = nil
+            NSApp.activate()
+        }
+    }
+}
+
+extension AIProvider {
+    var tool: String { switch id { case "claude": "Claude Code"; case "chatgpt": "the Codex CLI"; default: "the GitHub Copilot CLI" } }
+    var guide: URL {
+        let pages = ["claude": "https://code.claude.com/docs/en/setup", "chatgpt": "https://developers.openai.com/codex/cli"]
+        return URL(string: pages[id] ?? "https://docs.github.com/copilot/how-tos/set-up/install-copilot-cli")!
+    }
+    var button: String { id == "copilot" ? "Sign in with GitHub" : "Sign in" }
+}
+
+struct AISettings: View {
+    @ObservedObject var ai = AIModel.shared
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.m) {
+            Text("Connect one to ask in plain words. You sign in on the provider’s own page, and \(AppInfo.name) never sees your password or a key.")
+                .font(Theme.Text.body).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
+            ForEach(Providers.all, id: \.id) { card($0) }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("What gets sent").font(Theme.Text.strong).foregroundStyle(Theme.ink)
+                Text("Ask sends your words and the names, kinds and sizes of files you attach. Free Up Space sends the names, folders, sizes and dates of up to 200 files. The contents of files are never sent, and every other tool works on this Mac alone.")
+                    .font(Theme.Text.small).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
+            }.padding(.top, 4)
+        }
+        .padding(Theme.Space.l).frame(width: 480, alignment: .topLeading).background(Theme.foam)
+        .task { if ai.stand == nil { await ai.refresh() } }
+    }
+
+    private func card(_ provider: AIProvider) -> some View {
+        let status = ai.statuses[provider.id], chosen = ai.isChosen(provider)
+        return HStack(spacing: Theme.Space.m) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(provider.name).font(Theme.Text.heading).foregroundStyle(Theme.ink)
+                Text(line(provider, status, chosen)).font(Theme.Text.small).foregroundStyle(ai.problems[provider.id] != nil ? Theme.alert : Theme.quiet).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            if ai.signingIn == provider.id { ProgressView().controlSize(.small) } else {
+                switch status {
+                case nil: ProgressView().controlSize(.small)
+                case .missing: Link("How to install", destination: provider.guide).buttonStyle(MainButton(primary: false))
+                case .signedOut: Button(provider.button) { ai.signIn(provider) }.buttonStyle(MainButton())
+                case .signedIn where chosen: Button("Disconnect") { ai.disconnect() }.buttonStyle(MainButton(primary: false))
+                case .signedIn: Button("Use \(provider.name)") { ai.use(provider) }.buttonStyle(MainButton())
+                }
+            }
+        }.padding(Theme.Space.m).card()
+    }
+
+    private func line(_ provider: AIProvider, _ status: AIStatus?, _ chosen: Bool) -> String {
+        if let problem = ai.problems[provider.id] { return problem }
+        if ai.signingIn == provider.id { return "Finish signing in on the page that opened." }
+        switch status {
+        case nil: return "Checking"
+        case .missing: return "Needs \(provider.tool), which isn’t installed."
+        case .signedOut: return "Signs in through \(provider.tool)."
+        case .signedIn(let who): return (chosen ? "Connected" : "Ready") + (who.map { ", as \($0)" } ?? ", through \(provider.tool)")
+        }
+    }
+}
+
+/// Opens Settings on the AI page.
+struct AISettingsLink: View {
+    var title = "Connect AI"
+    var primary = true
+    @AppStorage("settingsPage") private var page = "general"
+    var body: some View {
+        SettingsLink { Text(title) }.buttonStyle(MainButton(primary: primary))
+            .simultaneousGesture(TapGesture().onEnded { page = "ai"; NSApp.activate() })
+    }
+}

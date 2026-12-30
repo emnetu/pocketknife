@@ -13,6 +13,11 @@ public struct FoundFile: Equatable, Hashable, Sendable, Identifiable {
 
     public var id: String { path }
     public var url: URL { URL(fileURLWithPath: path) }
+
+    public init(path: String, size: Int64, disk: Int64, modified: Date, opened: Date, hardLinks: Int, inCloud: Bool, frees: Int64? = nil, family: UInt64? = nil) {
+        self.path = path; self.size = size; self.disk = disk; self.modified = modified; self.opened = opened
+        self.hardLinks = hardLinks; self.inCloud = inCloud; self.frees = frees; self.family = family
+    }
 }
 
 public struct FoundFolder: Equatable, Sendable {

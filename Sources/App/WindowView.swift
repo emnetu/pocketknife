@@ -12,6 +12,9 @@ struct WindowView: View {
             switch model.openTool {
             case let tool? where tool.id == "storage-explorer": StorageView(tool: tool)
             case let tool? where tool.id == "find-duplicates": DuplicatesView(tool: tool)
+            case let tool? where tool.id == "ask": AskView()
+            case let tool? where tool.id == "free-up-space": FreeUpView(tool: tool)
+            case let tool? where tool.id == "screenshot-sweep": SweepView(tool: tool)
             case let tool?: ToolView(tool: tool, queue: model.queue).id(tool.id)
             case nil: home
             }
@@ -28,7 +31,7 @@ struct WindowView: View {
                 tab("All", nil)
                 ForEach(ToolCategory.allCases.filter { c in model.tools.contains { $0.category == c } }, id: \.self) { tab($0.title, $0) }
                 Spacer()
-                TextField("Search", text: $text).textFieldStyle(.plain).font(Theme.Text.body).foregroundStyle(Theme.ink)
+                TextField("Ask or search", text: $text).onSubmit { if model.search(text).isEmpty { askInstead() } else { model.openTool = model.search(text).first; text = "" } }.textFieldStyle(.plain).font(Theme.Text.body).foregroundStyle(Theme.ink)
                     .padding(.horizontal, 10).frame(width: 150, height: 28).recess(radius: Theme.Radius.control)
             }.padding(.horizontal, Theme.Space.l).frame(height: 52)
             ScrollView {
@@ -36,7 +39,12 @@ struct WindowView: View {
                     Notice()
                     if model.finderEnabled == false { FinderStep() }
                     let shown = model.search(text).filter { model.category == nil || $0.category == model.category }
-                    if shown.isEmpty { Text("No tool matches “\(text)”.").font(Theme.Text.heading).foregroundStyle(Theme.quiet).frame(maxWidth: .infinity, minHeight: 200) }
+                    if shown.isEmpty {
+                        VStack(spacing: 10) {
+                            Text("No tool matches “\(text)”.").font(Theme.Text.heading).foregroundStyle(Theme.quiet)
+                            Button("Ask instead") { askInstead() }.buttonStyle(MainButton())
+                        }.frame(maxWidth: .infinity, minHeight: 200)
+                    }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 158, maximum: 230), spacing: 14)], spacing: 14) {
                         ForEach(shown) { tool in Tile(tool: tool) { model.openTool = tool } }
                     }
@@ -44,6 +52,8 @@ struct WindowView: View {
             }
         }
     }
+
+    private func askInstead() { AskModel.shared.ask(text, files: []); model.openTool = Tools.find("ask"); text = "" }
 
     private func tab(_ title: String, _ category: ToolCategory?) -> some View {
         let chosen = model.category == category
@@ -117,6 +127,7 @@ struct ToolView: View {
         .onAppear {
             values = tool.defaults
             if values["quality"] != nil { values["quality"] = .number(model.imageQuality) }
+            values.merge(model.presets) { $1 }; model.presets = [:]
             if files.isEmpty { add(model.attached); model.attached = [] }
         }
     }
@@ -195,9 +206,7 @@ struct ToolView: View {
     }
 
     private func start() {
-        // Merging is one job. Everything else is one for each file, so each can finish or fail alone.
-        let batches = tool.minimumFiles > 1 ? [files] : files.map { [$0] }
-        if batches.compactMap({ model.run(tool, $0, values, to: model.windowDestination) }).count == batches.count { files = [] }
+        if model.start(tool, files, values, to: model.windowDestination).count == (tool.minimumFiles > 1 ? 1 : files.count) { files = [] }
     }
 
     private func binding(_ setting: Setting) -> Binding<SettingValue> {
@@ -209,12 +218,13 @@ struct SettingControl: View {
     let setting: Setting
     let color: Color
     @Binding var value: SettingValue
+    var titled = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             switch setting.control {
             case .choice(let options):
-                Text(setting.title).font(Theme.Text.small).foregroundStyle(Theme.quiet)
+                if titled { Text(setting.title).font(Theme.Text.small).foregroundStyle(Theme.quiet) }
                 Flow {
                     ForEach(options, id: \.id) { option in
                         let chosen = value.text == option.id

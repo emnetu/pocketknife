@@ -51,9 +51,9 @@ public protocol AIProvider: Sendable {
 
 /// Stands in for a provider in tests and previews.
 public struct MockProvider: AIProvider {
-    public let id = "mock", name = "Preview"
+    public let id = "mock", name: String
     let answer: @Sendable (AIPrompt) throws -> String
-    public init(_ answer: @escaping @Sendable (AIPrompt) throws -> String) { self.answer = answer }
+    public init(name: String = "Claude", _ answer: @escaping @Sendable (AIPrompt) throws -> String) { self.name = name; self.answer = answer }
     public func status() async -> AIStatus { .signedIn(as: nil) }
     public func signIn() async throws {}
     public func reply(to prompt: AIPrompt) async throws -> Data { Data(try answer(prompt).utf8) }

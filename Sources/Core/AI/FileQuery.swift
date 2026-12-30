@@ -1,3 +1,4 @@
+import CoreServices
 import Foundation
 import Registry
 
@@ -65,12 +66,17 @@ public struct FileQuery: Codable, Equatable, Sendable {
         return true
     }
 
+    /// "lease" is a word in "Lease_2025.pdf" but only part of one in "Release notes.txt".
+    static func hasWord(_ word: String, in name: String) -> Bool {
+        name.range(of: "(?<![\\p{L}])" + NSRegularExpression.escapedPattern(for: word) + "(?![\\p{L}])", options: [.regularExpression, .caseInsensitive, .diacriticInsensitive]) != nil
+    }
+
     /// How many of the words are in the name or, for less, in the folder names.
     func score(_ file: IndexedFile) -> Double {
         let fold: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
         let name = (file.path as NSString).lastPathComponent
         return words.reduce(0) { sum, word in
-            sum + (name.range(of: word, options: fold) != nil ? 1 : file.path.range(of: word, options: fold) != nil ? 0.4 : file.textMatches ? 0.3 : 0)
+            sum + (Self.hasWord(word, in: name) ? 1 : name.range(of: word, options: fold) != nil ? 0.6 : file.path.range(of: word, options: fold) != nil ? 0.4 : file.textMatches ? 0.3 : 0)
         }
     }
 
@@ -121,56 +127,83 @@ public protocol FileFinder: Sendable {
 /// Asks macOS's own index, which stays on this Mac.
 public struct SpotlightFinder: FileFinder {
     public init() {}
-    public func files(for query: FileQuery) async throws -> [IndexedFile] { try await Search(query).run() }
+    public func files(for query: FileQuery) async throws -> [IndexedFile] {
+        try await Task.detached { try Self.search(query) }.value
+    }
 
-    @MainActor private final class Search {
-        private let search = NSMetadataQuery()
-        private let query: FileQuery
-        private var watcher: NSObjectProtocol?
-        private var done: CheckedContinuation<[IndexedFile], Error>?
-
-        init(_ query: FileQuery) { self.query = query }
-
-        func run() async throws -> [IndexedFile] {
-            var parts = [NSPredicate(format: "kMDItemFSSize > 0")]
-            if !query.words.isEmpty {
-                parts.append(NSCompoundPredicate(orPredicateWithSubpredicates: query.words.prefix(6).flatMap {
-                    [NSPredicate(format: "kMDItemFSName CONTAINS[cd] %@", $0), NSPredicate(format: "kMDItemTextContent CONTAINS[cd] %@", $0)]
-                }))
-            }
-            if let least = query.minMegabytes { parts.append(NSPredicate(format: "kMDItemFSSize >= %f", least * 1_000_000)) }
-            if query.kinds == [.screenshot] { parts.append(NSPredicate(format: "kMDItemIsScreenCapture == 1 OR kMDItemFSName BEGINSWITH 'Screenshot' OR kMDItemFSName BEGINSWITH 'Screen Shot' OR kMDItemFSName BEGINSWITH 'CleanShot'")) }
-            search.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: parts)
-            search.searchScopes = [query.folder]
-            return try await withCheckedThrowingContinuation { next in
-                done = next
-                watcher = NotificationCenter.default.addObserver(forName: .NSMetadataQueryDidFinishGathering, object: search, queue: .main) { [self] _ in MainActor.assumeIsolated { self.finish() } }
-                if !search.start() { end(.failure(Problem("Spotlight isn’t available, so files can’t be searched."))) }
-                Task { try? await Task.sleep(for: .seconds(20)); self.finish() }
-            }
+    /// In Spotlight's own query language. Anything typed is quoted, so it can only ever be text to look for.
+    static func text(_ query: FileQuery) -> String {
+        func quoted(_ word: String) -> String { word.replacingOccurrences(of: #"([\\"'*?])"#, with: #"\\$1"#, options: .regularExpression) }
+        var parts = ["kMDItemFSSize >= \(max(1, Int64((query.minMegabytes ?? 0) * 1_000_000)))"]
+        let words = query.words.prefix(6).map(quoted)
+        if !words.isEmpty {
+            // Any word in the name, or every word inside the file.
+            let names = words.map { "kMDItemFSName == \"*\($0)*\"cd" }, contents = words.map { "kMDItemTextContent == \"\($0)*\"cdw" }
+            parts.append("(" + names.joined(separator: " || ") + " || (" + contents.joined(separator: " && ") + "))")
         }
-
-        private func end(_ result: Result<[IndexedFile], Error>) {
-            if let watcher { NotificationCenter.default.removeObserver(watcher) }
-            watcher = nil
-            done?.resume(with: result); done = nil
+        if query.kinds == [.screenshot] {
+            parts.append("(kMDItemIsScreenCapture == 1 || " + ["Screenshot", "Screen Shot", "CleanShot", "SCR-"].map { "kMDItemFSName == \"\($0)*\"" }.joined(separator: " || ") + ")")
         }
+        return parts.joined(separator: " && ")
+    }
 
-        private func finish() {
-            guard done != nil else { return }
-            search.stop()
-            let limits = Limits.standard
-            var found: [IndexedFile] = []
-            for case let item as NSMetadataItem in search.results.prefix(20_000) {
-                guard let path = item.value(forAttribute: NSMetadataItemPathKey) as? String, limits.refusal(path) == nil, let size = item.value(forAttribute: NSMetadataItemFSSizeKey) as? Int64 else { continue }
-                let modified = item.value(forAttribute: NSMetadataItemFSContentChangeDateKey) as? Date ?? .distantPast
-                let added = item.value(forAttribute: "kMDItemDateAdded") as? Date ?? item.value(forAttribute: NSMetadataItemFSCreationDateKey) as? Date ?? modified
-                let used = item.value(forAttribute: NSMetadataItemLastUsedDateKey) as? Date ?? max(added, modified)
-                let name = (path as NSString).lastPathComponent
-                found.append(IndexedFile(path: path, size: size, added: added, modified: modified, lastUsed: used, isScreenshot: item.value(forAttribute: "kMDItemIsScreenCapture") as? Bool ?? false,
-                                         textMatches: !query.words.isEmpty && !query.words.contains { name.localizedCaseInsensitiveContains($0) }))
-            }
-            end(.success(found))
+    private static let wanted = [kMDItemFSSize, kMDItemFSContentChangeDate, kMDItemDateAdded, kMDItemLastUsedDate, "kMDItemIsScreenCapture" as CFString] as [CFString?]
+
+    private static func search(_ query: FileQuery) throws -> [IndexedFile] {
+        // Fetching the attributes with the query, not one by one afterwards, is what makes this quick.
+        guard let search = MDQueryCreate(nil, text(query) as CFString, wanted.compactMap { $0 } as CFArray, nil) else { throw Problem("That search couldn’t be understood.") }
+        MDQuerySetSearchScope(search, [query.folder.path] as CFArray, 0)
+        MDQuerySetMaxCount(search, 50_000)
+        guard MDQueryExecute(search, CFOptionFlags(kMDQuerySynchronous.rawValue)) else { throw Problem("Spotlight isn’t available, so files can’t be searched.") }
+        func value<T>(_ name: CFString, _ i: CFIndex, _: T.Type) -> T? {
+            MDQueryGetAttributeValueOfResultAtIndex(search, name, i).map { Unmanaged<AnyObject>.fromOpaque($0).takeUnretainedValue() } as? T
+        }
+        let limits = Limits.standard
+        return (0..<MDQueryGetResultCount(search)).compactMap { i in
+            // The path is the one thing Spotlight won't hand over in bulk.
+            guard let raw = MDQueryGetResultAtIndex(search, i), let path = MDItemCopyAttribute(Unmanaged<MDItem>.fromOpaque(raw).takeUnretainedValue(), kMDItemPath) as? String, limits.refusal(path) == nil, let size = value(kMDItemFSSize, i, NSNumber.self)?.int64Value else { return nil }
+            let modified = value(kMDItemFSContentChangeDate, i, Date.self) ?? .distantPast
+            let added = value(kMDItemDateAdded, i, Date.self) ?? modified
+            let name = (path as NSString).lastPathComponent
+            return IndexedFile(path: path, size: size, added: added, modified: modified, lastUsed: value(kMDItemLastUsedDate, i, Date.self) ?? max(added, modified),
+                               isScreenshot: value("kMDItemIsScreenCapture" as CFString, i, NSNumber.self)?.boolValue ?? false,
+                               textMatches: !query.words.isEmpty && !query.words.contains { name.localizedCaseInsensitiveContains($0) })
         }
     }
+}
+
+/// Walks one folder instead. Used when Spotlight is off, and in development to stay inside a folder of made-up files.
+public struct FolderFinder: FileFinder {
+    let root: URL?
+    let limits: Limits
+    public init(_ root: URL? = nil, limits: Limits = .standard) { self.root = root; self.limits = limits }
+
+    public func files(for query: FileQuery) async throws -> [IndexedFile] {
+        let folder = root ?? query.folder, limits = limits
+        return try await Task.detached {
+            let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey, .addedToDirectoryDateKey, .creationDateKey, .contentAccessDateKey]
+            guard let walk = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { throw Problem("That folder can’t be read.") }
+            var found: [IndexedFile] = []
+            while let url = walk.nextObject() as? URL {
+                guard let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true, let size = values.fileSize, size > 0, limits.refusal(url.path) == nil else { continue }
+                if let least = query.minMegabytes, Double(size) < least * 1_000_000 { continue }
+                let modified = values.contentModificationDate ?? .distantPast
+                let added = root == nil ? values.addedToDirectoryDate ?? modified : modified
+                found.append(IndexedFile(path: url.path, size: Int64(size), added: added, modified: modified, lastUsed: root == nil ? values.contentAccessDate ?? modified : modified))
+            }
+            return found
+        }.value
+    }
+}
+
+public enum Finders {
+    /// Spotlight, unless PK_FIXTURE names a folder to pretend is the whole Mac. That only works in debug builds.
+    public static let standard: FileFinder = fixture.map { FolderFinder($0) } ?? SpotlightFinder()
+    public static let fixture: URL? = {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["PK_FIXTURE"].map { URL(fileURLWithPath: $0, isDirectory: true) }
+        #else
+        nil
+        #endif
+    }()
 }

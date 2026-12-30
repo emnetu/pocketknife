@@ -5,15 +5,15 @@ import SwiftUI
 
 /// Draws every screen in light and dark without showing a window, for design review.
 @MainActor enum Snapshots {
-    static func run(to folder: URL) {
+    static func run(to folder: URL, only: String = "") {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let model = AppModel.shared
         let photo = NSImage(size: .init(width: 40, height: 30), flipped: false) { NSColor.systemTeal.setFill(); $0.fill(); return true }
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("Beach day.png")
         try? photo.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }?.write(to: file)
-        let disk = DiskSnapshots()
+        let disk = only.isEmpty ? DiskSnapshots() : nil
         for (name, look) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
-            func shoot(_ screen: String, _ size: NSSize?, _ view: some View) { save(view.environmentObject(model), size, look, folder.appendingPathComponent("\(screen)-\(name).png")) }
+            func shoot(_ screen: String, _ size: NSSize?, _ view: some View) { if screen.hasPrefix(only) { save(view.environmentObject(model), size, look, folder.appendingPathComponent("\(screen)-\(name).png")) } }
             model.finderEnabled = false; model.tools = Tools.ready
             shoot("home-now", .init(width: 900, height: 620), WindowView())
             model.finderEnabled = true; model.tools = Tools.all
@@ -27,10 +27,12 @@ import SwiftUI
                 shoot("tool-\(id)", .init(width: 900, height: 560), ToolView(tool: tool, queue: model.queue).background(Theme.foam))
             }
             shoot("tool-files", .init(width: 900, height: 560), ToolView(tool: Tools.find("convert-images")!, queue: model.queue, files: [file]).background(Theme.foam))
-            for (id, view) in [("storage-explorer", AnyView(disk.storage)), ("find-duplicates", AnyView(disk.duplicates)), ("confirm", AnyView(disk.confirm)), ("trashed", AnyView(disk.trashed))] {
+            if let disk { for (id, view) in [("storage-explorer", AnyView(disk.storage)), ("find-duplicates", AnyView(disk.duplicates)), ("confirm", AnyView(disk.confirm)), ("trashed", AnyView(disk.trashed))] {
                 shoot(id, .init(width: id == "confirm" ? 480 : 900, height: id == "confirm" ? 440 : id == "trashed" ? 160 : 620), view.background(Theme.foam))
-            }
+            } }
             shoot("settings", nil, SettingsView())
+            for (id, size, view) in AISnapshots.screens() { shoot(id, size, view.background(Theme.foam)) }
+            AskModel.shared.stop(); AIModel.shared.stand = nil
         }
         AppIcon.write(to: folder.appendingPathComponent("icon.png"))
         model.tools = Tools.ready
@@ -40,6 +42,7 @@ import SwiftUI
     private static func save(_ view: some View, _ size: NSSize?, _ look: NSAppearance.Name, _ url: URL) {
         let host = NSHostingView(rootView: view)
         host.appearance = NSAppearance(named: look)
+        if size != nil { host.sizingOptions = [] }
         host.frame.size = size ?? host.fittingSize
         let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.appearance = host.appearance; window.backgroundColor = .clear; window.isOpaque = false
@@ -109,5 +112,52 @@ struct AppIcon: View {
         confirm = AnyView(ConfirmRemoval(cleanup: asking))
         trashed = AnyView(CleanupResult(cleanup: done).padding())
         try? FileManager.default.removeItem(at: root)
+    }
+}
+
+/// Every AI card in each of its states, filled with made-up files and a stand-in provider.
+@MainActor private enum AISnapshots {
+    static func screens() -> [(String, NSSize?, AnyView)] {
+        let ai = AIModel.shared, ask = AskModel.shared
+        ai.stand = MockProvider { _ in "" }
+        ai.statuses = ["claude": .signedIn(as: nil), "chatgpt": .signedOut, "copilot": .missing]
+        func file(_ path: String, _ megabytes: Int64, _ days: Double) -> FoundFile {
+            let date = Date.now.addingTimeInterval(-days * 86_400)
+            return FoundFile(path: NSHomeDirectory() + "/" + path, size: megabytes * 1_000_000, disk: megabytes * 1_000_000, modified: date, opened: date, hardLinks: 1, inCloud: false, frees: nil)
+        }
+        let picked = [("Downloads/Xcode_16.dmg", 8_400, 240, "An installer you can download again."), ("Downloads/footage-export.zip", 6_100, 190, "A download not opened in 6 months."), ("Movies/Old exports/Draft 2.mov", 5_200, 400, "An export with a newer version beside it.")]
+            .map { Proposal(file: file($0.0, Int64($0.1), Double($0.2)), reason: $0.3, sure: true) }
+        let others = [("Movies/Wedding.mov", 12_000, 800, "A home video. Only you can say."), ("Documents/Archive 2023.zip", 2_300, 700, "Not opened in 2 years.")]
+            .map { Proposal(file: file($0.0, Int64($0.1), Double($0.2)), reason: $0.3, sure: false) }
+        let plan = FreeUpPlan(target: 18_000_000_000, picked: picked, others: others, by: "Claude")
+        let free = FreeUpModel(), review = FreeUpModel.review(plan)
+        free.state = .ready(review, FreeUpModel.note(plan))
+        let found = [("Downloads/Lease 2026.pdf", 2, 31), ("Documents/Home/Lease signed.pdf", 1, 40)].map { file($0.0, Int64($0.1), Double($0.2)) }.map { IndexedFile(path: $0.path, size: $0.size, added: $0.modified, modified: $0.modified, lastUsed: $0.opened) }
+        let photos = ["Beach.png", "Harbour.png"].map { URL(fileURLWithPath: NSHomeDirectory() + "/Desktop/" + $0) }
+        let cards: [(String, String, AskModel.State)] = [
+            ("found", "Find the lease I downloaded last month", .answer(.found("Your lease", found, byName: false))),
+            ("plan", "Clear out old installers", .answer(.plan("Old installers", "These can all be downloaded again.", Review([.init(title: "Old installers", items: picked)], removing: Set(picked.map(\.id)))))),
+            ("action", "Make these small enough to email", .answer(.action(Tools.find("convert-images")!, photos, ["format": .text("jpeg"), "quality": .number(0.6)], "JPEG at a lower quality is small enough to email."))),
+            ("question", "Make this smaller", .answer(.question("Smaller how?", ["Smaller file", "Fewer pixels", "Shorter clip"]))),
+            ("unsure", "Book me a flight", .answer(.unsure("I can find files, clear them out, or set up a tool."))),
+            ("nothing", "Find my llama photos", .answer(.nothing("No files match that."))),
+            ("working", "Find the lease", .working("Asking Claude")),
+            ("failed", "Find the lease", .failed("Claude says: You’ve hit your limit, which resets at 5 PM.", signIn: false)),
+        ]
+        /// Each card holds its own state, because the pictures are taken later.
+        func model(_ asked: String, _ state: AskModel.State) -> AskModel { let m = AskModel(); m.asked = asked; m.state = state; return m }
+        let sheet = LazyVGrid(columns: [GridItem(.fixed(312)), GridItem(.fixed(312)), GridItem(.fixed(312))], alignment: .leading, spacing: 14) {
+            ForEach(cards, id: \.0) { card in AnswerView(ask: model(card.1, card.2), compact: true).frame(maxHeight: .infinity, alignment: .top) }
+        }.padding()
+        ask.stop()
+        return [
+            ("ai-cards", .init(width: 990, height: 760), AnyView(sheet)),
+            ("ai-panel", nil, AnyView(PanelView(queue: AppModel.shared.queue, ask: model(cards[0].1, cards[0].2)) { _ in })),
+            ("ai-ask", .init(width: 900, height: 560), AnyView(AskView())),
+            ("ai-ask-answer", .init(width: 900, height: 560), AnyView(AskView(ask: model(cards[2].1, cards[2].2)))),
+            ("ai-free-up", .init(width: 900, height: 560), AnyView(FreeUpView(tool: Tools.find("free-up-space")!))),
+            ("ai-free-up-review", .init(width: 900, height: 560), AnyView(FreeUpView(tool: Tools.find("free-up-space")!, free: free))),
+            ("ai-settings", nil, AnyView(AISettings())),
+        ]
     }
 }

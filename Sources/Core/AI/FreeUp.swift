@@ -4,6 +4,7 @@ import Foundation
 public struct Proposal: Identifiable, Equatable, Sendable {
     public let file: FoundFile, reason: String
     public let sure: Bool
+    public init(file: FoundFile, reason: String, sure: Bool) { self.file = file; self.reason = reason; self.sure = sure }
     public var id: String { file.path }
 }
 
@@ -15,6 +16,7 @@ public struct FreeUpPlan: Equatable, Sendable {
     public let others: [Proposal]
     /// Who chose: a provider's name, or nil for the rules on this Mac.
     public let by: String?
+    public init(target: Int64, picked: [Proposal], others: [Proposal], by: String?) { self.target = target; self.picked = picked; self.others = others; self.by = by }
     public var total: Int64 { picked.reduce(0) { $0 + $1.file.size } }
     public var reachesTarget: Bool { total >= target }
 }

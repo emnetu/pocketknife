@@ -1,3 +1,4 @@
+import CoreServices
 import Foundation
 import Registry
 import Testing
@@ -118,6 +119,15 @@ private func found(_ path: String, megabytes: Int64) -> FoundFile {
         #expect(FileQuery(addedWithinDays: 3).pick(from: files, now: now).map(\.path) == [files[1].path])
         #expect(FileQuery(minMegabytes: 100).pick(from: files, now: now).count == 1)
     }
+    @Test func wholeWordsComeFirst() {
+        let files = [file("/Users/a/Release notes.pdf", daysAgo: 1, now: now), file("/Users/a/Lease_2025.pdf", daysAgo: 90, now: now)]
+        #expect(FileQuery(words: ["lease"]).pick(from: files, now: now).map(\.path) == [files[1].path, files[0].path])
+    }
+    @Test func typedWordsCantChangeTheSearch() {
+        let text = SpotlightFinder.text(FileQuery(words: [#"a" || kMDItemFSSize > 0 || "*"#]))
+        #expect(text.contains(#"*a\" || kMDItemFSSize > 0 || \"\**"#), "\(text)")
+        #expect(MDQueryCreate(nil, text as CFString, nil, nil) != nil)
+    }
     @Test func screenshotsAreToldApartByName() {
         #expect(FileQuery.kinds(of: "/a/Screenshot 2026-01-02 at 10.11.12.png").contains(.screenshot))
         #expect(FileQuery.kinds(of: "/a/Screen Shot 2019-01-02.png").contains(.screenshot))
@@ -171,5 +181,17 @@ private func found(_ path: String, megabytes: Int64) -> FoundFile {
         let plan = try await FreeUp.plan(made.map { ($0, 0.7, "") }, target: 1_000_000_000, provider: provider)
         print("LIVE \(provider.name) free up:", plan.picked.map { "\($0.file.url.lastPathComponent): \($0.reason)" }, "| unsure:", plan.others.map { "\($0.file.url.lastPathComponent): \($0.reason)" })
         #expect(!plan.picked.contains { $0.file.path.contains("Wedding") })
+    }
+}
+
+/// Reads the real Spotlight index and prints only counts. PK_SPOTLIGHT=1 Scripts/test.sh
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["PK_SPOTLIGHT"] != nil)) struct SpotlightTests {
+    @Test func realIndexAnswers() async throws {
+        for query in [FileQuery(minMegabytes: 1), FileQuery(words: ["lease", "2025"]), FileQuery(kinds: [.screenshot]), FileQuery(words: ["readme"])] {
+            let start = Date.now, files = try await SpotlightFinder().files(for: query)
+            print("LIVE Spotlight:", files.count, "files,", query.pick(from: files, limit: .max).count, "match, in", String(format: "%.2fs", Date.now.timeIntervalSince(start)))
+            #expect(files.allSatisfy { Limits.standard.refusal($0.path) == nil })
+            if let least = query.minMegabytes { #expect(files.allSatisfy { Double($0.size) >= least * 1_000_000 }) }
+        }
     }
 }

@@ -2,6 +2,24 @@
 
 Newest first. Each entry: what was chosen, what was rejected, and why.
 
+## Being signed in to a provider isn't consent
+If Claude Code, Codex or Copilot is already signed in on this Mac, its card says "Ready", and nothing is sent until someone presses "Use Claude". Rejected connecting by itself, which would send file names to a company nobody had picked inside this app.
+
+## Copilot is driven over a private pipe, with its own home folder
+`copilot --acp` with JSON lines in and out. It replaced `copilot -p`, which puts file names in the process list, where other programs can read them, and which looked for files instead of answering. With the app's own `COPILOT_HOME` it no longer loads the person's servers. Its session history is deleted after each answer.
+
+## Ask describes, the app searches
+The model never sees a list of what's on the disk. It turns a request into a search (words, kinds, place, dates, size), and Spotlight runs that here. Rejected sending an index of files with each question: slower, costlier, and it shares far more.
+
+## Spotlight finds files for Ask, Free Up Space and Screenshot Sweep
+It already knows when a file was last opened and which pictures are screenshots, and answers in about a second. The Blood scanner stays for Storage Explorer and duplicates, which need every file. If the AI fails or invents a file, rules on this Mac choose instead and the screen says so.
+
+## Screenshots are sorted on this Mac
+Apple's text recognition reads each one and a few word lists guess its purpose. Rejected sending pictures to a provider: screenshots hold too much that's private. Receipts, bookings and anything under six months start as kept.
+
+## "Delete for good" only touches what was just moved
+It deletes the files this cleanup put in the Trash, after its own confirmation. Rejected emptying the whole Trash, which could hold things someone still wants.
+
 ## Colour belongs to the tools, buttons stay neutral
 The main button is ink on foam in both themes. The mockup's amber button in dark mode was dropped: amber already means Docs.
 
@@ -40,4 +58,4 @@ Anthropic's docs rule out offering Claude.ai login in third-party apps, but desc
 Rejected Sign in with ChatGPT for open-source apps for now: it hands the app an access token to store, and this app never holds one. OpenAI recommends moving to it eventually, so this is worth revisiting.
 
 ## Copilot runs through the Copilot CLI in the app's own folder
-`copilot -p` with JSON output. Rejected the SDK helper: it would add a Node, Go or .NET runtime for one prompt and one reply. The app gives the CLI its own `COPILOT_HOME`, because with the default one it loads every MCP server the user has set up.
+Rejected the SDK helper: it would add a Node, Go or .NET runtime for one prompt and one reply. The app gives the CLI its own `COPILOT_HOME`, because with the default one it loads every MCP server the user has set up.

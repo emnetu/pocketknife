@@ -5,6 +5,8 @@ import SwiftUI
 struct PanelView: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject var queue: JobQueue
+    @ObservedObject var ask = AskModel.shared
+    @ObservedObject var ai = AIModel.shared
     var open: (Tool?) -> Void
     @State private var text = ""
     @State private var targeted = false
@@ -13,7 +15,11 @@ struct PanelView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.m) {
             field
-            if !text.isEmpty { results } else {
+            if !text.isEmpty { results } else if !ask.isIdle {
+                Text(ask.asked).font(Theme.Text.strong).foregroundStyle(Theme.quiet).lineLimit(2).padding(.horizontal, 2)
+                AnswerView(ask: ask, compact: true)
+                Notice()
+            } else {
                 if model.attached.isEmpty { favourites }
                 tray
                 Notice()
@@ -33,17 +39,31 @@ struct PanelView: View {
     }
 
     private var field: some View {
-        TextField("Find a tool", text: $text)
+        TextField("Ask, or find a tool", text: $text)
             .textFieldStyle(.plain).font(.system(size: 15)).foregroundStyle(Theme.ink).focused($typing)
-            .onSubmit { if let tool = model.search(text).first, !text.isEmpty { open(tool); text = "" } }
+            .onSubmit {
+                // A tool's name opens the tool. Anything else is a question.
+                if let tool = model.search(text).first(where: { $0.name.lowercased().hasPrefix(text.lowercased()) }), !text.isEmpty { open(tool); text = "" } else { send() }
+            }
             .padding(.horizontal, Theme.Space.m).frame(height: 40).card(11)
     }
+
+    private func send() { ask.ask(text, files: model.attached); text = "" }
 
     private var results: some View {
         let found = model.search(text)
         return VStack(alignment: .leading, spacing: 2) {
-            if found.isEmpty { Text("No tool matches “\(text)”.").font(Theme.Text.body).foregroundStyle(Theme.quiet).padding(Theme.Space.s) }
-            ForEach(found.prefix(6)) { tool in
+            Button { send() } label: {
+                HStack(spacing: 10) {
+                    CutoutView(id: "ask", color: Theme.color(.files), size: 30, surface: Theme.foam)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(ai.provider.map { "Ask \($0.name)" } ?? "Find files by name").font(Theme.Text.strong).foregroundStyle(Theme.ink)
+                        Text(ai.provider == nil ? "Stays on this Mac" : model.attached.isEmpty ? "Sends only these words" : "Sends these words and the file names").font(Theme.Text.small).foregroundStyle(Theme.quiet)
+                    }
+                    Spacer()
+                }.padding(6).contentShape(.rect)
+            }.buttonStyle(.plain)
+            ForEach(found.prefix(5)) { tool in
                 Button { open(tool); text = "" } label: {
                     HStack(spacing: 10) {
                         CutoutView(id: tool.id, color: Theme.color(tool.category), size: 30, surface: Theme.foam)

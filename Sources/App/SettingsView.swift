@@ -5,7 +5,15 @@ import SwiftUI
 
 struct SettingsView: View {
     @EnvironmentObject var model: AppModel
+    @AppStorage("settingsPage") private var page = "general"
     var body: some View {
+        TabView(selection: $page) {
+            general.tabItem { Label("General", systemImage: "gearshape") }.tag("general")
+            AISettings().tabItem { Label("AI", systemImage: "sparkles") }.tag("ai")
+        }
+    }
+
+    private var general: some View {
         Form {
             Section("Finder") {
                 LabeledContent("Right-click menu") {
