@@ -109,6 +109,18 @@ struct ToolScene: View {
                     Still(subject: .cactus, alone: true).frame(width: 150, height: 112).shadow(color: .black.opacity(0.35), radius: on ? 8 : 3, y: on ? 6 : 2).scaleEffect(on ? 1.08 : 1).offset(y: -2)
                 }
             }
+        case "upscale-image":
+            // Coarse on one side, sharp on the other. The line slides across as it's worked out.
+            ZStack {
+                let line = on ? 34.0 : 80
+                if look != nil {
+                    photo(128, 92).blur(radius: 5).clipShape(.rect(cornerRadius: 7, style: .continuous)); photo(128, 92).mask(alignment: .trailing) { Rectangle().frame(width: 144 - line).padding(-8) }
+                } else {
+                    Butterfly(blocks: 10).mask(alignment: .leading) { Rectangle().frame(width: line) }
+                    Butterfly().mask(alignment: .trailing) { Rectangle().frame(width: 160 - line) }.shadow(color: .black.opacity(0.2), radius: 4, y: 3)
+                }
+                Capsule().fill(.white).frame(width: 4, height: 116).shadow(color: .black.opacity(0.3), radius: 2).overlay { Circle().fill(.white).frame(width: 20, height: 20).overlay { big("chevron.left.chevron.right", 9) }.shadow(color: .black.opacity(0.25), radius: 2, y: 1).offset(y: 40) }.offset(x: line - 80)
+            }.frame(width: 160, height: 116).scaleEffect(0.87)
         case "resize-images":
             // The same shape, dragged in by its corner.
             ZStack(alignment: .bottomLeading) {
@@ -193,6 +205,36 @@ private struct Mosaic: View {
 }
 
 /// The pictures in our pictures. The pears belong to Convert Images, and each of the others has one or two tools of its own.
+/// One butterfly, drawn smoothly or in coarse blocks.
+struct Butterfly: View {
+    var blocks: Double?
+    private static let half: [(Path, Color)] = {
+        func color(_ r: Double, _ g: Double, _ b: Double) -> Color { Color(red: r, green: g, blue: b) }
+        func wing(_ grow: Double) -> Path {
+            var p = Path(); p.move(to: .init(x: 80, y: 52)); p.addCurve(to: .init(x: 152, y: 14), control1: .init(x: 92, y: 14), control2: .init(x: 138, y: -4)); p.addCurve(to: .init(x: 84, y: 64), control1: .init(x: 162, y: 44), control2: .init(x: 126, y: 70))
+            p.closeSubpath(); p.move(to: .init(x: 82, y: 60)); p.addCurve(to: .init(x: 128, y: 100), control1: .init(x: 122, y: 58), control2: .init(x: 146, y: 78)); p.addCurve(to: .init(x: 82, y: 68), control1: .init(x: 108, y: 120), control2: .init(x: 88, y: 96)); p.closeSubpath()
+            return grow == 0 ? p : p.union(p.strokedPath(.init(lineWidth: grow, lineJoin: .round)))
+        }
+        func dot(_ x: Double, _ y: Double, _ r: Double) -> Path { Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)) }
+        return [(wing(9), color(0.16, 0.12, 0.2)), (wing(0), color(0.98, 0.5, 0.12)), (dot(124, 30, 11), color(1, 0.8, 0.28)), (dot(108, 82, 8), color(1, 0.8, 0.28)), (dot(145, 18, 3), .white), (dot(147, 29, 2.4), .white), (dot(126, 98, 2.6), .white)]
+    }()
+    private static let body: [(Path, Color)] = {
+        let dark = Color(red: 0.16, green: 0.12, blue: 0.2)
+        var feelers = Path(); for side in [-1.0, 1] { feelers.move(to: .init(x: 80, y: 34)); feelers.addQuadCurve(to: .init(x: 80 + side * 20, y: 8), control: .init(x: 80 + side * 4, y: 14)) }
+        return [(feelers.strokedPath(.init(lineWidth: 3, lineCap: .round)), dark), (Path(roundedRect: CGRect(x: 75, y: 30, width: 10, height: 62), cornerRadius: 5), dark)]
+    }()
+    private static let parts = half + half.map { ($0.0.applying(.init(a: -1, b: 0, c: 0, d: 1, tx: 160, ty: 0)), $0.1) } + body
+    var body: some View {
+        Canvas { c, _ in
+            guard let blocks else { for (path, color) in Self.parts { c.fill(path, with: .color(color)) }; return }
+            for x in stride(from: 0.0, to: 160, by: blocks) { for y in stride(from: 0.0, to: 116, by: blocks) {
+                let middle = CGPoint(x: x + blocks / 2, y: y + blocks / 2)
+                if let color = Self.parts.last(where: { $0.0.contains(middle) })?.1 { c.fill(Path(CGRect(x: x, y: y, width: blocks + 0.4, height: blocks + 0.4)), with: .color(color)) }
+            } }
+        }.frame(width: 160, height: 116)
+    }
+}
+
 struct Still: View {
     enum Subject { case pear, face, night, cactus, citrus, fish, flower, boat, boatLater, balloonLow, balloon, balloonHigh }
     var subject = Subject.pear

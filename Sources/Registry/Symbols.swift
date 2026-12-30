@@ -11,7 +11,7 @@ extension Tool {
         "extract-audio": "waveform", "trim-audio": "scissors", "convert-audio": "music.note", "clean-audio": "waveform.badge.magnifyingglass",
         // Images
         "mark-up": "pencil.tip.crop.circle", "convert-images": "photo.on.rectangle.angled", "compress-images": "arrow.down.right.and.arrow.up.left", "remove-background": "person.and.background.dotted", "resize-images": "arrow.up.left.and.arrow.down.right",
-        "rotate-images": "rotate.right", "remove-metadata": "location.slash", "blur-faces": "face.dashed", "beautify-screenshot": "macwindow.on.rectangle", "watermark": "signature",
+        "upscale-image": "plus.magnifyingglass", "rotate-images": "rotate.right", "remove-metadata": "location.slash", "blur-faces": "face.dashed", "beautify-screenshot": "macwindow.on.rectangle", "watermark": "signature",
         "screenshot-sweep": "camera.viewfinder",
         // Documents
         "merge-pdfs": "doc.on.doc", "organize-pdf": "square.grid.2x2", "fill-sign": "signature", "redact": "eye.slash.fill", "images-to-pdf": "photo.on.rectangle", "pdf-to-images": "photo.stack", "convert-documents": "arrow.triangle.2.circlepath", "word-to-pdf": "doc.badge.arrow.up",
