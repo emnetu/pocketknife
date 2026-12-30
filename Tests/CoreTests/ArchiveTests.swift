@@ -77,6 +77,8 @@ private final class Once: @unchecked Sendable { private let lock = NSLock(); pri
 
 /// Something to do when a certain step is reached.
 private final class Bell: @unchecked Sendable { private let lock = NSLock(); private var kept: (@Sendable () -> Void)?; var act: (@Sendable () -> Void)? { get { lock.withLock { kept } } set { lock.withLock { kept = newValue } } }; func ring() { act?() } }
+/// What happened, in order.
+private final class Tally: @unchecked Sendable { private let lock = NSLock(); private var kept: [Bool] = []; var all: [Bool] { lock.withLock { kept } }; @discardableResult func add(_ one: Bool) -> Int { lock.withLock { kept.append(one); return kept.count } } }
 /// Work that stops itself at an exact point, so how busy the Mac is makes no difference.
 private enum Stopped {
     static func run<T: Sendable>(_ body: @escaping @Sendable (@escaping @Sendable () -> Void) async throws -> T) async throws -> T {
@@ -199,24 +201,56 @@ private enum Stopped {
     }
 
     /// Whenever the stop comes, the project is either where it was with nothing beside it, or archived whole and reported as that.
+    /// Every stop is given from inside the work, so none depends on how busy the Mac is.
     @Test func aStopNeverEndsHalfWay() async throws {
-        let p = try Place(), shop = try p.shop(), before = try p.picture(shop), old = try await p.look("shop"), code = p.home.appendingPathComponent("Code")
-        // Too late to turn back: it finishes, and says so.
-        let late = Bell(), bin = p.bin, archives = p.archives(trash: { url in late.ring(); let to = bin.appendingPathComponent(UUID().uuidString); try FileManager.default.moveItem(at: url, to: to); return to })
-        func isWhole(_ done: PutAway) throws -> Bool { try done.isInTrash && p.names(code) == ["shop.archived"] && p.names(p.mac.folder) == ["shop.aar"] && archives.list.all.map(\.id) == [done.id] && p.picture(done.inTrash) == before }
-        func isUntouched() throws -> Bool { try p.names(code) == ["shop"] && p.names(p.mac.folder).isEmpty && archives.list.all.isEmpty && p.picture(shop) == before }
-        let done = try await Stopped.run { stop in late.act = stop; return try await archives.archive(old, to: p.mac) }
-        #expect(try isWhole(done)); late.act = nil; try archives.undo(done); #expect(try isUntouched())
-        // And at moments spread from the first to well past the last.
-        let clock = ContinuousClock(), began = clock.now, whole = try await archives.archive(old, to: p.mac), took = clock.now - began; try archives.undo(whole)
-        var stopped = 0, finished = 0
-        for i in 0..<24 {
-            let work = Task { try await archives.archive(old, to: p.mac) }
-            try await Task.sleep(for: took * Double(i) / 16); work.cancel()
-            do { let done = try await work.value; finished += 1; #expect(try isWhole(done), "\(i)"); try archives.undo(done) } catch is CancellationError { stopped += 1 }
+        let p = try Place(), shop = try p.shop(), before = try p.picture(shop), old = try await p.look("shop"), code = p.home.appendingPathComponent("Code"), bin = p.bin, kept = p.mac.folder
+        let moving = Bell(), ready = Tally(), archives = p.archives(trash: { url in
+            // The original only ever leaves once its archive and its small file are in place.
+            if url.lastPathComponent == "shop" { ready.add(FileManager.default.fileExists(atPath: kept.path + "/shop.aar") && FileManager.default.fileExists(atPath: code.path + "/shop.archived")) }
+            moving.ring(); let to = bin.appendingPathComponent(UUID().uuidString); try FileManager.default.moveItem(at: url, to: to); return to
+        })
+        func isWhole(_ done: PutAway) throws -> Bool { try done.isInTrash && p.names(code) == ["shop.archived"] && p.names(kept) == ["shop.aar"] && archives.list.all.map(\.id) == [done.id] && p.picture(done.inTrash) == before }
+        func isUntouched() throws -> Bool { try p.names(code) == ["shop"] && p.names(kept).isEmpty && archives.list.all.isEmpty && p.picture(shop) == before }
+
+        // Every point where it says how far it is. A stop there is always in time, so it always counts.
+        let points = Tally(); try archives.undo(try await archives.archive(old, to: p.mac) { _, _ in points.add(true) }); #expect(points.all.count > 9)
+        for i in points.all.indices {
+            let seen = Tally()
+            await #expect(throws: CancellationError.self, "\(i)") { try await Stopped.run { stop in try await archives.archive(old, to: p.mac) { _, _ in if seen.add(true) == i + 1 { stop() } } } }
             #expect(try isUntouched(), "\(i)")
         }
-        #expect(stopped > 0, "stopped \(stopped), finished \(finished)"); print("STOPS \(stopped) stopped, \(finished) finished")
+        // Too late to turn back: it finishes, and says so.
+        let done = try await Stopped.run { stop in moving.act = stop; return try await archives.archive(old, to: p.mac) }
+        moving.act = nil; #expect(try isWhole(done))
+
+        // Bringing it back is the same: still archived whole, or back whole.
+        for i in 0..<400 {
+            let seen = Tally(), wasReached = Tally()
+            do {
+                _ = try await Stopped.run { stop in try await archives.restore(done.project) { _, _ in if seen.add(true) == i + 1 { wasReached.add(true); stop() } } }
+                #expect(wasReached.all.isEmpty, "The stop at \(i) was ignored"); #expect(i > 9); break
+            } catch is CancellationError { #expect(try isWhole(done), "\(i)") }
+        }
+        #expect(p.names(code) == ["shop"] && p.names(kept).isEmpty && archives.list.all.isEmpty); #expect(try p.picture(shop) == before)
+        let again = try await archives.archive(OldProject(project: old.project, weight: Weight.of(shop, kind: .node)), to: p.mac)
+        let back = try await Stopped.run { stop in moving.act = stop; return try await archives.restore(again.project) }
+        #expect(back.lastPathComponent == "shop" && p.names(code) == ["shop"] && p.names(kept).isEmpty && archives.list.all.isEmpty); #expect(try p.picture(shop) == before)
+        #expect(ready.all.count == 3 && ready.all.allSatisfy { $0 })
+    }
+
+    /// Stops from outside, whenever they happen to land. How many are in time depends on the Mac, so only the outcome is checked.
+    @Test func aStopFromOutsideNeverEndsHalfWay() async throws {
+        let p = try Place(), shop = try p.shop(), before = try p.picture(shop), old = try await p.look("shop"), code = p.home.appendingPathComponent("Code"), archives = p.archives()
+        for i in 0..<24 {
+            let work = Task { try await archives.archive(old, to: p.mac) }
+            try await Task.sleep(for: .milliseconds(i * 4)); work.cancel()
+            do {
+                let done = try await work.value
+                #expect(try done.isInTrash && p.names(code) == ["shop.archived"] && p.names(p.mac.folder) == ["shop.aar"] && archives.list.all.map(\.id) == [done.id] && p.picture(done.inTrash) == before, "\(i)")
+                try archives.undo(done)
+            } catch is CancellationError {}
+            #expect(try p.names(code) == ["shop"] && p.names(p.mac.folder).isEmpty && archives.list.all.isEmpty && p.picture(shop) == before, "\(i)")
+        }
     }
 
     @Test func aDamagedArchiveIsNeverTrusted() async throws {
