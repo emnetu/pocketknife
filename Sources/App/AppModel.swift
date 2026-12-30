@@ -34,6 +34,9 @@ final class AppModel: ObservableObject {
 
     /// Where results from the window go: the folder people picked, or a new dated one in Downloads.
     var windowDestination: Destination {
+        #if DEBUG
+        if let root = Finders.fixture { return .folder(root.appendingPathComponent("Results", isDirectory: true)) }
+        #endif
         if !resultsFolder.isEmpty { return .folder(URL(fileURLWithPath: resultsFolder, isDirectory: true)) }
         let day = Date().formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
         return .folder(URL.downloadsDirectory.appendingPathComponent("\(AppInfo.name) \(day)", isDirectory: true))
@@ -75,7 +78,7 @@ final class AppModel: ObservableObject {
             for file in files { run(tool, [file], settings, to: destination) }
         case .tool(let id):
             guard let tool = Tools.find(id) else { return }
-            if tool.runsInQueue { run(tool, files, to: destination) } else { attached = files; showTool(tool) }
+            if tool.runsInQueue { _ = start(tool, files, [:], to: destination) } else { attached = files; showTool(tool) }
         case .ask, .open:
             attached = files
             openTool = nil

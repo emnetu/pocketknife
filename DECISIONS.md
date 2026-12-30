@@ -2,6 +2,24 @@
 
 Newest first. Each entry: what was chosen, what was rejected, and why.
 
+## The recorder keeps everything apart until you save
+Screen, camera, microphone, Mac sound and pointer are separate files, and the edit is a small list beside them, so any zoom can change later. One drawing routine makes the preview, the saved video and the tests. Rejected burning zooms in while recording: it can't be undone and costs frames.
+
+## macOS's own picker chooses what to record
+The app only ever sees the screen or window you pick, and never needs a list of your open windows. Rejected a custom picker, which would look nicer but needs access to everything first.
+
+## Zooms grow around a fixed point
+The first version panned the picture and clamped it at the edges, and a test caught it jerking as it left an edge. Growing around one point inside the picture can't jerk or show a gap.
+
+## Word files go through Quick Look, then WebKit
+Quick Look keeps pictures, sizes and margins that the `textutil` converter drops. WebKit lays the pages out with scripts off and all network access blocked. Rejected bundling LibreOffice (hundreds of megabytes). For Markdown and HTML the app reads the .docx itself, because `textutil` loses headings.
+
+## A compressed file that isn't smaller is refused
+If the result saves less than 3%, the tool says so and saves nothing. Rejected quietly keeping it: people would swap a good file for a worse one.
+
+## Several PDF pages become one folder of pictures
+Rejected loose files, which would flood the folder a PDF sits in. Undo refuses to trash that folder if someone has since put their own files in it.
+
 ## Being signed in to a provider isn't consent
 If Claude Code, Codex or Copilot is already signed in on this Mac, its card says "Ready", and nothing is sent until someone presses "Use Claude". Rejected connecting by itself, which would send file names to a company nobody had picked inside this app.
 

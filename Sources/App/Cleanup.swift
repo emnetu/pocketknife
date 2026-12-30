@@ -41,7 +41,7 @@ import SwiftUI
     }
 }
 
-extension Int64 { var bytes: String { formatted(.byteCount(style: .file)) } }
+extension Int64 { var bytes: String { self == 0 ? "0 KB" : formatted(.byteCount(style: .file)) } }
 extension Int { func of(_ one: String) -> String { "\(formatted()) \(self == 1 ? one : one + "s")" } }
 
 struct ConfirmRemoval: View {
@@ -49,7 +49,7 @@ struct ConfirmRemoval: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.m) {
             Text("Move \(cleanup.files.count.of("file")) to the Trash?").font(Theme.Text.title).foregroundStyle(Theme.ink)
-            Text("\(cleanup.total.bytes) in all. The space comes back when the Trash is emptied\(cleanup.frees < cleanup.total ? ", at least \(cleanup.frees.bytes) of it. Some of these share storage with other files" : "").")
+            Text("\(cleanup.total.bytes) in all. The space comes back when the Trash is emptied\(cleanup.frees == 0 ? ", though these share storage with other files, so it may be very little" : cleanup.frees < cleanup.total ? ", at least \(cleanup.frees.bytes) of it. Some of these share storage with other files" : "").")
                 .font(Theme.Text.body).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
             ScrollView {
                 LazyVStack(spacing: 2) {

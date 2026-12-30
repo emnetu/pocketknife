@@ -68,10 +68,10 @@ struct MainButton: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(Theme.Text.strong)
-            .foregroundStyle(primary ? Theme.foam : Theme.ink)
+            .foregroundStyle(!enabled ? Theme.quiet : primary ? Theme.foam : Theme.ink)
             .padding(.horizontal, 14).frame(height: 30)
-            .background(primary ? Theme.ink : Theme.ink.opacity(0.09), in: .rect(cornerRadius: Theme.Radius.control, style: .continuous))
-            .opacity(enabled ? (configuration.isPressed ? 0.75 : 1) : 0.4)
+            .background(primary && enabled ? Theme.ink : Theme.ink.opacity(0.09), in: .rect(cornerRadius: Theme.Radius.control, style: .continuous))
+            .opacity(configuration.isPressed ? 0.75 : 1)
             .contentShape(.rect)
     }
 }

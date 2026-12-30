@@ -36,6 +36,13 @@ struct JobRow: View {
             Spacer(minLength: 4)
             if job.isActive { button("Cancel", "xmark") { model.queue.cancel(job) } }
             if job.canUndo {
+                if job.tool.id == "extract-text", let file = job.outputs.first?.url {
+                    button("Copy the text", "doc.on.doc") {
+                        guard let text = try? String(contentsOf: file, encoding: .utf8) else { return }
+                        NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string)
+                        model.notice = "The text is on the clipboard."
+                    }
+                }
                 button("Undo. Moves the new file to the Trash", "arrow.uturn.backward") {
                     do { try model.queue.undo(job) } catch { model.notice = error.localizedDescription }
                 }

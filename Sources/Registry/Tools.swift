@@ -53,7 +53,7 @@ public enum Tools {
              [Setting("format", "Save as", .choice([.init("mp4", "MP4"), .init("gif", "GIF")]), initial: .text("mp4")), Setting("size", "Size", .choice([.init("hd", "1080p"), .init("4k", "4K")]), initial: .text("hd"))], verb: "Record", .ready),
         tool("compress-video", "Compress Video", "Smaller files that look the same", .video, [.video], .ffmpeg, everywhere,
              [choice("size", "Aim for", ["same": "Same size picture", "small": "Up to 1080p", "tiny": "Up to 720p"]), Setting("compatible", "Plays on older devices", .toggle, initial: .flag(false))], verb: "Compress", .ready),
-        tool("convert-video", "Convert Video", "MP4, MOV, WebM or GIF", .video, [.video], .ffmpeg, [.menuBar, .window], [format([.mp4, .mov, .webm, .gif])], verb: "Convert", .ready),
+        tool("convert-video", "Convert Video", "MP4, MOV, WebM or GIF", .video, [.video], .ffmpeg, [.menuBar, .window], [format([.mp4, .mov, .gif, .mp3, .webm])], verb: "Convert", .ready),
         tool("video-to-gif", "Video to GIF", "A loop, ready to paste", .video, [.video], .ffmpeg, everywhere,
              [choice("width", "Width", ["480": "480", "720": "720", "1080": "1080"], first: "720"), choice("fps", "Frames a second", ["10": "10", "15": "15", "25": "25"], first: "15")], verb: "Make GIF", .ready),
         tool("extract-audio", "Extract Audio", "Save just the sound", .audio, [.video], .ffmpeg, everywhere, [format([.m4a, .mp3, .wav, .flac])], verb: "Extract", .ready),

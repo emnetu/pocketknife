@@ -16,6 +16,7 @@ import Registry
         guard let root = Finders.fixture, !FileManager.default.fileExists(atPath: root.path) else { print("FAIL set PK_FIXTURE to a folder that doesn’t exist yet"); return 1 }
         defer { try? FileManager.default.removeItem(at: root) }
         make(root)
+        if CommandLine.arguments.contains("--tools") { await tools(root); return failures == 0 ? 0 : 1 }
         await freeUp(root); await sweep(root); await ask(root); await record(root)
         return failures == 0 ? 0 : 1
     }
@@ -108,6 +109,58 @@ import Registry
         AIModel.shared.stand = nil
     }
 
+    /// Every conversion tool, started the way Finder does and the way the window does.
+    private static func tools(_ root: URL) async {
+        let model = AppModel.shared, box = root.appendingPathComponent("Originals"), out = root.appendingPathComponent("Results")
+        var files: [String: URL] = [:]
+        do {
+            try FileManager.default.createDirectory(at: box, withIntermediateDirectories: true)
+            func ffmpeg(_ name: String, _ arguments: [String]) async throws { let url = box.appendingPathComponent(name); files[url.pathExtension] = url; try await Helper.run(Helper.url("ffmpeg"), ["-nostdin", "-v", "error"] + arguments + [url.path]) }
+            try await ffmpeg("Clip.mov", ["-f", "lavfi", "-i", "testsrc2=s=1280x720:d=1:r=30,noise=alls=10:allf=t", "-f", "lavfi", "-i", "sine=d=1", "-c:v", "mpeg4", "-q:v", "2", "-c:a", "aac"])
+            try await ffmpeg("Song.wav", ["-f", "lavfi", "-i", "sine=d=1"])
+            func save(_ name: String, _ data: Data) throws { let url = box.appendingPathComponent(name); files[url.pathExtension] = url; try data.write(to: url) }
+            let mug = NSImage(size: .init(width: 900, height: 900), flipped: false) { r in
+                NSGradient(starting: .init(white: 0.92, alpha: 1), ending: .init(white: 0.78, alpha: 1))!.draw(in: r, angle: 90)
+                NSColor.systemRed.setFill(); NSBezierPath(roundedRect: .init(x: 280, y: 200, width: 300, height: 430), xRadius: 30, yRadius: 30).fill()
+                NSColor.systemRed.setStroke(); let handle = NSBezierPath(ovalIn: .init(x: 530, y: 320, width: 170, height: 200)); handle.lineWidth = 38; handle.stroke()
+                ("Best cup" as NSString).draw(at: .init(x: 320, y: 720), withAttributes: [.font: NSFont.boldSystemFont(ofSize: 64), .foregroundColor: NSColor.black])
+                return true
+            }
+            let bits = NSBitmapImageRep(data: mug.tiffRepresentation!)!
+            try save("Mug.jpg", bits.representation(using: .jpeg, properties: [.compressionFactor: 1])!); try save("Mug.png", bits.representation(using: .png, properties: [:])!)
+            try save("Notes.md", Data("# Notes\n\n- One\n- **Two**\n\n| A | B |\n| - | - |\n| 1 | 2 |\n".utf8))
+            let make = [("convert-documents", "md", "docx"), ("images-to-pdf", "png", "pdf")].compactMap { id, from, to in model.run(Tools.find(id)!, [files[from]!], id == "images-to-pdf" ? [:] : ["format": .text(to)], to: .folder(box)) }
+            await wait { make.allSatisfy { !$0.isActive } }
+            for job in make { guard let url = job.outputs.first?.url else { check(false, "Making samples: \(job.detail)"); return }; files[url.pathExtension] = url }
+        } catch { check(false, "Making samples: \(error)"); return }
+        let before = files.mapValues { try? Data(contentsOf: $0) }
+
+        // Finder: everything its menu offers for each file, and for several at once.
+        func finder(_ urls: [URL], _ label: String) async {
+            let menu = FileMenu(urls: urls)
+            for item in menu.convert.flatMap(\.items) + menu.actions {
+                guard case let action? = FileAction(item.action) else { check(false, "\(label): \(item.action) isn’t known"); continue }
+                if case .tool(let id) = action, Tools.find(id)?.runsInQueue != true { continue }
+                let known = Set(model.queue.jobs.map(\.id))
+                model.perform(item.action, on: item.paths)
+                let jobs = model.queue.jobs.filter { !known.contains($0.id) }
+                await wait { jobs.allSatisfy { !$0.isActive } }
+                check(!jobs.isEmpty && jobs.allSatisfy { $0.state == .done && $0.outputs.allSatisfy { exists($0.url) && $0.url.deletingLastPathComponent().path == urls[0].deletingLastPathComponent().path } }, "Finder, \(label), \(item.title): \(jobs.map(\.detail).joined(separator: "; "))")
+            }
+        }
+        for ext in ["mov", "wav", "jpg", "png", "md", "docx", "pdf"] { await finder([files[ext]!], files[ext]!.lastPathComponent) }
+        await finder([files["jpg"]!, files["png"]!, files["pdf"]!], "a mixed selection")
+
+        // The window: each tool with its own first settings, into a results folder.
+        for tool in Tools.ready where tool.runsInQueue {
+            let fit = files.values.filter { tool.accepts.contains(FileKind(url: $0)) }.sorted { $0.path < $1.path }
+            let jobs = model.start(tool, fit, tool.defaults, to: .folder(out))
+            await wait { jobs.allSatisfy { !$0.isActive } }
+            check(jobs.count == (tool.joins ? 1 : fit.count) && jobs.allSatisfy { $0.state == .done && $0.outputs.allSatisfy { exists($0.url) && $0.url.path.hasPrefix(out.path) } }, "Window, \(tool.name): \(jobs.map(\.detail).joined(separator: "; "))")
+        }
+        check(files.allSatisfy { (try? Data(contentsOf: $0.value)) == before[$0.key]! }, "No original changed")
+    }
+
     /// Everything after the camera and the screen: open a recording, change it, save it twice.
     private static func record(_ root: URL) async {
         let folder = root.appendingPathComponent("Recording test")
@@ -132,7 +185,7 @@ import Registry
         } catch { check(false, "Record Screen: \(error)") }
     }
 
-    private static func make(_ root: URL) {
+    static func make(_ root: URL) {
         func put(_ path: String, _ data: Data, daysAgo: Double) {
             let url = root.appendingPathComponent(path)
             try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)

@@ -38,7 +38,7 @@ struct WindowView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Space.l) {
                     Notice()
-                    if model.finderEnabled == false { FinderStep() }
+                    if model.finderEnabled == false, text.isEmpty { FinderStep() }
                     let shown = model.search(text).filter { model.category == nil || $0.category == model.category }
                     if shown.isEmpty {
                         VStack(spacing: 10) {

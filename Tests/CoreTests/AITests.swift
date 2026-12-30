@@ -195,3 +195,14 @@ private func found(_ path: String, megabytes: Int64) -> FoundFile {
         }
     }
 }
+
+/// Opens a Copilot session without asking anything, which costs nothing: PK_FREE=copilot
+@Suite struct CopilotFolderTests {
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["PK_FREE"] == "copilot")) func leavesNoHistory() async throws {
+        let status = await CopilotProvider().status()
+        print("LIVE copilot status", status)
+        try await Task.sleep(for: .seconds(3))
+        let home = CLI.support.appendingPathComponent("Copilot"), left = try FileManager.default.contentsOfDirectory(atPath: home.path)
+        #expect(!left.contains("session-state") && !left.contains("logs"), "\(left)")
+    }
+}

@@ -68,6 +68,10 @@ struct DuplicatesView: View {
     @StateObject var duplicates = DuplicatesModel()
     @EnvironmentObject var model: AppModel
 
+    private var freeing: String {
+        let total = duplicates.groups.reduce(0) { $0 + $1.frees }
+        return total == 0 ? "They share storage, so removing the extras tidies up but frees little." : "Removing the extras frees at least \(total.bytes)."
+    }
     var body: some View {
         VStack(spacing: 0) {
             ToolBar(title: tool.name) {
@@ -106,7 +110,7 @@ struct DuplicatesView: View {
                 HStack(alignment: .center) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(duplicates.extras.count == 1 ? "1 extra copy" : "\(duplicates.extras.count.formatted()) extra copies") in \(duplicates.groups.count.of("group"))").font(Theme.Text.title).foregroundStyle(Theme.ink)
-                        Text("Every file in a group is identical, byte for byte. Removing the extras frees at least \(duplicates.groups.reduce(0) { $0 + $1.frees }.bytes).").font(Theme.Text.body).foregroundStyle(Theme.quiet)
+                        Text("Every file in a group is identical, byte for byte. \(freeing)").font(Theme.Text.body).foregroundStyle(Theme.quiet)
                     }
                     Spacer()
                     Button("Keep one of each") { duplicates.resolve() }.buttonStyle(MainButton())

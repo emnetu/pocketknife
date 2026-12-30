@@ -21,6 +21,10 @@ final class FloatingPanel: NSPanel {
     private var status: NSStatusItem?
     private var panel: FloatingPanel?
     private var window: NSWindow?
+    #if DEBUG
+    var mainWindow: NSWindow? { window }
+    var menuPanel: NSPanel? { panel }
+    #endif
 
     /// Debug builds print how long after the process started each launch step was reached.
     static func mark(_ step: String) {
@@ -77,6 +81,9 @@ final class FloatingPanel: NSPanel {
             receive(CommandLine.arguments[i + 1], Array(CommandLine.arguments[(i + 2)...]))
             return
         }
+        #endif
+        #if DEBUG
+        if let i = CommandLine.arguments.firstIndex(of: "--click-through") { Task { let code = await ClickThrough.run(self, to: CommandLine.arguments.dropFirst(i + 1).first); fflush(stdout); exit(code) }; return }
         #endif
         if !model.welcomed { model.welcomed = true; showWindow(nil) }
     }
