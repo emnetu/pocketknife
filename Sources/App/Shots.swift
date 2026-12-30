@@ -120,6 +120,15 @@ import SwiftUI
             if only.hasPrefix("upscale"), let tool = Tools.find("upscale-image") {
                 ModelStore.place = folder.deletingLastPathComponent().appendingPathComponent("models")
                 ClickThrough.ready(); model.openTool = nil; await settle(0.3); model.openTool = tool; await settle(1.5); shoot(window, "upscale-empty-\(look)", folder); model.openTool = nil; await settle(0.3)
+                // The whole way through with a larger model that is already here.
+                if only == "upscale-true" {
+                    guard look == "light" else { return }
+                    model.attached = named("Koch"); model.openTool = tool; await settle(2); _ = await ClickThrough.click(window, "True to original"); await settle(0.5); shoot(window, "upscale-true-chosen", folder)
+                    _ = await ClickThrough.click(window, "Preview a Part"); await settle(9); shoot(window, "upscale-true-preview", folder)
+                    _ = await ClickThrough.click(window, "Upscale"); await settle(15); shoot(window, "upscale-true-during", folder)
+                    for _ in 0..<90 where model.queue.jobs.contains(where: \.isActive) { await settle(1) }
+                    await settle(2); shoot(window, "upscale-true-after", folder); return
+                }
                 for picture in ["Cheetah", "Large"] where !named(picture).isEmpty {
                     model.attached = named(picture); model.openTool = tool; await settle(2); shoot(window, "upscale-\(picture)-\(look)", folder)
                     if picture == "Cheetah" {

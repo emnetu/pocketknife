@@ -52,6 +52,7 @@ final class FloatingPanel: NSPanel {
             for phrase in CommandLine.arguments.dropFirst(at + 1) { print(phrase, "→", Finding.missing(phrase).map { "(no tool for \($0.wanted); nearest \($0.nearest.map(\.id)))" } ?? Finding.hits(phrase).prefix(6).map { $0.tool.id + ($0.settings["format"]?.text.map { " [\($0)]" } ?? "") }.joined(separator: ", ")) }
             exit(0)
         }
+        if Finders.fixture != nil, let own = UserDefaults(suiteName: "pk-checks") { own.removePersistentDomain(forName: "pk-checks"); Pace.store = own }
         if let i = CommandLine.arguments.firstIndex(of: "--shots") { let a = CommandLine.arguments; Task { await Shots.run(to: URL(fileURLWithPath: a[i + 1]), only: a.count > i + 2 ? a[i + 2] : ""); exit(0) }; return }
         if CommandLine.arguments.contains("--self-check") { Task { let code = await SelfCheck.run(); fflush(stdout); exit(code) }; return }
         #endif

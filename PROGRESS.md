@@ -29,11 +29,12 @@ Estimate at the start (29 December 2026, 6:20 PM): about three hours of working 
 | Batch Rename, Organize Downloads | 2 built |
 | Screenshot, Capture Text, Color Picker, Coordinate Picker, Record Audio, Web Page to PDF, Download Video, Media Info | 8 built, with the gaps listed below |
 | Three more AI features: Ask with nothing connected, names from what's inside a file, quiet suggestions in the menu bar | Built, all on this Mac |
+| Upscale Image: three models, downloads, preview, and models added from a link | Built, see below |
 | New design joined up, each tool clicked through | Done, in light and dark |
 | Contributing guide, packaging script, release steps, README text | Done. A fresh clone builds. `Scripts/package.sh` makes the disk image |
 | README screenshots and demo | Next: the design is in |
 
-That covers every job on the list of 102, in 86 tools. Some do two or three of the jobs, and the 14 developer tools are tabs of one Developer panel, as Thomas asked.
+That covers every job on the list of 102, in 86 tools. Upscale Image was added later and makes 87. Some do two or three of the jobs, and the 14 developer tools are tabs of one Developer panel, as Thomas asked.
 
 What was checked for the 79 new tools:
 
@@ -50,6 +51,22 @@ What was checked for the 79 new tools:
 - Screenshot and Capture Text ran with a stand-in for macOS's screenshot program. Coordinate Picker ran without covering the screen. Record Audio and Color Picker were only opened.
 - Web Page to PDF and Download Video were tested against a small web server on this Mac, never on a real site.
 - Blur Faces was tested on drawn faces only, not on a photo of a person.
+
+### Upscale Image
+
+Measured on this M3 Pro with 18 GB, with a browser and other apps open. "8K" is 1920 x 1080 made into 7680 x 4320.
+
+| Model | 4K | Most memory held | 8K | Most memory held |
+| --- | --- | --- | --- | --- |
+| Fast | about 4 s | 1.3 GB | 13 s | 2.2 GB |
+| True to original | 56 to 58 s | 7.3 GB | 219 s | 11.9 GB |
+| Most detail | 53 to 61 s | 6.1 GB | 232 s | 11.4 GB |
+
+- The 16 GB minimum was tested by locking away 2 GB of this Mac's 18. Both larger models still made 4K, in 57 and 55 seconds. No real 16 GB Mac has run them.
+- The largest results are turned down on a 16 GB Mac with a larger model, because they need nearly 12 GB.
+- Recommended for the larger two: an M3 Pro or faster. Slower Macs are told the time before the download, from the graphics power Apple publishes. Only this Mac was measured.
+- Tried on photos, two faces, text, code and a 720p screenshot. True to original and Most detail can change small letters: "Søn" became "San", and a shop sign turned to nonsense. Fast kept them, but made pale grey text darker. The app says to use Fast for text.
+- Models added from a link were read from ten real Hugging Face pages. One kind (RealPLKSR with DySample) was run and compared with the original program. An 8-bit SeedVR2 was recognised but not downloaded or run.
 
 ## Phase 1
 
@@ -88,6 +105,7 @@ Estimate at the start (29 December 2026): about two to three hours of working ti
 | Extract Audio, Convert Audio | Pass | Pass | Opens | Format, length, cover art, title |
 | Convert Images | Pass | Pass | Converts, then Undo | Every format opens again |
 | Compress Images | Pass | Pass | Opens | Smaller, same pixels, profile and resolution kept |
+| Upscale Image | Pass | Pass | Opens | Size, colour, transparency and metadata, then looked at beside the original |
 | Remove Background | Pass | Pass | Opens | Clear corner, solid subject (a drawn mug, not a real photo) |
 | Merge PDFs, Images to PDF, PDF to Images | Pass | Pass | Opens | Page order, size and rotation |
 | Convert Documents, Word to PDF | Pass | Pass | Opens | Headings, lists, tables, font and size, looked at by eye |

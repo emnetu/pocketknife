@@ -88,7 +88,7 @@ struct UpscaleView: View {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text((done ? run?.outputs.first : nil)?.lastPathComponent ?? url.lastPathComponent).font(.system(size: 14, weight: .semibold)).lineLimit(1).truncationMode(.middle)
-                    Text(trial.result != nil && !done && !active ? "A small part, at its final size" : [sizes[url].map(said), FileFacts.line(url)].compactMap { $0 }.joined(separator: ", ")).font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit()
+                    Text(trial.result != nil && !done && !active ? "A small part, at its final size" : [(done ? result(url, size) : sizes[url]).map(said), FileFacts.line((done ? run?.outputs.first : nil) ?? url)].compactMap { $0 }.joined(separator: ", ")).font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit()
                 }
                 Spacer()
                 if done { Button("Start Another") { files = [] } }
@@ -174,6 +174,7 @@ struct UpscaleView: View {
                 if !room { Text(chosen.tooLarge()).font(.system(size: 12)).foregroundStyle(Theme.alert).fixedSize(horizontal: false, vertical: true) }
                 else if ready, !going.isEmpty { HStack { Text("Takes").foregroundStyle(.secondary); Spacer(); Text(Self.about(seconds(chosen))).fontWeight(.medium).monospacedDigit() }.font(.system(size: 13)) }
                 else if !ready { Text("Download \(chosen.name) first.").font(.system(size: 12)).foregroundStyle(.secondary) }
+                if chosen.mayChangeText { Text("Can change small letters. For text or screenshots, use Fast.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
                 Button { start() } label: { Text(files.count > 1 && !going.isEmpty ? "Upscale \(going.count.of("picture").capitalized)" : "Upscale").frame(maxWidth: .infinity) }
                     .buttonStyle(.borderedProminent).controlSize(.extraLarge).keyboardShortcut(.defaultAction).disabled(!ready || !room || going.isEmpty)
             }

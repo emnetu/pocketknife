@@ -31,6 +31,8 @@ public struct UpscaleModel: Identifiable, Sendable, Equatable, Codable {
     public let cost: Cost
     public let licence: String, credit: String, page: String
 
+    /// The two larger kinds paint in detail that wasn't there, and small letters can come out as other letters.
+    public var mayChangeText: Bool { family != .realPLKSR }
     /// Whether it came from a link someone pasted.
     public var isAdded: Bool { id.hasPrefix("hf-") }
     public var isBuiltIn: Bool { files.allSatisfy { $0.address == nil } }
