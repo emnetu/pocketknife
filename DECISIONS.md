@@ -2,6 +2,21 @@
 
 Newest first. Each entry: what was chosen, what was rejected, and why.
 
+## Compress tools aim at a size, not a quality
+You type or pick a size and each file lands just under it. A megabyte is 1,000,000 bytes, as in Finder, which also keeps the result under any limit that counts in larger ones. Quality gives way first, then pixels, and the tool says so when pixels go. A PNG stays a PNG and an MP3 stays an MP3.
+
+## With several files, the size is for each one
+The control says "Each file lands just under this." Files already under it are left out and stay as they are. Rejected one total for all of them, because most limits are for a single file. Ask is the exception: "small enough to email" shares one 14 MB email between the files, since mail grows an attachment by about a third and iCloud Mail stops at 20 MB.
+
+## A size that would ruin the file is refused
+The tool says how small the file can go, offers that size, and saves nothing. Rejected going a little over, which nobody would notice until an upload fails, and going under at any cost, which leaves a film nobody can watch.
+
+## Compress in Finder needs no size
+One click has no room for a question, so it aims for the first round size at or below two thirds of the file and never gives up pixels. If that would show, it stops earlier. Rejected a fixed 10 MB, which does nothing for most photos and too much to a long film.
+
+## Compress Audio is a tool of its own
+Thomas asked for a target size for audio, and no tool made sound smaller. MP3 stays MP3. WAV, FLAC and the rest become M4A, because they can't go small, and the tool says so.
+
 ## The look: a drawing and a colour for every tool
 This replaces the fitted tray, which Thomas found ugly and hard to use. Each tool has one big object on a colour of its own, the same on its tile, its icon and its page, so it can be found without reading. Pictures are hardly ever shared: the pears are on Convert Images and nowhere else. The rest is ordinary macOS: sidebar, toolbar, system font and standard controls. Rejected one shared photo with small changes, because nine image tools looked the same at a glance.
 

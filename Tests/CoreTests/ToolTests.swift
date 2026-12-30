@@ -43,7 +43,7 @@ func bytes(_ url: URL) -> Int { (try? FileManager.default.attributesOfItem(atPat
     @Test func compressedVideoIsSmallerAndWhole() async throws {
         let f = try Fixture(), clip = f.folder.appendingPathComponent("Clip.mp4")
         try await FFmpeg.run(["-f", "lavfi", "-i", "testsrc2=s=1921x1201:d=2:r=30,noise=alls=12:allf=t,crop=1921:1201", "-f", "lavfi", "-i", "sine=d=2", "-c:v", "mpeg4", "-q:v", "2", FFmpeg.file(clip)])
-        for (settings, short, codec) in [(["size": .text("same")], 1200, "hevc"), (["size": .text("tiny"), "compatible": .flag(true)], 720, "h264")] as [(SettingValues, Int, String)] {
+        for (settings, short, codec) in [([:], 1200, "hevc"), (["compatible": .flag(true)], 1200, "h264")] as [(SettingValues, Int, String)] {
             let job = try await finish("compress-video", [clip], settings)
             #expect(job.state == .done, "\(job.state)")
             let file = try made(job), media = try await Media.read(file)
@@ -110,15 +110,12 @@ func bytes(_ url: URL) -> Int { (try? FileManager.default.attributesOfItem(atPat
 
     @Test func screenshotsKeepTheirPixelsAndColours() async throws {
         let f = try Fixture(), shot = try f.photo("Shot.png", .png, grain: 0)
-        let job = try await finish("compress-images", [shot], ["quality": .number(0.7)])
+        let job = try await finish("compress-images", [shot], [:])
         #expect(job.state == .done, "\(job.state)")
         let file = try made(job), info = Pictures.properties(try Pictures.open(file))
         #expect(bytes(file) < bytes(shot)); #expect(try size(file) == [900, 600])
         #expect(info[kCGImagePropertyDPIWidth] as? Int == 144); #expect((info[kCGImagePropertyProfileName] as? String)?.contains("P3") == true)
         let changed = try PNG.difference(shot, file); #expect(changed < 0.013)
-        // At the top setting nothing visible may change at all.
-        let best = try await finish("compress-images", [shot], ["quality": .number(0.95)])
-        if best.state == .done { let changed = try PNG.difference(shot, made(best)); #expect(changed < 0.002) }
     }
 
     @Test func clearPNGStaysClear() async throws {

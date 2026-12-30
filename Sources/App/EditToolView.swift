@@ -191,7 +191,8 @@ struct TrimEditor: View {
 
 struct PlayerView: NSViewRepresentable {
     let player: AVPlayer
-    func makeNSView(context: Context) -> AVPlayerView { let view = AVPlayerView(); view.controlsStyle = .none; view.player = player; return view }
+    var controls = AVPlayerViewControlsStyle.none
+    func makeNSView(context: Context) -> AVPlayerView { let view = AVPlayerView(); view.controlsStyle = controls; view.player = player; return view }
     func updateNSView(_ view: AVPlayerView, context: Context) {}
 }
 

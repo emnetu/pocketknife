@@ -14,6 +14,10 @@ public final class Job: ObservableObject, Identifiable {
     @Published public internal(set) var state = State.waiting
     @Published public internal(set) var progress = 0.0
     @Published public internal(set) var outputs: [Output] = []
+    /// What else changed in each result, when that isn't plain from the file.
+    public internal(set) var notes: [String] = []
+    /// The smallest target that would work, in megabytes, when the one asked for couldn't be reached.
+    public internal(set) var least: Double?
     var task: Task<Void, Never>?
 
     init(tool: Tool, inputs: [URL], settings: SettingValues, destination: Destination) {
@@ -102,10 +106,12 @@ public final class JobQueue: ObservableObject {
                 outputs.append(try Output(Placer.place(item.file, in: folder, name: item.name, extension: item.file.pathExtension)))
                 job.outputs = outputs
             }
+            job.notes = made.compactMap(\.note)
             job.progress = 1
             job.state = .done
         } catch {
             guard job.state != .cancelled else { return }
+            job.least = (error as? CantReach)?.least
             job.state = error is CancellationError ? .cancelled : .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
         }
     }

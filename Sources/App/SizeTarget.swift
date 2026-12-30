@@ -8,7 +8,9 @@ struct SizeTarget: View {
     @Binding var bytes: Int64?
     /// How big it is now, when there's one file, or the biggest of several.
     var original: Int64?
-    /// In bytes. Three fit on a line in the settings column.
+    /// There are several files, and the size is for each of them.
+    var several = false
+    /// In bytes. Three fit on a line in the settings column, so six make two.
     var picks: [Int64] = [10_000_000, 25_000_000, 50_000_000]
     @State private var words = ""
     @FocusState private var typing: Bool
@@ -23,7 +25,7 @@ struct SizeTarget: View {
                 .background(Theme.field, in: .rect(cornerRadius: 10, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(typing ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Theme.edge), lineWidth: typing ? 2 : 1) }
                 .accessibilityLabel(title).accessibilityHint("Type a size, such as 2.5 MB")
-            HStack(spacing: 6) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
                 ForEach(picks, id: \.self) { pick in
                     let on = bytes == pick
                     Button { bytes = pick; words = SizeWords.say(pick); typing = false } label: {
@@ -33,7 +35,7 @@ struct SizeTarget: View {
                     }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
-            Text(note).font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit().fixedSize(horizontal: false, vertical: true).contentTransition(.opacity)
+            if let note { Text(note).font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit().fixedSize(horizontal: false, vertical: true).contentTransition(.opacity) }
         }
         .onAppear { if let bytes { words = SizeWords.say(bytes) } }
         .onChange(of: words) { _, now in let read = SizeWords.bytes(now); if read != bytes { bytes = read } }
@@ -42,9 +44,10 @@ struct SizeTarget: View {
     }
     /// "2.5mb" becomes "2.5 MB" once they've finished with it.
     private func tidy() { if let bytes { words = SizeWords.say(bytes) } }
-    private var note: String {
+    private var note: String? {
         guard let bytes else { return words.isEmpty ? "Type a size, or pick one." : "Type a size like 2.5 MB or 800 KB." }
-        guard let original, original > 0 else { return "It lands just under this." }
+        guard let original, original > 0 else { return nil }
+        if several { return bytes >= original ? "They’re all smaller than this already." : "Each file lands just under this." }
         if bytes >= original { return "It’s already smaller, at \(SizeWords.say(original))." }
         return "From \(SizeWords.say(original)), about \(max(1, Int((1 - Double(bytes) / Double(original)) * 100)))% smaller."
     }

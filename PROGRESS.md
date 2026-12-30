@@ -35,7 +35,7 @@ Estimate at the start (29 December 2026, 6:20 PM): about three hours of working 
 | README screenshots | Done in the new design, with made-up files and sample pictures drawn for this |
 | README demo, made with our own recorder | Waiting for one real recording |
 
-That covers every job on the list of 102, in 86 tools. Upscale Image was added later and makes 87. Some do two or three of the jobs, and the 14 developer tools are tabs of one Developer panel, as Thomas asked.
+That covers every job on the list of 102, in 86 tools. Upscale Image and Compress Audio were added later and make 88. Some do two or three of the jobs, and the 14 developer tools are tabs of one Developer panel, as Thomas asked.
 
 What was checked for the 79 new tools:
 
@@ -105,6 +105,7 @@ Estimate at the start (29 December 2026): about two to three hours of working ti
 
 | Tool | Tests | Finder request | Window, by click | Result checked |
 | --- | --- | --- | --- | --- |
+| Compress Video, Compress Audio, Compress Images, Compress PDF at a chosen size | Pass | Pass | Opens | Just under the size, original untouched, length, sound, words, colours, turned photos |
 | Compress Video, Convert Video, Video to GIF | Pass | Pass | Opens | Size, codec, length, frame count |
 | Extract Audio, Convert Audio | Pass | Pass | Opens | Format, length, cover art, title |
 | Convert Images | Pass | Pass | Converts, then Undo | Every format opens again |
@@ -122,7 +123,7 @@ Estimate at the start (29 December 2026): about two to three hours of working ti
 
 ### How to run the checks
 
-- `Scripts/test.sh`: 231 tests, side by side. Four are skipped unless asked for, because they use a real subscription, sign-in, Spotlight index or a lot of data. Each has been run and passed for Claude and Copilot.
+- `Scripts/test.sh`: 280 tests, side by side. Four are skipped unless asked for, because they use a real subscription, sign-in, Spotlight index or a lot of data. Each has been run and passed for Claude and Copilot.
 - `PK_FIXTURE=$PWD/build/Check build/Pocketknife.app/Contents/MacOS/Pocketknife --self-check`: the AI tools and recorder, start to finish. Add `--tools` for every conversion, or `--screens` for the tools with a screen of their own.
 - The same with `--click-through FOLDER`: the app clicks its own window and panel, and saves a picture of each step.
 
@@ -134,6 +135,6 @@ All of them work on files they make themselves, in a folder that must not exist 
 - The first launch after each rebuild can take over 8 seconds while macOS checks the new binary. Later launches were ready in 0.6 to 1.4 seconds.
 - macOS took 2.5 to 4.5 seconds to say whether the Finder extension is on. That check runs in the background.
 - Word to PDF uses macOS's own reading of the file. Headers, footers and automatic page numbers don't come through, and table columns can be narrower than in Word.
-- Compress Images can't reduce the colours of a PNG with soft transparent edges, so those shrink less.
+- Compress Images can't reduce the colours of a PNG with soft transparent edges, so those lose pixels sooner to reach a small size.
 - A click sent within a fifth of a second of a page appearing, before the pointer has moved, can be lost. SwiftUI's own buttons do the same. It was seen with made-up clicks only, never with a real mouse.
 - Not clicked by a test: the Services menu, the keyboard shortcut, drag and drop, and the sign-in buttons.

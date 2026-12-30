@@ -184,7 +184,7 @@ extension AppModel {
     func take(_ step: NextStep) {
         guard let tool = Tools.find(step.tool) else { return }
         attachedFromClipboard = false
-        begin(tool, step.files, step.settings.filter { id, _ in tool.settings.contains { $0.id == id } }, now: step.startsAtOnce)
+        begin(tool, step.files, step.settings, now: step.startsAtOnce)
         showTool(tool)
     }
     /// Opens a tool with files in it, and starts it if there's nothing left to choose.

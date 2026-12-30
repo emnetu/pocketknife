@@ -101,9 +101,7 @@ import Testing
         #expect(Set(steps.map(\.kind)) == Set(NextStep.Kind.allCases), "\(steps.map(\.title))")
         for step in steps {
             let tool = try #require(Tools.find(step.tool)); #expect(NextSteps.tools.contains(step.tool)); #expect(tool.takes(step.files.map(FileKind.init(url:))), "\(step.title)")
-            // Before the target size setting lands, the shrink step opens with the tool's own choice.
-            let settings = step.settings.filter { id, _ in tool.settings.contains { $0.id == id } }; #expect(settings.count == step.settings.count || step.kind == .shrink)
-            #expect(throws: Never.self, "\(step.title)") { _ = try tool.checked(settings) }
+            #expect(throws: Never.self, "\(step.title)") { _ = try tool.checked(step.settings) }
             #expect([.apple, .ffmpeg].contains(tool.engine) && tool.runsInQueue, "\(step.title) runs on this Mac")
         }
     }

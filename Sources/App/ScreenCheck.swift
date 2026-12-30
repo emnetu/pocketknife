@@ -416,12 +416,11 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         // Every card sets up its tool with the right files and settings, and nothing runs until the tool does.
         for step in recents.steps {
             model.take(step)
-            let set = Tools.find(step.tool).map { t in step.settings.filter { id, _ in t.settings.contains { $0.id == id } } }
-            check(model.openTool?.id == step.tool && model.attached == step.files && model.presets == set && model.startsAtOnce == step.startsAtOnce && model.queue.jobs.isEmpty, "Next steps: \(step.title) opens \(step.tool) with \(step.name)")
+            check(model.openTool?.id == step.tool && model.attached == step.files && model.presets == step.settings && model.startsAtOnce == step.startsAtOnce && model.queue.jobs.isEmpty, "Next steps: \(step.title) opens \(step.tool) with \(step.name)")
             model.openTool = nil; model.attached = []; model.presets = [:]; model.startsAtOnce = false
         }
         // The size on the card is the size the tool opens with, and it waits for Run.
-        if let slack = recents.steps.first(where: { $0.kind == .shrink }), Tools.find(slack.tool)?.settings.contains(where: { $0.id == "target" }) == true {
+        if let slack = recents.steps.first(where: { $0.kind == .shrink }) {
             window.contentView = CheckHost(rootView: AnyView(WindowView().environmentObject(model))); try? await Task.sleep(for: .milliseconds(400)); model.take(slack)
             // Home's card says 1 GB too, so it has to be gone first.
             var left = true; for _ in 0..<60 where left { try? await Task.sleep(for: .milliseconds(50)); left = words(window).contains { $0.contains("Slack") } }

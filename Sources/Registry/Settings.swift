@@ -38,6 +38,8 @@ public struct Setting: Sendable, Identifiable {
         case toggle
         /// Words the person types. The AI can fill in ordinary ones, never a secret.
         case words(hint: String, secret: Bool = false)
+        /// How big each file may be in megabytes, with the sizes people pick most. 0 lets the app choose.
+        case size(picks: [Double])
         /// What someone did in the tool's own editor. Never shown as a setting, and never offered to the AI.
         case edits
     }
@@ -55,6 +57,7 @@ public struct Setting: Sendable, Identifiable {
         case (.range(let range, _, _), .number(let v)): v.isFinite && range.contains(v)
         case (.toggle, .flag): true
         case (.words, .text(let v)): v.count <= 200 && !v.contains(where: \.isNewline)
+        case (.size, .number(let v)): v == TargetSize.automatic || TargetSize.range.contains(v)
         case (.edits, .text(let v)): v.utf8.count <= 4_000_000
         default: false
         }
