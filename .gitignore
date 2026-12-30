@@ -1,0 +1,8 @@
+.build/
+build/
+DerivedData/
+Vendor/ffmpeg/bin/
+.DS_Store
+*.xcuserstate
+.swiftpm/
+Blood/target/
