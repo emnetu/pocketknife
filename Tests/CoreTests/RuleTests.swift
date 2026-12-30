@@ -336,9 +336,12 @@ struct RulesHome {
     @Test func stoppingInTheMiddleHoldsOnUntilItsDone() async throws {
         final class Gate: @unchecked Sendable { private let lock = NSLock(); private var _asked = false, _open = false; var asked: Bool { get { lock.withLock { _asked } } set { lock.withLock { _asked = newValue } } }; var open: Bool { get { lock.withLock { _open } } set { lock.withLock { _open = newValue } } } }
         let r = try await RulesHome(), gate = Gate(), reply = RulesHome.answering(["lease.pdf": ("Documents/Leases", true, [])])
-        r.box.answer = { prompt in gate.asked = true; let end = Date.now + 60; while !gate.open, .now < end { usleep(5_000) }; return try reply(prompt) }
-        try await r.runner.keep(r.tidy()); try r.f.put("Home/Downloads/lease.pdf"); await r.runner.start(); #expect(try await until { gate.asked })
-        await r.runner.stop(); let other = await second(r); await other.start(); #expect(await other.state.trouble?.contains("Another copy") == true, "The first one is still busy")
+        // It waits without holding on to a thread, or it would slow down every other test.
+        struct Slow: AIProvider { let id = "mock", name = "Claude", gate: Gate, reply: @Sendable (AIPrompt) throws -> String; func status() async -> AIStatus { .signedIn(as: nil) }; func signIn() async throws {}
+            func reply(to prompt: AIPrompt) async throws -> Data { gate.asked = true; while !gate.open { await Task.detached { try? await Task.sleep(for: .milliseconds(20)) }.value }; return Data(try reply(prompt).utf8) } }
+        r.box.answer = reply; var setup = RulesHome.setup(r.f, r.home, r.bin, r.limits, r.box, 0); setup.provider = { Slow(gate: gate, reply: reply) }; let first = RuleRunner(setup)
+        try await first.keep(r.tidy()); try r.f.put("Home/Downloads/lease.pdf"); await first.start(); defer { gate.open = true }; #expect(try await until { gate.asked })
+        await first.stop(); let other = await second(r); await other.start(); #expect(await other.state.trouble?.contains("Another copy") == true, "The first one is still busy")
         gate.open = true; #expect(try await until { r.has("Documents/Leases/lease.pdf") }); #expect(try await until { await other.state.trouble == nil })
         try await Task.sleep(for: .milliseconds(400)); #expect(await other.deeds().count == 1 && r.box.failed.isEmpty); await other.stop()
     }
