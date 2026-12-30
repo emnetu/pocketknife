@@ -95,6 +95,7 @@ struct AISettings: View {
     @ObservedObject var ai = AIModel.shared
     /// What gets sent, feature by feature, for whoever wants to read it.
     @State var open = false
+    @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
         Form {
             Section { ProviderRows() } header: {
@@ -108,7 +109,11 @@ struct AISettings: View {
                 }.frame(maxWidth: 400).frame(maxWidth: .infinity).padding(.top, 6).padding(.bottom, 12).accessibilityElement(children: .combine)
             } footer: { Text("You sign in on the provider’s own page. \(AppInfo.name) never sees your password or a key.").font(.system(size: 11.5)).foregroundStyle(.secondary) }
             Section {
-                DisclosureGroup("What gets sent", isExpanded: $open) {
+                // The whole line opens it. A disclosure group only answers to its small arrow.
+                Button { withAnimation(still ? nil : Theme.quick) { open.toggle() } } label: {
+                    HStack { Text("What gets sent"); Spacer(); Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary).rotationEffect(.degrees(open ? 90 : 0)) }.contentShape(.rect)
+                }.buttonStyle(.plain).accessibilityLabel("What gets sent").accessibilityValue(open ? "Open" : "Closed")
+                if open {
                     ForEach(AIUse.allCases) { use in fact(use.name, use.sends) { if let tool = use.tool { ToolIcon(tool, size: 26) } } }
                     fact("Everything else", "Nothing. No other tool sends anything to a provider.") { Image(systemName: "lock.fill").font(.system(size: 14)).foregroundStyle(.secondary) }
                 }
