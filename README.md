@@ -14,6 +14,8 @@ Built with Swift and Blood. Open source, no account, no analytics, no paid tier.
 - **Screen recordings that look finished.** Smooth zooms on your clicks, a camera bubble and a clean background.
 - **Free up space.** Say how much you need. Pocketknife proposes files, you review the list, and only what you confirm goes to the Trash.
 - **Find out what's slowing your Mac.** It says whether memory, the processor or the graphics is the problem, what each program is, and what's left over from work you've closed. What you're using is never offered.
+- **Organize your whole Mac.** See a plan for tidier folders before anything moves, change it, then carry it out. Undo puts everything back. Projects move whole, and system and app folders are left alone.
+- **Put old projects away.** Archive Old Projects packs a project you've stopped using, checks the copy, and leaves a small file in its place. Open that file to get the project back.
 - **AI that sets things up for you to approve.** It finds files, picks the right tool and proposes a cleanup. It never deletes, moves or renames anything itself.
 - **Rules that keep going.** Type "keep my Downloads tidy" or "convert any HEIC I download to JPG". You see the rule and what it would do, and turn it on. Every move is shown under the menu bar icon with Undo, and it asks when it isn't sure.
 
@@ -45,7 +47,7 @@ Nothing leaves your Mac unless you use a feature that says it does.
 
 On macOS 26 or later with Apple Intelligence, Ask, Summarize, Ask a Document and name suggestions use Apple's model on your Mac. Nothing is sent, and there's nothing to sign in to. Transcribe also stays on your Mac.
 
-For harder requests you can connect Claude, ChatGPT or GitHub Copilot. Pocketknife uses the provider's own command-line tool, which you install and sign in to yourself. It never sees your password or token. By default a provider gets your words and details such as file names, sizes and dates, not what's inside your files. Summarize and Ask a Document send the document's text only if you pick a provider for that document. [What each provider gets](docs/providers.md)
+For harder requests you can connect Claude, ChatGPT or GitHub Copilot. Pocketknife uses the provider's own command-line tool, which you install and sign in to yourself. It never sees your password or token. By default a provider gets your words and details such as file names, sizes and dates, not what's inside your files. Summarize and Ask a Document send the document's text only if you pick a provider for that document. What's Slowing My Mac sends the names and commands of programs you aren't using, with passwords and keys taken out, only when you press its AI button. [What each provider gets](docs/providers.md)
 
 A few tools use the internet because that's their job: Web Page to PDF, Download Video and Network Speed Test. Translate may ask macOS to download a language once. Upscale Image comes with one model, and fetches a larger one from Hugging Face only if you press Download. Your pictures are never sent anywhere.
 
