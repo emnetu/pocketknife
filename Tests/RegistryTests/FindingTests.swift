@@ -33,8 +33,15 @@ import Testing
         ("make my grandma video smaller", "compress-video"), ("remove duplicates photos", "find-duplicates"), ("scroll wheel wrong direction", "mouse-fixes"), ("app cant use the camera permission", "reset-permissions"), ("reorder pdf pages", "organize-pdf"),
     ]
     @Test(arguments: second) func findsTheRightOne(_ phrase: String, _ tool: String) { let ids = Finding.hits(phrase).map(\.tool.id); #expect(ids.first == tool, "“\(phrase)” gave \(ids.prefix(5))") }
+    /// Everything here was once told there's no tool for it, or was sent to the wrong one.
+    static let third: [(String, String)] = [
+        ("join two clips", "merge-videos"), ("turn my pictures into one pdf", "images-to-pdf"), ("translate a letter to french", "translate"), ("mp3 from youtube video", "download-video"), ("make a photo less than 2mb", "compress-images"), ("iphone photos won't open on windows", "convert-images"),
+        ("black out my address", "redact"), ("what's eating my disk", "storage-explorer"), ("is my battery ok", "battery-health"), ("get rid of an app completely", "uninstall-app"), ("get words off a picture", "extract-text"),
+        ("take the sound out of a video", "mute-video"), ("put two pdfs together", "merge-pdfs"), ("find photos I have twice", "find-duplicates"), ("compress mp4", "compress-video"),
+    ]
+    @Test(arguments: third) func neverSaysNoWrongly(_ phrase: String, _ tool: String) { let ids = Finding.hits(phrase).map(\.tool.id); #expect(ids.first == tool, "“\(phrase)” gave \(ids.prefix(5))"); #expect(Finding.missing(phrase) == nil) }
     /// One shared word isn't a match. It says so instead.
-    @Test(arguments: ["pdf to excel", "screen brightness", "gif too big", "crop photo", "open rar", "photo to video", "video to avi", "schedule email", "colorize photo", "stabilize video", "pdf to powerpoint", "recover deleted photos"]) func saysWhatIsMissing(_ phrase: String) {
+    @Test(arguments: ["pdf to excel", "screen brightness", "gif too big", "crop photo", "open rar", "photo to video", "video to avi", "schedule email", "colorize photo", "stabilize video", "pdf to powerpoint", "recover deleted photos", "compress mp3", "video has no sound"]) func saysWhatIsMissing(_ phrase: String) {
         #expect(Finding.hits(phrase).isEmpty || Finding.missing(phrase) != nil, "“\(phrase)” gave \(Finding.hits(phrase).map(\.tool.id))")
         #expect(Finding.missing(phrase) != nil, "“\(phrase)” says nothing")
     }

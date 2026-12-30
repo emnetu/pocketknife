@@ -72,7 +72,7 @@ struct SuggestionsView: View {
             if !tips.asked {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("\(AppInfo.name) can say so here when Downloads or the Desktop fill up. It looks every few hours, and nothing leaves this Mac.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    HStack { Button("Turn on") { tips.turn(on: true) }; Button("No thanks") { tips.turn(on: false) } }.controlSize(.small)
+                    HStack { Button("Turn On") { tips.turn(on: true) }; Button("No Thanks") { tips.turn(on: false) } }.controlSize(.small)
                 }.padding(.horizontal, 4).frame(maxWidth: .infinity, alignment: .leading)
             }
             ForEach(tips.shown) { one in

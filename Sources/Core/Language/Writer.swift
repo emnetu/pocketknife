@@ -50,7 +50,7 @@ public struct Writer: Sendable {
         if let macProblem { throw Problem(macProblem) }
         // Ordinary documents often mention things the stricter setting refuses to touch. Rewording what's there needs less guarding than writing anew.
         let session = LanguageModelSession(model: SystemLanguageModel(guardrails: .permissiveContentTransformations), instructions: how + " " + untrusted)
-        do { return try await session.respond(to: fence(material) + "\n\n" + how, schema: GenerationSchema(root: form, dependencies: []), options: GenerationOptions(temperature: 0.2)).content }
+        do { return try await session.respond(to: fence(material) + "\n\n" + how, schema: GenerationSchema(root: form, dependencies: []), options: GenerationOptions(temperature: 0.2, maximumResponseTokens: 1_600)).content }
         catch is CancellationError { throw CancellationError() }
         catch { throw Problem(why(error)) }
     }

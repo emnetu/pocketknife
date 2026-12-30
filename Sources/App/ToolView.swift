@@ -160,7 +160,7 @@ struct ToolView: View {
                     if !tool.settings.isEmpty {
                         VStack(alignment: .leading, spacing: 16) {
                             ForEach(tool.settings) { setting in
-                                if setting.id == "format", case .choice(let options) = setting.control { FormatPicker(title: setting.title, options: options, sizes: ahead.formats, value: binding(setting)) }
+                                if setting.id == "format", case .choice(let options) = setting.control { FormatPicker(title: setting.title, options: options, sizes: ahead.formats, trying: ahead.trying, value: binding(setting)) }
                                 else { SettingControl(setting: setting, value: binding(setting)) }
                             }
                         }.padding(16).card().disabled(run?.isActive == true)
@@ -324,7 +324,7 @@ struct Shrink: View {
 
 /// Formats as choices you can compare, each with the size this very file would be.
 private struct FormatPicker: View {
-    let title: String, options: [Setting.Option], sizes: [String: Int64]
+    let title: String, options: [Setting.Option], sizes: [String: Int64], trying: Set<String>
     @Binding var value: SettingValue
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -335,9 +335,9 @@ private struct FormatPicker: View {
                     Button { value = .text(option.id) } label: {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(option.title).font(.system(size: 13, weight: .semibold))
-                            if !sizes.isEmpty { Text(sizes[option.id]?.bytes ?? " ").font(.system(size: 11)).monospacedDigit().foregroundStyle(on ? AnyShapeStyle(.white.opacity(0.85)) : AnyShapeStyle(.secondary)) }
+                            if !sizes.isEmpty || !trying.isEmpty { Text(sizes[option.id]?.bytes ?? (trying.contains(option.id) ? "…" : "–")).font(.system(size: 11)).monospacedDigit().foregroundStyle(on ? AnyShapeStyle(.white.opacity(0.85)) : AnyShapeStyle(.secondary)) }
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: sizes.isEmpty ? 32 : 42)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: sizes.isEmpty && trying.isEmpty ? 32 : 42)
                         .foregroundStyle(on ? .white : .primary).background(on ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Theme.well), in: .rect(cornerRadius: 9, style: .continuous)).contentShape(.rect)
                     }.buttonStyle(.plain).accessibilityLabel(option.title).accessibilityValue(sizes[option.id]?.bytes ?? "").accessibilityAddTraits(on ? .isSelected : [])
                 }
@@ -430,23 +430,22 @@ struct FileStart: View {
     @State private var over = false
     @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
-        ViewThatFits(in: .vertical) { page(true); page(false) }
-            .frame(maxWidth: .infinity, maxHeight: .infinity).overlay { if targeted { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.accentColor, lineWidth: 2).padding(8) } }
-            .task { if recents.access == .allowed { fits = await Recents.fitting(tool.accepts) } }
+        GeometryReader { room in page.padding(.top, ToolPlate.top(room.size.height)).frame(maxWidth: .infinity) }
+           .overlay { if targeted { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.accentColor, lineWidth: 2).padding(8) } }
+            .task { if recents.access == .allowed { fits = await Recents.fitting(tool) } }
     }
-    private func page(_ roomy: Bool) -> some View {
+    private var page: some View {
         VStack(spacing: 0) {
-            ToolScene(tool: tool, on: targeted || over).frame(width: roomy ? 300 : 200, height: roomy ? 186 : 124).clipShape(.rect(cornerRadius: 20, style: .continuous)).shadow(color: .black.opacity(0.12), radius: 14, y: 6).scaleEffect(targeted && !still ? 1.04 : 1).onHover { over = $0 }
-            Text(targeted ? "Let go to add" : tool.summary).font(.system(size: 22, weight: .bold)).padding(.top, 20)
-            Text("Drop \(wanted) anywhere here. \(one ? "The original stays as it is." : "Your originals stay as they are.")").foregroundStyle(.secondary).padding(.top, 5)
-            Button(one ? "Choose a File…" : "Choose Files…") { add(chooseFiles(for: tool)) }.main().controlSize(.extraLarge).keyboardShortcut("o").padding(.top, 18)
+            ToolPlate(tool: tool, on: targeted || over, title: targeted ? "Let go to add" : nil).scaleEffect(targeted && !still ? 1.03 : 1).onHover { over = $0 }
+            Text("Drop \(wanted) anywhere here. \(one ? "The original stays as it is." : "Your originals stay as they are.")").font(.system(size: 12)).foregroundStyle(.secondary).padding(.top, 20)
+            Button(one ? "Choose a File…" : "Choose Files…") { add(chooseFiles(for: tool)) }.main().controlSize(.extraLarge).keyboardShortcut("o").padding(.top, 12)
             if !fits.isEmpty {
                 VStack(spacing: 10) {
                     Text("Or start with one of these").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
                     HStack(spacing: 12) { ForEach(fits) { item in Starter(item: item) { add([item.url]) } } }
-                }.padding(.top, roomy ? 34 : 22).transition(.opacity)
+                }.padding(.top, 30).transition(.opacity)
             }
-        }.padding(24).animation(still ? nil : .easeOut(duration: 0.2), value: fits)
+        }.padding(.horizontal, 24).animation(still ? nil : .easeOut(duration: 0.2), value: fits)
     }
     private var wanted: String {
         let names = FileKind.allCases.filter(tool.accepts.contains).map { $0.counted(one ? 1 : 2).dropFirst(2) }

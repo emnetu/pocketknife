@@ -53,7 +53,7 @@ extension URL {
 }
 
 extension String {
-    /// "Find files" as a button says it: "Find Files".
+    /// "Find Files" as a button says it: "Find Files".
     var titled: String { split(separator: " ").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ") }
 }
 

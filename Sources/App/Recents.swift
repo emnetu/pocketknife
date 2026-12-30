@@ -14,6 +14,8 @@ import SwiftUI
     /// Real counts from the same two folders.
     @Published var screenshots: (count: Int, size: Int64) = (0, 0)
     @Published var stale: (count: Int, size: Int64) = (0, 0)
+    /// The largest of the old downloads.
+    @Published var biggest: [URL] = []
     private var looking = false
 
     init() { access = UserDefaults.standard.bool(forKey: "showsLatest") || Finders.fixture != nil ? .allowed : .unasked }
@@ -30,11 +32,11 @@ import SwiftUI
             guard let found else { access = .refused; return }
             access = .allowed
             if items != found.items { items = found.items }
-            screenshots = found.shots; stale = found.stale
+            screenshots = found.shots; stale = found.stale; biggest = found.biggest
         }
     }
 
-    private struct Found: Sendable { var items: [Item], shots: (Int, Int64), stale: (Int, Int64) }
+    private struct Found: Sendable { var items: [Item], shots: (Int, Int64), stale: (Int, Int64), biggest: [URL] }
     private static var places: (shots: URL, downloads: URL) {
         if let root = Finders.fixture { return (root.appendingPathComponent("Desktop"), root.appendingPathComponent("Downloads")) }
         let set = UserDefaults(suiteName: "com.apple.screencapture")?.string(forKey: "location").map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath, isDirectory: true) }
@@ -61,7 +63,7 @@ import SwiftUI
         items = (items + rest.prefix(max(0, 5 - items.count))).sorted { $0.date > $1.date }
         // The one shown large is the newest there's something to do with.
         if let i = items.firstIndex(where: { FileKind(url: $0.url) != .other && FileKind(url: $0.url) != .folder }), i > 0 { items.insert(items.remove(at: i), at: 0) }
-        return Found(items: items, shots: (shots.count, shots.reduce(0) { $0 + $1.size }), stale: (old.count, old.reduce(0) { $0 + $1.size }))
+        return Found(items: items, shots: (shots.count, shots.reduce(0) { $0 + $1.size }), stale: (old.count, old.reduce(0) { $0 + $1.size }), biggest: old.sorted { $0.size > $1.size }.prefix(3).map(\.url))
     }
     /// The newest few files of one format, from the two folders someone has let the app look in.
     static func newest(_ ext: String) async -> [URL] {
@@ -79,17 +81,25 @@ import SwiftUI
         }.value
     }
     /// The newest files a tool could start on.
-    static func fitting(_ kinds: Set<FileKind>) async -> [Item] {
-        let places = Self.places, wanted = kinds.subtracting([.folder, .other])
-        return await Task.detached(priority: .userInitiated) {
+    static func fitting(_ tool: Tool) async -> [Item] {
+        let places = Self.places, wanted = tool.accepts.subtracting([.folder, .other])
+        let all = await Task.detached(priority: .userInitiated) {
             var found: [Item] = []
             for (folder, what) in [(places.shots, "Desktop"), (places.downloads, "Download")] {
                 for url in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.addedToDirectoryDateKey], options: .skipsHiddenFiles)) ?? [] where wanted.contains(FileKind(url: url)) {
                     found.append(Item(url: url, what: what, date: (try? url.resourceValues(forKeys: [.addedToDirectoryDateKey]))?.addedToDirectoryDate ?? .distantPast))
                 }
             }
-            return Array(found.sorted { $0.date > $1.date }.prefix(5))
+            return found.sorted { $0.date > $1.date }
         }.value
+        // Two tools only make sense on some pictures, so theirs are looked at first. If none fits, none is offered.
+        guard ["blur-faces", "extract-text"].contains(tool.id) else { return Array(all.prefix(5)) }
+        var fits: [Item] = []
+        for item in all.prefix(24) where fits.count < 5 && !Task.isCancelled {
+            if FileKind(url: item.url) == .pdf { fits.append(item) }
+            else if let look = await FileLook.quick(item.url)?.full(), tool.id == "blur-faces" ? !look.faces.isEmpty : look.words >= 6 { fits.append(item) }
+        }
+        return fits
     }
     /// macOS marks its own captures, whatever language their names are in.
     nonisolated private static func isShot(_ url: URL) -> Bool {

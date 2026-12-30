@@ -12,6 +12,8 @@ import SwiftUI
     @Published private(set) var entries: [URL: Entry] = [:]
     /// The same file in every format the tool offers, so the choice can be made by looking.
     @Published private(set) var formats: [String: Int64] = [:]
+    /// Formats still being tried, which show a quiet placeholder.
+    @Published private(set) var trying: Set<String> = []
 
     private struct Key: Hashable { let file: URL, settings: SettingValues }
     private var known: [Key: Outcome] = [:]
@@ -41,6 +43,7 @@ import SwiftUI
         }
         let options: [Setting.Option] = if files.count <= Self.few, case .choice(let all)? = tool.settings.first(where: { $0.id == "format" })?.control { all } else { [] }
         if options.isEmpty || formatsFor != files { formats = [:]; formatsFor = files }
+        trying = Set(options.map(\.id)).subtracting(formats.keys)
         task = Task { [weak self] in
             // A moving slider asks many times a second. Only where it rests is worth the work.
             try? await Task.sleep(for: .milliseconds(90))
@@ -54,15 +57,15 @@ import SwiftUI
             for option in options {
                 if Task.isCancelled { return }
                 var other = settings; other["format"] = .text(option.id)
-                var size: Int64? = 0
-                for file in files {
-                    if Task.isCancelled { return }
-                    // A file that's already in this format stays as it is.
-                    if files.count > 1, tool.id.hasPrefix("convert-"), Format(rawValue: option.id)?.matches(file.pathExtension) == true { size = size.map { $0 + file.bytes }; continue }
-                    guard let one = await self?.size(tool, file, other) else { size = nil; break }
-                    size = size.map { $0 + one }
+                let settings = other
+                // The same files the button would work on: in a batch, one already in this format stays as it is.
+                let these = files.count > 1 && tool.id.hasPrefix("convert-") ? files.filter { Format(rawValue: option.id)?.matches($0.pathExtension) != true } : files
+                let sizes = await withTaskGroup(of: Int64?.self) { group in
+                    for file in these { group.addTask { await self?.size(tool, file, settings) } }
+                    var all: [Int64?] = []; for await one in group { all.append(one) }; return all
                 }
-                if let size, !Task.isCancelled { withAnimation(.easeOut(duration: 0.2)) { self?.formats[option.id] = size } }
+                if Task.isCancelled { return }
+                withAnimation(.easeOut(duration: 0.2)) { if !sizes.isEmpty, !sizes.contains(nil) { self?.formats[option.id] = sizes.reduce(0) { $0 + ($1 ?? 0) } }; self?.trying.remove(option.id) }
             }
         }
     }

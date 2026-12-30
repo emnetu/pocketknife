@@ -56,7 +56,7 @@ struct WindowView: View {
         case _ where tool.engine == .mac: MacToolView(tool: tool).id(tool.id)
         case _ where CleanUp.holds(tool): CleanUpView(opening: tool.id)
         case "record-screen": RecorderView(tool: tool)
-        case "ask": AskView()
+        case "ask": AskView().paper(Theme.color(.files))
         case "batch-rename", "organize-downloads": MovesView(tool: tool).id(tool.id)
         case _ where tool.engine == .own: CaptureToolView(tool: tool).id(tool.id)
         case _ where tool.engine == .language: LanguageToolView(tool: tool).id(tool.id)
@@ -65,6 +65,14 @@ struct WindowView: View {
         }
     }
 
+}
+
+/// The search field over the sidebar. Rows that scroll under it fade out instead of showing through.
+private struct SearchOnTop: ViewModifier {
+    private var field: some View { SearchButton().padding(.horizontal, 10).padding(.top, 2).padding(.bottom, 8) }
+    func body(content: Content) -> some View {
+        if #available(macOS 26, *) { content.safeAreaBar(edge: .top, spacing: 0) { field }.scrollEdgeEffectStyle(.hard, for: .top) } else { content.safeAreaInset(edge: .top, spacing: 0) { field.background(.bar) } }
+    }
 }
 
 struct Sidebar: View {
@@ -104,7 +112,7 @@ struct Sidebar: View {
             }
         }
         .listStyle(.sidebar)
-        .safeAreaInset(edge: .top, spacing: 0) { SearchButton().padding(.horizontal, 10).padding(.top, 2).padding(.bottom, 8) }
+        .modifier(SearchOnTop())
         .safeAreaInset(edge: .bottom, spacing: 0) { DiskGauge() }
     }
 
@@ -192,31 +200,3 @@ struct CategoryView: View {
     }
 }
 
-/// Counts as each job finishes, which the queue itself doesn't announce.
-private struct Tally: View {
-    @StateObject var run: Run
-    var body: some View {
-        let done = run.made.count.of("job")
-        HStack(alignment: .firstTextBaseline) {
-            Text("Since you opened \(AppInfo.name)").font(Theme.Text.heading)
-            Spacer()
-            Text(run.after < run.before ? "\(done) done, \((run.before - run.after).bytes) smaller in all" : "\(done) done").foregroundStyle(.secondary).monospacedDigit()
-        }
-    }
-}
-
-struct ActivityView: View {
-    @ObservedObject var queue: JobQueue
-    var body: some View {
-        if queue.jobs.isEmpty {
-            ContentUnavailableView("Nothing yet", systemImage: "clock.arrow.circlepath", description: Text("Files you make show up here, ready to drag out or undo."))
-        } else {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    Tally(run: Run(queue.jobs)).id(queue.jobs.count).padding(.horizontal, 4).padding(.bottom, 4)
-                    ForEach(queue.jobs) { JobRow(job: $0, roomy: true).padding(.leading, 10).padding(.trailing, 14).frame(minHeight: 66).card(12) }
-                }.padding(24).frame(maxWidth: 820).frame(maxWidth: .infinity)
-            }.paper(Theme.color(.files))
-        }
-    }
-}

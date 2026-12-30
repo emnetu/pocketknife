@@ -31,13 +31,13 @@ struct EditToolView: View {
                     }
                     Spacer()
                     if let job = queue.jobs.first(where: { $0.tool.id == tool.id }) { JobRow(job: job).frame(maxWidth: 380) }
-                    Button("Save a copy") { save() }.main().controlSize(.extraLarge).keyboardShortcut("s", modifiers: .command)
+                    Button("Save a Copy") { save() }.main().controlSize(.extraLarge).keyboardShortcut("s", modifiers: .command)
                 }
             } else {
                 FileStart(tool: tool, targeted: targeted, one: true) { if let first = $0.first { open(first) } }
             }
         }
-        .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).paper(Theme.color(tool.category))
+        .padding(file == nil ? 0 : 16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).paper(Theme.color(tool.category))
         .toolbar { if file != nil { ToolbarItem { Button { if let next = chooseFiles(for: tool).first { open(next) } } label: { Label("Choose another file", systemImage: "folder") }.help("Choose another file") } } }
         .onAppear {
             values = tool.defaults
@@ -145,11 +145,11 @@ struct TrimEditor: View {
             Button(player.rate > 0 ? "Pause" : "Play") { if player.rate > 0 { player.pause() } else { if now >= (edits.keep.last?.end ?? 0) - 0.05 { seek(edits.keep.first?.start ?? 0) }; player.play() } }.keyboardShortcut(.space, modifiers: [])
             Text(Self.clock(now)).monospacedDigit()
             Divider().frame(height: 16)
-            Button("Start here") { if let i = part { move(i, true, now, clip.length) } }.disabled(part == nil).keyboardShortcut("i", modifiers: [])
-            Button("End here") { if let i = part { move(i, false, now, clip.length) } }.disabled(part == nil).keyboardShortcut("o", modifiers: [])
-            Button("Split here") { split() }.disabled(part.map { now - edits.keep[$0].start < 0.1 || edits.keep[$0].end - now < 0.1 } ?? true)
-            Button("Remove this part") { if let i = part, edits.keep.count > 1 { edits.keep.remove(at: i) } }.disabled(part == nil || edits.keep.count < 2)
-            Button("Start over") { edits.keep = [.init(0, clip.length)] }
+            Button("Start Here") { if let i = part { move(i, true, now, clip.length) } }.disabled(part == nil).keyboardShortcut("i", modifiers: [])
+            Button("End Here") { if let i = part { move(i, false, now, clip.length) } }.disabled(part == nil).keyboardShortcut("o", modifiers: [])
+            Button("Split Here") { split() }.disabled(part.map { now - edits.keep[$0].start < 0.1 || edits.keep[$0].end - now < 0.1 } ?? true)
+            Button("Remove This Part") { if let i = part, edits.keep.count > 1 { edits.keep.remove(at: i) } }.disabled(part == nil || edits.keep.count < 2)
+            Button("Start Over") { edits.keep = [.init(0, clip.length)] }
             Spacer()
             Text("Keeping \(Self.clock(edits.keep.reduce(0) { $0 + $1.length })) of \(Self.clock(clip.length))").monospacedDigit().foregroundStyle(Theme.quiet)
         }
@@ -236,8 +236,8 @@ struct MarkEditor: View {
                 .onChange(of: kind) { _, now in if now == .signature, signature.isEmpty { signing = true } }
             if tool.id == "redact" {
                 TextField("Word or name to cover", text: $find).frame(maxWidth: 200).onSubmit { cover(.words(find)) }
-                Button("Cover every one") { cover(.words(find)) }.disabled(find.isEmpty || finding)
-                Button("Find emails, phones and cards") { cover(.details) }.disabled(finding)
+                Button("Cover Every One") { cover(.words(find)) }.disabled(find.isEmpty || finding)
+                Button("Find Emails, Phones and Cards") { cover(.details) }.disabled(finding)
                 if finding { ProgressView().controlSize(.small) }
             } else {
                 ForEach(colors, id: \.0) { rgb, name in
@@ -245,7 +245,7 @@ struct MarkEditor: View {
                 }
                 Slider(value: Binding { size } set: { new in size = new; change { $0.size = new } }, in: 0.4...4).frame(width: 90).accessibilityLabel("Size")
                 if kind == .text || current?.kind == .text { TextField("Type here", text: Binding { current?.kind == .text ? (current?.text == "Text" ? "" : current?.text ?? "") : words } set: { new in words = new; change { if $0.kind == .text { $0.text = new.isEmpty ? "Text" : new } } }).frame(maxWidth: 180).accessibilityLabel("Words to add") }
-                if tool.id == "fill-sign" { Button(signature.isEmpty ? "Make a signature" : "Change signature") { signing = true } }
+                if tool.id == "fill-sign" { Button(signature.isEmpty ? "Make a Signature" : "Change Signature") { signing = true } }
             }
             Spacer()
             Button("Undo") { if let last = past.popLast() { edits.marks = last; selected = nil } }.disabled(past.isEmpty).keyboardShortcut("z", modifiers: .command)
@@ -255,9 +255,9 @@ struct MarkEditor: View {
 
     private var pager: some View {
         HStack {
-            Button("Previous page", systemImage: "chevron.left") { page -= 1 }.labelStyle(.iconOnly).disabled(page == 0).keyboardShortcut(.leftArrow, modifiers: .command)
+            Button("Previous Page", systemImage: "chevron.left") { page -= 1 }.labelStyle(.iconOnly).disabled(page == 0).keyboardShortcut(.leftArrow, modifiers: .command)
             Text("Page \(page + 1) of \(pages)").monospacedDigit()
-            Button("Next page", systemImage: "chevron.right") { page += 1 }.labelStyle(.iconOnly).disabled(page + 1 >= pages).keyboardShortcut(.rightArrow, modifiers: .command)
+            Button("Next Page", systemImage: "chevron.right") { page += 1 }.labelStyle(.iconOnly).disabled(page + 1 >= pages).keyboardShortcut(.rightArrow, modifiers: .command)
             let others = Set(edits.marks.map(\.page)).count
             if others > 1 { Text("Changes on \(others) pages").foregroundStyle(Theme.quiet) }
         }
@@ -268,7 +268,7 @@ struct MarkEditor: View {
             Text("Your signature").font(Theme.Text.heading)
             Text("Draw it with the mouse or trackpad. It's kept on this Mac, and only here.").foregroundStyle(Theme.quiet)
             SignaturePad(strokes: $signature).frame(width: 460, height: 160)
-            HStack { Button("Clear") { signature = [] }; Spacer(); Button("Use it") { signature = SignaturePad.trimmed(signature); SignaturePad.save(signature); signing = false; kind = signature.isEmpty ? nil : .signature }.keyboardShortcut(.defaultAction) }
+            HStack { Button("Clear") { signature = [] }; Spacer(); Button("Use It") { signature = SignaturePad.trimmed(signature); SignaturePad.save(signature); signing = false; kind = signature.isEmpty ? nil : .signature }.keyboardShortcut(.defaultAction) }
         }.padding(Theme.Space.l)
     }
 
@@ -345,15 +345,15 @@ struct PagesEditor: View {
     var body: some View {
         VStack(spacing: Theme.Space.s) {
             HStack {
-                Button("Turn left") { edit { $0.page.turns -= 1 } }.disabled(chosen.isEmpty)
-                Button("Turn right") { edit { $0.page.turns += 1 } }.disabled(chosen.isEmpty)
-                Button("Move earlier") { shift(-1) }.disabled(chosen.isEmpty).keyboardShortcut(.leftArrow, modifiers: .option)
-                Button("Move later") { shift(1) }.disabled(chosen.isEmpty).keyboardShortcut(.rightArrow, modifiers: .option)
+                Button("Turn Left") { edit { $0.page.turns -= 1 } }.disabled(chosen.isEmpty)
+                Button("Turn Right") { edit { $0.page.turns += 1 } }.disabled(chosen.isEmpty)
+                Button("Move Earlier") { shift(-1) }.disabled(chosen.isEmpty).keyboardShortcut(.leftArrow, modifiers: .option)
+                Button("Move Later") { shift(1) }.disabled(chosen.isEmpty).keyboardShortcut(.rightArrow, modifiers: .option)
                 Button("Delete") { remember(); sheets.removeAll { chosen.contains($0.id) }; chosen = [] }.disabled(chosen.isEmpty || chosen.count == sheets.count).keyboardShortcut(.delete, modifiers: [])
-                Button("Save chosen as a new PDF") { extract(Edits(pages: sheets.filter { chosen.contains($0.id) }.map(\.page))) }.disabled(chosen.isEmpty || chosen.count == sheets.count)
+                Button("Save Chosen as a New PDF") { extract(Edits(pages: sheets.filter { chosen.contains($0.id) }.map(\.page))) }.disabled(chosen.isEmpty || chosen.count == sheets.count)
                 Spacer()
                 Text(chosen.isEmpty ? "\(sheets.count) pages" : "\(chosen.count) of \(sheets.count) chosen").foregroundStyle(Theme.quiet)
-                Button("Choose all") { chosen = Set(sheets.map(\.id)) }.keyboardShortcut("a", modifiers: .command)
+                Button("Choose All") { chosen = Set(sheets.map(\.id)) }.keyboardShortcut("a", modifiers: .command)
                 Button("Undo") { if let before = past.popLast() { sheets = before; chosen = [] } }.disabled(past.isEmpty).keyboardShortcut("z", modifiers: .command)
             }
             if let problem { Text(problem).frame(maxHeight: .infinity) } else {

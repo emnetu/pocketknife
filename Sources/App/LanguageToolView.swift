@@ -76,7 +76,7 @@ struct LanguageToolView: View {
 
     private var input: some View {
         WordBox(title: "Text or a file", hint: "Type, paste or drop a file", text: $text, active: targeted, file: file, clear: { file = nil }) {
-            Button("Choose a file") { if let first = chooseFiles(for: tool).first { open(first) } }
+            Button("Choose a File") { if let first = chooseFiles(for: tool).first { open(first) } }
             Button("Paste") { if let words = Board.current.string(forType: .string) { file = nil; text = words } }
         }
     }
@@ -110,7 +110,7 @@ struct LanguageToolView: View {
         Group {
             if tool.id == "text-to-speech" {
                 Button(speaker.speaking ? "Stop" : "Listen") { speaker.speaking ? speaker.stop() : start() }.main().disabled(!ready)
-                Button("Save as sound") { save() }.main(false).disabled(!ready || progress != nil)
+                Button("Save as Sound") { save() }.main(false).disabled(!ready || progress != nil)
             } else if progress != nil { Button("Stop") { work?.cancel(); translating = nil; progress = nil }.main(false) }
             else { Button(tool.verb, action: start).main().keyboardShortcut(.defaultAction).disabled(!ready) }
         }
@@ -122,7 +122,7 @@ struct LanguageToolView: View {
             if let problem { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.alert).fixedSize(horizontal: false, vertical: true) }
             if !answer.isEmpty {
                 TextResultView(result: TextResult(tool.id == "ask-document" ? "Answer" : tool.id == "translate" ? "Translation" : "Summary", answer))
-                if tool.id != "ask-document" { Button("Save as text", action: saveText).main(false) }
+                if tool.id != "ask-document" { Button("Save as Text", action: saveText).main(false) }
                 if needsModel { Text("Written by a model, which can be wrong. Check anything important.").font(Theme.Text.small).foregroundStyle(Theme.quiet) }
             }
             ForEach(from) { passage in
@@ -175,7 +175,7 @@ struct LanguageToolView: View {
             answer = ""
             run {
                 let words = try await words(), into = Locale.Language(identifier: language)
-                guard let found = Reading.language(of: words) else { throw Problem("The language of this text couldn't be recognised.") }
+                guard let found = Reading.language(of: words) else { throw Problem("The language of this text couldn't be recognized.") }
                 let source = Locale.Language(identifier: found)
                 guard source.languageCode != into.languageCode || source.script != into.script else { throw Problem("This is already in \(name(into)).") }
                 guard await LanguageAvailability().status(from: source, to: into) != .unsupported else { throw Problem("macOS can't translate from \(name(source)) to \(name(into)).") }

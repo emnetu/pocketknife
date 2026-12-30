@@ -54,7 +54,7 @@ public enum Placer {
 }
 
 /// A file this app made, remembered well enough to be sure Undo takes back that file and no other.
-public struct Output: Equatable, Sendable {
+public struct Output: Equatable, Sendable, Codable {
     public let url: URL
     let inode: UInt64, device: Int32
     /// For a folder of results: what was in it when it was made.

@@ -60,9 +60,9 @@ struct MovesView: View {
                 Picker("Letters", selection: $rule.letters) { Text("As they are").tag(NameRule.Letters.same); Text("lower case").tag(NameRule.Letters.lower); Text("UPPER CASE").tag(NameRule.Letters.upper); Text("Title Case").tag(NameRule.Letters.title) }.fixedSize()
                 Spacer()
                 if let reading { ProgressView(value: reading).frame(width: 90).accessibilityLabel("Reading the files"); Button("Stop") { ideas?.cancel(); self.reading = nil } }
-                else if !rule.ideas.isEmpty { Button("Use the old names") { rule.ideas = [:]; note = nil } }
-                else if Writer.macProblem == nil { Button("Suggest names", action: suggest).disabled(files.isEmpty).help("Apple’s model reads the words inside each file, on this Mac") }
-                Button("Add files") { add(chooseFiles(for: tool)) }
+                else if !rule.ideas.isEmpty { Button("Use the Old Names") { rule.ideas = [:]; note = nil } }
+                else if Writer.macProblem == nil { Button("Suggest Names", action: suggest).disabled(files.isEmpty).help("Apple’s model reads the words inside each file, on this Mac") }
+                Button("Add Files") { add(chooseFiles(for: tool)) }
             }
         }.padding(14).card()
     }
@@ -70,7 +70,7 @@ struct MovesView: View {
         HStack {
             if let folder { FileIcon(url: folder); Text(folder.lastPathComponent).lineLimit(1).truncationMode(.middle) }
             else { Button("Look in Downloads") { reset(); folder = .downloadsDirectory }.main() }
-            Button(folder == nil ? "Choose a folder" : "Choose another folder") {
+            Button(folder == nil ? "Choose a Folder" : "Choose Another Folder") {
                 let panel = NSOpenPanel(); panel.canChooseFiles = false; panel.canChooseDirectories = true; panel.directoryURL = .downloadsDirectory
                 if panel.runModal() == .OK, let url = panel.url { reset(); folder = url }
             }
@@ -81,8 +81,8 @@ struct MovesView: View {
 
     @ViewBuilder private var list: some View {
         if plan.isEmpty {
-            VStack(spacing: 14) {
-            ToolScene(tool: tool).frame(width: 220, height: 138).clipShape(.rect(cornerRadius: 16, style: .continuous)).shadow(color: .black.opacity(0.08), radius: 8, y: 3)
+            VStack(spacing: 20) {
+            ToolPlate(tool: tool, on: targeted)
             Text(renames ? "Drop the files to rename here." : folder == nil ? "Nothing moves until you’ve seen the list and said yes. Folders, apps and unfinished downloads stay where they are." : "Nothing loose to sort in here.").font(.system(size: 14)).foregroundStyle(Theme.quiet).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).frame(maxWidth: 420)
             }.frame(maxWidth: .infinity, maxHeight: .infinity).overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(targeted ? Color.accentColor : .clear, lineWidth: 2) }
         } else {
@@ -106,7 +106,8 @@ struct MovesView: View {
         HStack {
             if stuck > 0 { Text("\(stuck.of("file")) will stay as \(stuck == 1 ? "it is" : "they are").").font(Theme.Text.small).foregroundStyle(Theme.quiet) }
             Spacer()
-            Button("\(renames ? "Rename" : "Move") \(going.of("file"))", action: go).main().controlSize(.extraLarge).disabled(going == 0 || busy)
+            // Nothing to do yet, so no button to wonder about.
+            if going > 0 { Button("\(renames ? "Rename" : "Move") \(going.of("file"))", action: go).main().controlSize(.extraLarge).disabled(busy) }
         }
     }
     private func outcome(_ said: String) -> some View {
@@ -119,7 +120,7 @@ struct MovesView: View {
                     if let first = moved.done.first { Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([first.to]) }.main(false) }
                     Button("Done") { reset(); files = []; folder = nil }.main()
                 }
-            } else { Button("Start again") { reset() }.main(false) }
+            } else { Button("Start Again") { reset() }.main(false) }
             Spacer()
         }
     }

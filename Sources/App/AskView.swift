@@ -276,7 +276,7 @@ struct AskView: View {
     private var field: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                Image(systemName: "sparkles").font(.system(size: 16)).foregroundStyle(Color.accentColor)
+                if ai.asker == nil { Image(systemName: "magnifyingglass").font(.system(size: 16)).foregroundStyle(.secondary) } else { Spark(size: 16) }
                 TextField("Ask or search", text: $text).textFieldStyle(.plain).font(.system(size: 16)).focused($typing).onSubmit(send)
                 Button(action: send) { Image(systemName: "arrow.up").font(.system(size: 13, weight: .bold)).foregroundStyle(.white).frame(width: 28, height: 28).background(empty ? AnyShapeStyle(.tertiary) : AnyShapeStyle(Color.accentColor), in: .circle) }.buttonStyle(.plain).disabled(empty).accessibilityLabel("Ask")
             }

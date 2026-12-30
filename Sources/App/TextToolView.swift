@@ -24,7 +24,7 @@ struct TextToolView: View {
                 // Nothing to put in, so the answer comes first and its choices sit under it.
                 ToolPage(tool: tool) {
                     answers
-                    Rows { settings; Button("Make another") { round += 1 }.main().keyboardShortcut(.defaultAction) }
+                    Rows { settings; Button("Make Another") { round += 1 }.main().keyboardShortcut(.defaultAction) }
                 }
             } else {
                 Panes(tool: tool) {
@@ -65,7 +65,7 @@ struct TextToolView: View {
 
     private func input(_ i: Int, _ box: TextTools.Box) -> some View {
         WordBox(title: box.title, hint: box.hint, text: Binding { i < text.count ? text[i] : "" } set: { set(i, $0) }, code: tool.category == .developer, active: targeted, file: i == 0 ? file : nil, clear: { file = nil; set(0, "") }) {
-            if i == 0, !tool.accepts.isEmpty { Button("Choose a file") { if let first = chooseFiles(for: tool).first { open(first) } } }
+            if i == 0, !tool.accepts.isEmpty { Button("Choose a File") { if let first = chooseFiles(for: tool).first { open(first) } } }
             Button("Paste") { if let words = Board.current.string(forType: .string) { file = nil; set(i, words) } }
         }.frame(maxHeight: tool.id == "regex-tester" && i == 0 ? 96 : .infinity)
     }
@@ -103,7 +103,7 @@ struct TextResultView: View {
             HStack {
                 Text(result.title).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.quiet)
                 Spacer()
-                Button(action: copy) { Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc").contentTransition(.symbolEffect(.replace)) }.controlSize(.small).accessibilityLabel("Copy \(result.title)")
+                if result.title != "Strength" { Button(action: copy) { Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc").contentTransition(.symbolEffect(.replace)) }.controlSize(.small).accessibilityLabel("Copy \(result.title)") }
             }
             switch result.style {
             case .words: Text(result.text).font(.system(size: result.text.count < 24 ? 26 : 14, weight: result.text.count < 24 ? .bold : .regular, design: result.text.count < 24 ? .rounded : .default)).lineSpacing(2).textSelection(.enabled)

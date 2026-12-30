@@ -33,7 +33,7 @@ private struct SavedFile: View {
     var body: some View {
         HStack {
             FileIcon(url: url); Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle); Spacer()
-            if FileKind(url: url) == .image { Button("Mark up") { model.attached = [url]; model.openTool = Tools.find("mark-up") } }
+            if FileKind(url: url) == .image { Button("Mark Up") { model.attached = [url]; model.openTool = Tools.find("mark-up") } }
             Button("Open") { NSWorkspace.shared.open(url) }
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
         }.padding(.horizontal, 14).padding(.vertical, 12).card().isBare()
@@ -75,7 +75,7 @@ private struct ScreenshotScreen: View {
                 Pick("Wait", selection: $wait) { Text("No wait").tag(0); Text("3 seconds").tag(3); Text("10 seconds").tag(10) }.pickerStyle(.segmented)
                 if what == .window { Toggle("Keep the window's shadow", isOn: $shadow) }
                 Toggle("Copy it too", isOn: $copies)
-                Button("Take screenshot", action: take).main().keyboardShortcut(.defaultAction).disabled(run.isBusy)
+                Button("Take Screenshot", action: take).main().keyboardShortcut(.defaultAction).disabled(run.isBusy)
                 ProblemText(text: run.problem)
                 if let made = run.value ?? nil {
                     if let image = NSImage(contentsOf: made) { Image(nsImage: image).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: 300).clipShape(.rect(cornerRadius: 10, style: .continuous)).shadow(color: .black.opacity(0.18), radius: 10, y: 4).accessibilityLabel("The screenshot").isBare() }
@@ -100,7 +100,7 @@ private struct CaptureTextScreen: View {
         Rows {
             if ScreenPermission.isGiven {
                 Hint("Drag over words in a video, a picture or anything else on screen. They're copied, and the picture isn't kept.")
-                Button("Choose part of the screen") {
+                Button("Choose Part of the Screen") {
                     run.run {
                         let words = try await outOfTheWay { try await Shot.words() }
                         if let words { await MainActor.run { Board.current.clearContents(); Board.current.setString(words, forType: .string) } }
@@ -120,16 +120,16 @@ private struct ColorScreen: View {
     private var recent: [Tint] { (try? JSONDecoder().decode([Tint].self, from: stored)) ?? [] }
     var body: some View {
         Rows {
-            Button("Pick a colour") {
+            Button("Pick a Color") {
                 NSColorSampler().show { color in
                     guard let color, let tint = Tint(color) else { return }
                     Task { @MainActor in choose(tint) }
                 }
             }.main().keyboardShortcut(.defaultAction)
             if let tint = now ?? recent.first {
-                RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color(red: tint.r, green: tint.g, blue: tint.b)).frame(height: 132).overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.edge) }.overlay(alignment: .bottomLeading) { Text(tint.hex).font(.system(size: 26, weight: .bold, design: .monospaced)).foregroundStyle(0.299 * tint.r + 0.587 * tint.g + 0.114 * tint.b > 0.6 ? .black.opacity(0.85) : .white).padding(16) }.accessibilityElement(children: .ignore).accessibilityLabel("The colour \(tint.hex)").isBare()
+                RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color(red: tint.r, green: tint.g, blue: tint.b)).frame(height: 132).overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.edge) }.overlay(alignment: .bottomLeading) { Text(tint.hex).font(.system(size: 26, weight: .bold, design: .monospaced)).foregroundStyle(0.299 * tint.r + 0.587 * tint.g + 0.114 * tint.b > 0.6 ? .black.opacity(0.85) : .white).padding(16) }.accessibilityElement(children: .ignore).accessibilityLabel("The color \(tint.hex)").isBare()
                 ForEach(tint.ways) { TextResultView(result: $0).isBare() }
-            } else { Hint("Click anywhere on screen. The colour is copied as a hex code.") }
+            } else { Hint("Click anywhere on screen. The color is copied as a hex code.") }
             if recent.count > 1 {
                 HStack { ForEach(recent) { tint in Button { now = tint } label: { Circle().fill(Color(red: tint.r, green: tint.g, blue: tint.b)).frame(width: 30, height: 30).overlay(Circle().strokeBorder(Theme.edge)) }.buttonStyle(.plain).help(tint.hex).accessibilityLabel(tint.hex) } }.isBare()
             }
@@ -146,7 +146,7 @@ private struct SpotScreen: View {
     var body: some View {
         Rows {
             Hint("Click for a place, or drag for a size. Counted in points from the top left of the main screen. Press Esc to stop.")
-            Button("Point at the screen") {
+            Button("Point at the Screen") {
                 if !SpotPicker.shared.isQuiet { NSApp.hide(nil) }
                 SpotPicker.shared.start { found in
                     if !SpotPicker.shared.isQuiet { NSApp.unhide(nil); NSApp.activate() }
@@ -169,12 +169,12 @@ private struct SoundScreen: View {
                 Text(Duration.seconds(tape.seconds).formatted(.time(pattern: .minuteSecond))).font(.system(size: 56, weight: .bold, design: .rounded)).monospacedDigit().frame(maxWidth: .infinity).isBare()
                 ProgressView(value: tape.level).accessibilityLabel("How loud it is")
                 HStack(spacing: 10) {
-                    Button("Stop and save") { tape.stop() }.main().keyboardShortcut(.defaultAction)
-                    Button(tape.isPaused ? "Carry on" : "Pause") { tape.pause() }.main(false)
+                    Button("Stop and Save") { tape.stop() }.main().keyboardShortcut(.defaultAction)
+                    Button(tape.isPaused ? "Carry On" : "Pause") { tape.pause() }.main(false)
                 }.containerValue(\.rowKind, .action)
             } else {
                 Hint("Uses the microphone chosen in System Settings, under Sound. It keeps going if you open another tool.")
-                Button("Start recording") { Task { await tape.start(into: folder) } }.main()
+                Button("Start Recording") { Task { await tape.start(into: folder) } }.main()
             }
             ProblemText(text: tape.problem)
             if let saved = tape.saved { SavedFile(url: saved) }
@@ -240,12 +240,12 @@ private struct InfoScreen: View {
             HStack {
                 if let file { FileIcon(url: file); Text(file.lastPathComponent).lineLimit(1).truncationMode(.middle) } else { Text("Drop a video, sound or picture here").foregroundStyle(Theme.quiet) }
                 Spacer()
-                Button("Choose a file") { if let first = chooseFiles(for: tool).first { open(first) } }
+                Button("Choose a File") { if let first = chooseFiles(for: tool).first { open(first) } }
             }.overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(targeted ? Color.accentColor : .clear, lineWidth: 2).padding(-6) }
             ProblemText(text: run.problem)
             if let rows = run.value {
                     ForEach(rows) { row in HStack(alignment: .firstTextBaseline) { Text(row.title).foregroundStyle(Theme.quiet).frame(width: 130, alignment: .leading); Text(row.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) } }
-                Button("Copy all") { Board.current.clearContents(); Board.current.setString(rows.map { "\($0.title): \($0.text)" }.joined(separator: "\n"), forType: .string) }.main(false)
+                Button("Copy All") { Board.current.clearContents(); Board.current.setString(rows.map { "\($0.title): \($0.text)" }.joined(separator: "\n"), forType: .string) }.main(false)
             }
         }
         .onAppear { if let first = model.attached.first { open(first); model.attached = [] } }

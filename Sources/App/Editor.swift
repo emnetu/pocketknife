@@ -174,7 +174,7 @@ struct EditorView: View {
                 ForEach(queue.jobs.filter { $0.inputs.first == editor.recording.folder }.prefix(1)) { JobRow(job: $0) }
                 HStack(spacing: 8) {
                     Button { save("gif") } label: { Text("GIF").frame(maxWidth: 52) }.accessibilityLabel("GIF")
-                    Button { save("mp4") } label: { Text("Save Video").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).keyboardShortcut("s").accessibilityLabel("Save video")
+                    Button { save("mp4") } label: { Text("Save Video").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).keyboardShortcut("s").accessibilityLabel("Save Video")
                 }.controlSize(.large)
             }.padding(16)
         }

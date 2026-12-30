@@ -55,7 +55,7 @@ import SwiftUI
             func take(_ name: String, _ set: () -> Void, wait: Double = 0.7) async { guard name.hasPrefix(only) else { return }; set(); await settle(wait); shoot(window, "\(name)-\(look)", folder) }
             await take("home", { Recents.shared.refresh(); model.go(.home) }, wait: 2)
             // The pretend Mac's downloads are tiny, so the picture is given an ordinary Mac's.
-            if "home-room".hasPrefix(only) { let kept = Recents.shared.stale; Recents.shared.stale = (42, 11_400_000_000); await take("home-room", { model.go(.home) }); AIModel.shared.stand = MockProvider { _ in "" }; await take("home-room-ai", { model.go(.activity); model.go(.home) }); AIModel.shared.stand = nil; Recents.shared.stale = kept }
+            if "home-room".hasPrefix(only) { let free = CleanUp.shared.free, plan = FreeUpPlan(target: .max, picked: Fixtures.picked, others: Fixtures.others, by: nil); free.state = .ready(FreeUpModel.review(plan), FreeUpModel.note(plan)); await take("home-room", { model.go(.home) }); AIModel.shared.stand = MockProvider { _ in "" }; await take("home-room-ai", { model.go(.activity); model.go(.home) }); AIModel.shared.stand = nil; free.state = .idle }
             for (name, state) in [("home-first", Recents.Access.unasked), ("home-refused", .refused)] { await take(name, { model.go(.home); Recents.shared.access = state }) }
             Recents.shared.access = .allowed
             if "home-drag".hasPrefix(only) || only == "home-drag" {
@@ -89,17 +89,30 @@ import SwiftUI
             }
             DeveloperView.drafts["json-formatter"] = .init(text: ["{\"trip\":\"Copenhagen\",\"nights\":3,\"seats\":[\"12A\",\"12B\"],\"paid\":true}"], values: [:], file: nil)
             await take("developer", { model.openTool = Tools.find("json-formatter") }, wait: 1)
-            await take("activity") { model.go(.activity) }
+            Fixtures.week(); await take("activity") { model.go(.activity) }; History.shared.clear()
             await take("tool-empty") { model.openTool = Tools.find("compress-video") }
             let out = folder.deletingLastPathComponent().appendingPathComponent("made")
             for (name, set) in [("tool-single", Array(named("Hills").prefix(1))), ("tool-many", files)] where name.hasPrefix(only) || only.hasPrefix(name) {
                 ClickThrough.ready(); try? FileManager.default.removeItem(at: out)
                 let kept = model.resultsFolder; model.resultsFolder = out.path; defer { model.resultsFolder = kept }
                 model.openTool = nil; await settle(0.3); model.attached = set; model.openTool = Tools.find("convert-images"); await settle(4); shoot(window, "\(name)-\(look)", folder)
-                _ = await ClickThrough.click(window, "Convert"); shoot(window, "\(name)-during-\(look)", folder)
-                await settle(5); shoot(window, "\(name)-after-\(look)", folder)
+                JobQueue.pace = 4; _ = await ClickThrough.click(window, "Convert"); await settle(2.2); shoot(window, "\(name)-during-\(look)", folder)
+                JobQueue.pace = 0; await settle(12); shoot(window, "\(name)-after-\(look)", folder)
             }
             model.openTool = nil
+            // Pages with a file in them and the work done.
+            for (name, id, file, press) in [("done-redact", "redact", "Downloads/Lease 2026.pdf", "Find Emails, Phones and Cards"), ("done-trim", "trim-video", "Downloads/Conference talk.mov", ""), ("done-summarize", "summarize", "Downloads/Lease 2026.pdf", "Summarize")] where name.hasPrefix(only) || only.hasPrefix(name) {
+                guard let root = Finders.fixture, let tool = Tools.find(id) else { continue }
+                ClickThrough.ready(); model.openTool = nil; await settle(0.3); model.attached = [root.appending(path: file)]; model.openTool = tool; await settle(3)
+                if !press.isEmpty { _ = await ClickThrough.click(window, press); await settle(id == "summarize" ? 14 : 3) }
+                shoot(window, "\(name)-\(look)", folder); model.openTool = nil
+            }
+            if "also".hasPrefix(only) || only == "also" {
+                let free = CleanUp.shared.free, plan = FreeUpPlan(target: .max, picked: Fixtures.picked, others: Array(Fixtures.others.prefix(1)), by: nil), finder = URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app")
+                free.state = .ready(FreeUpModel.review(plan), FreeUpModel.note(plan))
+                AlsoUsing.shared.items = [.init(name: "Xcode", note: "Build files and simulators. Clear them in Xcode’s settings.", size: 21_400_000_000, button: "Open Xcode", app: URL(fileURLWithPath: "/Applications/Xcode.app"), open: finder), .init(name: "App caches", note: "Apps make these again by themselves, and macOS clears them when it needs room.", size: 3_200_000_000, button: "Show in Finder", app: nil, open: finder), .init(name: "Trash", note: "Still takes up room until you empty it.", size: nil, button: "Open Trash", app: nil, open: finder)]
+                await take("also", { model.openTool = Tools.find("free-up-space") }, wait: 1.5); model.openTool = nil; free.state = .idle; AlsoUsing.shared.items = []
+            }
             await take("free-up") { model.openTool = Tools.find("free-up-space") }
             await take("sweep") { model.openTool = Tools.find("screenshot-sweep") }
             await take("storage") { model.openTool = Tools.find("storage-explorer") }
@@ -145,6 +158,17 @@ import SwiftUI
 
 /// Made-up files, for the screens that only fill up after a real search.
 @MainActor enum Fixtures {
+    /// A week's work, made from files that exist in the pretend Mac.
+    static func week() {
+        guard let root = Finders.fixture else { return }
+        let all = ["Desktop", "Downloads"].flatMap { (try? FileManager.default.contentsOfDirectory(at: root.appending(path: $0), includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? [] }.filter { ["jpg", "png", "heic", "pdf", "mov", "mp4"].contains($0.pathExtension.lowercased()) }.sorted { $0.path < $1.path }
+        let ago = [0.02, 0.05, 1, 1.05, 1.1, 1.2, 2, 3, 3.1, 3.3, 5, 5.1, 5.2, 5.3]
+        for (i, day) in ago.enumerated() where !all.isEmpty {
+            let url = all[i % all.count], kind = FileKind(url: url), size = Int64(1_200_000 + (i * 7_919_003) % 9_000_000)
+            guard let output = try? Output(url) else { continue }
+            History.shared.add(.init(tool: kind == .pdf ? "compress-pdf" : kind == .video ? "compress-video" : i % 3 == 0 ? "convert-images" : "compress-images", name: url.lastPathComponent, date: .now - day * 86_400, before: size * 3, after: size, outputs: [output]))
+        }
+    }
     static func file(_ path: String, _ megabytes: Double, _ days: Double) -> FoundFile {
         let date = Date.now.addingTimeInterval(-days * 86_400), size = Int64(megabytes * 1_000_000)
         return FoundFile(path: path.hasPrefix("/") ? path : NSHomeDirectory() + "/" + path, size: size, disk: size, modified: date, opened: date, hardLinks: 1, inCloud: false, frees: size)
@@ -185,10 +209,11 @@ static let picked = [("Downloads/Installer 4.2.dmg", 8_400.0, 240.0, "An install
         let trash = URL.homeDirectory.appending(path: ".Trash"), finder = URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app")
         AlsoUsing.shared.items = [.init(name: "App caches", note: "Apps make these again by themselves, and macOS clears them when it needs room.", size: 14_200_000_000, button: "Show in Finder", app: finder, open: trash), .init(name: "Trash", note: "Still takes up room until you empty it.", size: nil, button: "Open Trash", app: nil, open: trash)]
         let clean = CleanUp(free: free, sweep: sweep, copies: copies, map: measured!)
+        let installers = picked.filter { $0.reason.hasPrefix("An installer") }
         return [("review", "Clean Up", AnyView(CleanUpView(opening: "free-up-space", clean: clean))), ("grid", "Clean Up", AnyView(CleanUpView(opening: "screenshot-sweep", clean: clean))),
             ("map", "Clean Up", AnyView(CleanUpView(opening: "storage-explorer", clean: clean))), ("copies", "Clean Up", AnyView(CleanUpView(opening: "find-duplicates", clean: clean))),
             ("answer-found", "Ask", asked("Find the lease I downloaded last month", .answer(.found("Your lease", found, byName: false)))),
-            ("answer-plan", "Ask", asked("Clear out old installers", .answer(.plan("Old installers", "These can all be downloaded again.", Review([.init(title: "Old installers", items: picked)], removing: Set(picked.map(\.id))))))),
+            ("answer-plan", "Ask", asked("Clear out old installers", .answer(.plan("Old installers", "These can all be downloaded again.", Review([.init(title: "Old installers", items: installers)], removing: Set(installers.map(\.id))))))),
             ("answer-action", "Ask", asked("Make these small enough to email", .answer(.action(tool("convert-images"), ["Beach.png", "Harbour.png"].map { URL(fileURLWithPath: NSHomeDirectory() + "/Desktop/" + $0) }, ["format": .text("jpeg"), "quality": .number(0.6)], "JPEG at a lower quality is small enough to email."))))]
     }
 }

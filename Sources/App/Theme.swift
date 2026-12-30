@@ -79,7 +79,14 @@ extension View {
     func card(_ radius: Double = Theme.Radius.card, over: Bool = false) -> some View { modifier(Card(radius: radius, over: over)) }
     func recess(active: Bool = false, radius: Double = Theme.Radius.card) -> some View { modifier(Well(active: active, radius: radius)) }
     /// The one main action on a screen, or an ordinary button beside it.
-    func main(_ primary: Bool = true) -> some View { Group { if primary { buttonStyle(.borderedProminent) } else { buttonStyle(.bordered) } }.containerValue(\.rowKind, .action) }
+    func main(_ primary: Bool = true) -> some View { modifier(MainButton(primary: primary)).containerValue(\.rowKind, .action) }
+}
+
+/// macOS all but erases a blue button that can't be pressed yet. Here it turns into an ordinary grey one, which can still be read.
+private struct MainButton: ViewModifier {
+    let primary: Bool
+    @Environment(\.isEnabled) private var enabled
+    func body(content: Content) -> some View { if primary, enabled { content.buttonStyle(.borderedProminent) } else { content.buttonStyle(.bordered) } }
 }
 
 /// A colour of its own for every tool, the same on its tile, its icon and its page, so it can be found without reading.
@@ -125,9 +132,10 @@ enum Hue {
         "convert-images": .teal, "remove-background": .rose, "mark-up": .butter, "compress-images": .coral, "resize-images": .sky, "rotate-images": .lilac, "remove-metadata": .leaf, "blur-faces": .sky, "beautify-screenshot": .tangerine, "watermark": .ink, "screenshot": .aqua, "color-picker": .sand,
         "record-screen": .lilac, "compress-video": .coral, "trim-video": .butter, "convert-video": .teal, "video-to-gif": .rose, "mute-video": .ink, "change-speed": .tangerine, "resize-video": .sky, "merge-videos": .leaf, "replace-audio": .rose, "extract-frames": .sand, "burn-subtitles": .ink, "download-video": .aqua, "media-info": .lilac,
         "clean-audio": .rose, "extract-audio": .ink, "trim-audio": .butter, "convert-audio": .tangerine, "record-audio": .coral,
-        "merge-pdfs": .tangerine, "compress-pdf": .coral, "redact": .ink, "organize-pdf": .sky, "fill-sign": .butter, "images-to-pdf": .teal, "pdf-to-images": .rose, "split-pdf": .leaf, "searchable-pdf": .lilac, "pdf-to-word": .sky, "word-to-pdf": .tangerine, "office-to-pdf": .leaf, "crop-pdf": .aqua, "lock-pdf": .ink, "unlock-pdf": .butter, "convert-documents": .lilac, "web-to-pdf": .aqua, "extract-text": .sand, "scan-document": .rose,
+        "merge-pdfs": .tangerine, "compress-pdf": .sand, "redact": .ink, "organize-pdf": .sky, "fill-sign": .butter, "images-to-pdf": .teal, "pdf-to-images": .rose, "split-pdf": .leaf, "searchable-pdf": .lilac, "pdf-to-word": .sky, "word-to-pdf": .tangerine, "office-to-pdf": .leaf, "crop-pdf": .aqua, "lock-pdf": .ink, "unlock-pdf": .butter, "convert-documents": .lilac, "web-to-pdf": .aqua, "extract-text": .sand, "scan-document": .rose,
         "capture-text": .coral, "transcribe": .rose, "summarize": .butter, "ask-document": .lilac, "translate": .teal, "text-to-speech": .sky, "word-counter": .ink, "case-converter": .leaf,
-        "zip": .sky, "unzip": .sand, "qr-code": .butter, "storage-explorer": .ink, "find-duplicates": .leaf, "batch-rename": .lilac, "organize-downloads": .teal, "free-up-space": .sky, "screenshot-sweep": .coral, "ask": .lilac,
+        "zip": .sky, "unzip": .sand, "qr-code": .butter, "storage-explorer": .ink, "find-duplicates": .leaf, "batch-rename": .lilac, "organize-downloads": .teal, "free-up-space": .rose, "screenshot-sweep": .coral, "ask": .lilac,
         "keep-awake": .sand, "uninstall-app": .rose, "clipboard-history": .butter, "eject-disks": .sky, "wifi-qr": .teal, "battery-health": .leaf, "network-speed": .lilac, "disk-speed": .ink, "startup-items": .tangerine, "presentation-mode": .coral, "clean-keyboard": .aqua, "dead-pixels": .ink, "display-control": .sky, "mouse-fixes": .leaf, "damaged-app": .rose, "hidden-settings": .lilac, "reset-permissions": .butter,
+        "json-formatter": .butter, "csv-json": .teal, "base64": .tangerine, "hash-generator": .rose, "uuid-generator": .ink, "password-generator": .lilac, "timestamp-converter": .sky, "jwt-decoder": .coral, "diff-checker": .sand, "regex-tester": .aqua, "coordinate-picker": .tangerine, "clean-links": .leaf, "unicode-inspector": .lilac, "lorem-ipsum": .butter,
     ]
 }

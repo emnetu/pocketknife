@@ -9,16 +9,27 @@ struct ToolPage<Content: View>: View {
     var body: some View {
         GeometryReader { room in ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                VStack(spacing: 14) {
-                    if tool.panel == nil || tool.engine == .own { ToolScene(tool: tool).frame(width: 236, height: 146).background(Theme.pair(0xFFFFFF, 0x242427)).clipShape(.rect(cornerRadius: 20, style: .continuous)).shadow(color: .black.opacity(0.12), radius: 12, y: 5) }
-                    Text(tool.summary).font(.system(size: 22, weight: .bold)).multilineTextAlignment(.center).lineLimit(2)
-                }.frame(maxWidth: .infinity).padding(.bottom, 6)
+                ToolPlate(tool: tool, pictured: tool.panel == nil || tool.engine == .own).frame(maxWidth: .infinity).padding(.bottom, 6)
                 Notice()
                 content.environment(\.leads, true)
-            }.frame(maxWidth: 560, alignment: .topLeading).padding(.horizontal, 32).padding(.top, tool.panel == nil ? 12 : 24).padding(.bottom, 32)
-                // A short page sits in the middle, and a long one starts at the top.
-                .frame(maxWidth: .infinity, minHeight: room.size.height)
+            }.frame(maxWidth: 560, alignment: .topLeading).padding(.horizontal, 32).padding(.top, tool.panel == nil ? ToolPlate.top(room.size.height) : 24).padding(.bottom, 32)
+                .frame(maxWidth: .infinity)
         }.scrollBounceBehavior(.basedOnSize) }.paper(of: tool)
+    }
+}
+
+/// How every tool introduces itself: its picture, its name, and what it does, always the same size and in the same place.
+struct ToolPlate: View {
+    let tool: Tool
+    var on = false, pictured = true
+    var title: String?
+    static func top(_ room: Double) -> Double { max(12, min(72, room * 0.075)) }
+    var body: some View {
+        VStack(spacing: 0) {
+            if pictured { ToolScene(tool: tool, on: on).frame(width: 260, height: 161).background(Theme.pair(0xFFFFFF, 0x242427)).clipShape(.rect(cornerRadius: 20, style: .continuous)).shadow(color: .black.opacity(0.12), radius: 13, y: 6).padding(.bottom, 20) }
+            Text(title ?? tool.name).font(.system(size: 26, weight: .bold)).multilineTextAlignment(.center)
+            Text(tool.summary).font(.system(size: 15)).foregroundStyle(.secondary).multilineTextAlignment(.center).lineLimit(2).padding(.top, 4)
+        }
     }
 }
 

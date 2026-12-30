@@ -29,7 +29,7 @@ struct ToolScene: View {
 
     // MARK: The kit
 
-    func photo(_ w: Double = 104, _ h: Double = 78, _ subject: Still.Subject = .hills, radius: Double = 7) -> some View {
+    func photo(_ w: Double = 104, _ h: Double = 78, _ subject: Still.Subject = .citrus, radius: Double = 7) -> some View {
         Group { if let look { Image(decorative: look.image, scale: 1).resizable().aspectRatio(contentMode: .fill).frame(width: w, height: h) } else { Still(subject: subject) } }
             .frame(width: w, height: h).clipShape(.rect(cornerRadius: radius, style: .continuous)).overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(.white, lineWidth: 2.5)).shadow(color: .black.opacity(0.18), radius: 5, y: 3)
     }
@@ -53,7 +53,7 @@ struct ToolScene: View {
         ZStack {
             RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color(red: 0.13, green: 0.13, blue: 0.2))
             VStack { holes(w); Spacer(); holes(w) }.padding(.vertical, 4)
-            HStack(spacing: 3) { ForEach(0..<2, id: \.self) { i in Still(subject: i == 0 ? .hills : .hillsLater).frame(width: w / 2 - 7, height: h - 24).clipShape(.rect(cornerRadius: 3)) } }
+            HStack(spacing: 3) { ForEach(0..<2, id: \.self) { i in Still(subject: i == 0 ? .boat : .boatLater).frame(width: w / 2 - 7, height: h - 24).clipShape(.rect(cornerRadius: 3)) } }
         }.frame(width: w, height: h).shadow(color: .black.opacity(0.2), radius: 5, y: 3)
     }
     private func holes(_ w: Double) -> some View { HStack(spacing: 5) { ForEach(0..<Int(w / 11), id: \.self) { _ in RoundedRectangle(cornerRadius: 1).fill(.white.opacity(0.75)).frame(width: 6, height: 4) } } }
@@ -68,17 +68,17 @@ struct ToolScene: View {
     }
     func chip(_ text: String, _ dark: Bool = true) -> some View { Text(text).font(.system(size: 11, weight: .heavy, design: .rounded)).foregroundStyle(dark ? onTint : .black).padding(.horizontal, 8).frame(height: 19).background(dark ? tint : .white, in: .capsule).shadow(color: .black.opacity(0.15), radius: 2, y: 1) }
     func glyph(_ name: String, _ size: Double = 17) -> some View { Image(systemName: name).font(.system(size: size, weight: .bold)).foregroundStyle(.white).frame(width: size * 1.9, height: size * 1.9).background(tint, in: .circle).overlay(Circle().strokeBorder(.white, lineWidth: 2)).shadow(color: .black.opacity(0.2), radius: 3, y: 2) }
-    /// Two jaws closing on something. Every tool that makes a file smaller shares it.
-    private func press(@ViewBuilder _ thing: () -> some View) -> some View {
+    /// Two jaws closing on something, from above and below or from the sides.
+    private func press(sideways: Bool = false, @ViewBuilder _ thing: () -> some View) -> some View {
         ZStack {
-            thing().scaleEffect(x: 1.04, y: on ? 0.72 : 0.86)
+            thing().rotationEffect(.degrees(sideways ? -90 : 0)).scaleEffect(x: 1.04, y: on ? 0.72 : 0.86)
             ForEach([-1.0, 1], id: \.self) { side in
                 VStack(spacing: 0) {
                     RoundedRectangle(cornerRadius: 2).fill(tint.opacity(0.7)).frame(width: 16, height: 26)
                     RoundedRectangle(cornerRadius: 4, style: .continuous).fill(tint).frame(width: 128, height: 12)
-                }.rotationEffect(.degrees(side < 0 ? 0 : 180)).offset(y: side * (on ? 46 : 53)).shadow(color: .black.opacity(0.18), radius: 3, y: 2)
+                }.rotationEffect(.degrees(side < 0 ? 0 : 180)).offset(y: side * ((on ? 46 : 53) + (sideways ? 14 : 0))).shadow(color: .black.opacity(0.18), radius: 3, y: 2)
             }
-        }
+        }.rotationEffect(.degrees(sideways ? 90 : 0))
     }
     func corners(_ w: Double, _ h: Double) -> some View {
         ForEach(0..<4, id: \.self) { i in
@@ -98,7 +98,7 @@ struct ToolScene: View {
                 photo(128, 92, .pear).mask(alignment: .leading) { Slant(side: 1) }.offset(x: 4, y: on ? -7 : -4)
                 chip(look?.format ?? "HEIC", false).offset(x: -36, y: 30); chip(look?.format == "JPEG" ? "PNG" : "JPEG").offset(x: 38, y: -32)
             }
-        case "compress-images": press { still(104, 72, .hills) }
+        case "compress-images": press { still(104, 72, .citrus) }
         case "remove-background":
             ZStack {
                 Checks(size: 9).frame(width: 128, height: 100).clipShape(.rect(cornerRadius: 8, style: .continuous)).shadow(color: .black.opacity(0.14), radius: 5, y: 3)
@@ -145,8 +145,13 @@ struct ToolScene: View {
                 if look != nil { photo(112, 76).scaleEffect(on ? 1.06 : 1) } else { window(112, 76).scaleEffect(on ? 1.06 : 1) } }
         case "watermark":
             ZStack { photo(146, 100, .night); Text("© You").font(.system(size: 30, weight: .heavy, design: .rounded)).foregroundStyle(.white.opacity(on ? 1 : 0.86)).shadow(color: .black.opacity(0.4), radius: 2).rotationEffect(.degrees(-14)) }
-        case "compress-pdf": press { page(66, 84) }
-        case "compress-video": press { clip(112, 74) }
+        case "compress-pdf":
+            // A weight on a stack of paper.
+            ZStack {
+                ForEach(0..<5, id: \.self) { i in RoundedRectangle(cornerRadius: 3).fill(i % 2 == 0 ? .white : Color(white: 0.88)).frame(width: 128, height: 9).offset(x: [0.0, 4, -3, 2, -1][i], y: 48 - Double(i) * (on ? 6 : 10)) }.shadow(color: .black.opacity(0.14), radius: 2, y: 1)
+                Image(systemName: "scalemass.fill").font(.system(size: 54)).foregroundStyle(tint).shadow(color: .black.opacity(0.2), radius: 4, y: 3).offset(y: on ? -4 : -23)
+            }
+        case "compress-video": press(sideways: true) { clip(112, 78) }
         case "record-screen":
             ZStack {
                 window(132, 88)
@@ -189,7 +194,7 @@ private struct Mosaic: View {
 
 /// The pictures in our pictures. The pears belong to Convert Images, and each of the others has one or two tools of its own.
 struct Still: View {
-    enum Subject { case pear, face, hills, hillsLater, night, cactus }
+    enum Subject { case pear, face, night, cactus, citrus, fish, flower, boat, boatLater, balloonLow, balloon, balloonHigh }
     var subject = Subject.pear
     var alone = false
     var body: some View {
@@ -208,16 +213,53 @@ struct Still: View {
                 var smile = Path(); smile.move(to: .init(x: 53, y: 51)); smile.addQuadCurve(to: .init(x: 67, y: 51), control: .init(x: 60, y: 58)); c.stroke(smile, with: .color(Color(red: 0.55, green: 0.24, blue: 0.22)), style: .init(lineWidth: 2.4, lineCap: .round))
                 return
             }
-            if subject == .hills || subject == .hillsLater || subject == .night {
-                let dark = subject == .night, all = CGRect(x: -60, y: -60, width: 240, height: 210)
-                if dark { fill(Path(all), 0.1, 0.14, 0.3) } else if subject == .hills { fill(Path(all), 0.56, 0.8, 0.95) } else { fill(Path(all), 0.99, 0.75, 0.5) }
-                if dark { for (x, y) in [(14.0, 14.0), (34, 30), (58, 10), (104, 36), (76, 28), (22, 44)] { fill(oval(x, y, 2.4, 2.4), 1, 1, 1, 0.9) }; fill(oval(82, 8, 20, 20), 0.98, 0.94, 0.78); fill(oval(76, 5, 19, 19), 0.1, 0.14, 0.3) }
-                else { fill(oval(subject == .hills ? 78 : 22, subject == .hills ? 12 : 30, 22, 22), 1, 0.93, 0.62) }
-                var back = Path(); back.move(to: .init(x: -60, y: 90)); back.addLine(to: .init(x: -20, y: 58)); back.addLine(to: .init(x: 34, y: 26)); back.addLine(to: .init(x: 62, y: 54)); back.addLine(to: .init(x: 84, y: 38)); back.addLine(to: .init(x: 180, y: 96)); back.addLine(to: .init(x: 180, y: 160)); back.addLine(to: .init(x: -60, y: 160)); back.closeSubpath()
-                if dark { fill(back, 0.2, 0.27, 0.48) } else { fill(back, 0.42, 0.56, 0.72) }
-                var front = Path(); front.move(to: .init(x: -60, y: 80)); front.addQuadCurve(to: .init(x: 70, y: 74), control: .init(x: 16, y: 48)); front.addQuadCurve(to: .init(x: 180, y: 70), control: .init(x: 120, y: 96)); front.addLine(to: .init(x: 180, y: 160)); front.addLine(to: .init(x: -60, y: 160)); front.closeSubpath()
-                if dark { fill(front, 0.08, 0.11, 0.22) } else { fill(front, 0.3, 0.62, 0.42) }
+            let all = Path(CGRect(x: -60, y: -60, width: 240, height: 210))
+            func shape(_ points: [(Double, Double)]) -> Path { var p = Path(); for (i, at) in points.enumerated() { i == 0 ? p.move(to: .init(x: at.0, y: at.1)) : p.addLine(to: .init(x: at.0, y: at.1)) }; p.closeSubpath(); return p }
+            switch subject {
+            case .night:
+                fill(all, 0.1, 0.14, 0.3)
+                for (x, y) in [(14.0, 14.0), (34, 30), (58, 10), (104, 36), (76, 28), (22, 44)] { fill(oval(x, y, 2.4, 2.4), 1, 1, 1, 0.9) }
+                fill(oval(82, 8, 20, 20), 0.98, 0.94, 0.78); fill(oval(76, 5, 19, 19), 0.1, 0.14, 0.3)
+                fill(shape([(-60, 90), (-20, 58), (34, 26), (62, 54), (84, 38), (180, 96), (180, 160), (-60, 160)]), 0.2, 0.27, 0.48)
                 return
+            case .citrus:
+                fill(all, 0.16, 0.62, 0.62)
+                for (x, y, r) in [(46.0, 45.0, 36.0), (106, 82, 32), (104, 8, 20)] {
+                    fill(oval(x - r, y - r, r * 2, r * 2), 0.98, 0.56, 0.12); fill(oval(x - r * 0.87, y - r * 0.87, r * 1.74, r * 1.74), 1, 0.93, 0.78)
+                    for i in 0..<8 {
+                        let a = Double(i) * .pi / 4 + 0.08, b = a + .pi / 4 - 0.16, mid = (a + b) / 2
+                        var p = Path(); p.move(to: .init(x: x + cos(mid) * r * 0.1, y: y + sin(mid) * r * 0.1)); p.addLine(to: .init(x: x + cos(a) * r * 0.78, y: y + sin(a) * r * 0.78)); p.addQuadCurve(to: .init(x: x + cos(b) * r * 0.78, y: y + sin(b) * r * 0.78), control: .init(x: x + cos(mid) * r * 0.92, y: y + sin(mid) * r * 0.92)); p.closeSubpath()
+                        fill(p, 1, 0.66, 0.2)
+                    }
+                }
+                return
+            case .fish:
+                fill(all, 0.09, 0.36, 0.52)
+                for (x, y, r) in [(98.0, 22.0, 5.0), (106, 10, 3.5), (92, 8, 2.5)] { c.stroke(oval(x - r, y - r, r * 2, r * 2), with: .color(.white.opacity(0.75)), lineWidth: 1.8) }
+                fill(shape([(36, 47), (6, 24), (12, 47), (6, 70)]), 0.95, 0.42, 0.14); fill(shape([(52, 28), (74, 14), (78, 30)]), 0.95, 0.42, 0.14); fill(oval(28, 24, 70, 46), 1, 0.56, 0.18)
+                var bands = c; bands.clip(to: oval(28, 24, 70, 46)); for x in [46.0, 70] { bands.fill(Path(roundedRect: CGRect(x: x, y: 18, width: 9, height: 60), cornerRadius: 4), with: .color(.white)) }
+                fill(oval(83, 38, 8, 8), 1, 1, 1); fill(oval(85.5, 40, 4.5, 4.5), 0.08, 0.1, 0.16)
+                return
+            case .flower:
+                fill(all, 0.95, 0.42, 0.52)
+                for i in 0..<10 { let a = Double(i) * .pi / 5; fill(oval(-9, -40, 18, 32).applying(CGAffineTransform(translationX: 60, y: 46).rotated(by: a)), 1, 1, 1) }
+                fill(oval(46, 32, 28, 28), 1, 0.79, 0.2)
+                return
+            case .boat, .boatLater:
+                let x = subject == .boat ? 44.0 : 78
+                fill(all, 1, 0.85, 0.62); fill(Path(CGRect(x: -60, y: 62, width: 240, height: 100)), 0.16, 0.47, 0.66)
+                fill(shape([(x - 3, 8), (x - 3, 52), (x - 30, 52)]), 1, 1, 1); fill(shape([(x + 2, 16), (x + 2, 52), (x + 24, 52)]), 0.93, 0.36, 0.3)
+                fill(shape([(x - 32, 56), (x + 30, 56), (x + 20, 72), (x - 22, 72)]), 0.2, 0.24, 0.4)
+                for (a, b) in [(4.0, 80.0), (62, 84), (96, 76)] { fill(Path(roundedRect: CGRect(x: a, y: b, width: 20, height: 2.6), cornerRadius: 1.3), 1, 1, 1, 0.5) }
+                return
+            case .balloonLow, .balloon, .balloonHigh:
+                let y = subject == .balloonLow ? 22.0 : subject == .balloon ? 8 : -8, x = 60.0
+                fill(all, 0.5, 0.78, 0.96)
+                for (a, b) in [(8.0, 58.0), (86, 26)] { fill(Path(roundedRect: CGRect(x: a, y: b, width: 30, height: 10), cornerRadius: 5), 1, 1, 1, 0.9); fill(oval(a + 7, b - 7, 15, 15), 1, 1, 1, 0.9) }
+                fill(shape([(x - 17, y + 40), (x + 17, y + 40), (x + 6, y + 60), (x - 6, y + 60)]), 0.72, 0.18, 0.28); fill(oval(x - 26, y, 52, 52), 0.93, 0.28, 0.33)
+                fill(oval(x - 15, y, 30, 52), 1, 0.82, 0.3); fill(oval(x - 6, y, 12, 52), 0.93, 0.28, 0.33); fill(Path(roundedRect: CGRect(x: x - 7, y: y + 63, width: 14, height: 11), cornerRadius: 2.5), 0.5, 0.31, 0.18)
+                return
+            default: break
             }
             if subject == .cactus {
                 if !alone { fill(Path(CGRect(x: -60, y: -60, width: 240, height: 210)), 1, 0.8, 0.5); fill(Path(CGRect(x: -60, y: 70, width: 240, height: 90)), 0.92, 0.5, 0.4) }

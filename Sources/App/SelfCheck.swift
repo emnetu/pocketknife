@@ -75,9 +75,11 @@ import Registry
         sweep.start()
         await wait { if case .ready = sweep.state { true } else if case .failed = sweep.state { true } else { false } }
         guard case .ready = sweep.state else { check(false, "Screenshot Sweep: \(sweep.state)"); return }
+        check(sweep.review.picked.isEmpty, "Screenshot Sweep: nothing is picked for you")
+        sweep.review.set(sweep.review.visible.flatMap(\.items).filter(\.sure), removing: true)
         let picked = Set(sweep.review.picked.map(\.url.lastPathComponent))
         check(sweep.review.visible.flatMap(\.items).count == 4, "Screenshot Sweep: found the 4 screenshots and nothing else")
-        check(picked == ["Screenshot 2024-03-01 at 10.00.00.png"], "Screenshot Sweep: picks only the old one that isn’t a receipt: \(picked)")
+        check(picked == ["Screenshot 2024-03-01 at 10.00.00.png"], "Screenshot Sweep: Pick Old Ones takes only the old one that isn’t a receipt: \(picked)")
         sweep.byPurpose = true
         let receipts = sweep.review.visible.first { $0.title == ScreenshotPurpose.receipts.title }?.items.map(\.file.url.lastPathComponent)
         check(receipts == ["Screenshot 2024-02-01 at 09.00.00.png"], "Screenshot Sweep: read the receipt: \(receipts ?? [])")
@@ -217,7 +219,7 @@ import Registry
         put("Desktop/Screenshot 2024-02-01 at 09.00.00.png", picture(["Receipt", "Order number 5521", "Subtotal $41.00", "Tax $3.20", "Total $44.20 paid"]), daysAgo: 600)
         put("Desktop/Screenshot 2024-03-01 at 10.00.00.png", picture(["Holiday ideas", "Blue house by the sea"]), daysAgo: 580)
         put("Desktop/Screenshot 2026-11-01 at 10.00.00.png", picture(["Meeting notes"]), daysAgo: 58)
-        put("Desktop/Screenshot 2026-12-20 at 10.00.00.png", picture(["Colours"]), daysAgo: 9)
+        put("Desktop/Screenshot 2026-12-20 at 10.00.00.png", picture(["Colors"]), daysAgo: 9)
     }
 
     static func picture(_ lines: [String]) -> Data {

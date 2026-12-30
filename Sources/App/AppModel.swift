@@ -156,7 +156,7 @@ extension Job {
         case .running: progress > 0 ? "\(tool.name), \(Int(progress * 100))%" : tool.name
         case .done: outputs.count == 1 ? "Saved as \(outputs[0].url.lastPathComponent)" : "\(outputs.count) files saved"
         case .failed(let why): why
-        case .cancelled: "Cancelled"
+        case .cancelled: "Canceled"
         case .undone: "Undone. The new file is in the Trash."
         }
     }

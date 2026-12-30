@@ -23,7 +23,10 @@ public enum Finding {
         case .none?: return []
         case nil: break
         }
-        return weigh(said, tools).filter(\.fits).map { Hit(tool: $0.tool, settings: [:], score: $0.score) }.cut()
+        let all = weigh(said, tools), sure = all.filter(\.fits)
+        if !sure.isEmpty || !soundsLikeAJob(said) || gap(Set(said)) != nil { return sure.map { Hit(tool: $0.tool, settings: [:], score: $0.score) }.cut() }
+        // Nothing fits every word, so the closest are offered. Saying there's no tool would be a guess, and often a wrong one.
+        return all.filter { $0.part >= 0.5 }.prefix(3).map { Hit(tool: $0.tool, settings: [:], score: $0.score) }
     }
 
     /// Every word that says something has to fit the tool. One shared word isn't enough: "cut video" is not Compress Video.
@@ -46,16 +49,17 @@ public enum Finding {
         }.sorted { $0.score > $1.score }
     }
 
-    /// Something people ask for that isn't here, and the closest tools that are.
+    /// Something people ask for that's known not to be here, and the closest tools that are.
     public static func missing(_ text: String) -> (wanted: String, nearest: [Tool])? {
-        let said = words(text), has = Set(said)
+        let said = words(text)
         if case .none(let from, let to)? = conversion(said) { return ("turning \(from) into \(to)", []) }
-        for gap in gaps where gap.needs.allSatisfy({ any in !has.isDisjoint(with: any) }) { return (gap.wanted, gap.nearest.compactMap(Tools.find)) }
-        guard hits(text).isEmpty else { return nil }
-        // Only when it sounds like a job for a tool. "invoice march" is somebody's file.
+        return gap(Set(said)).map { ($0.wanted, $0.nearest.compactMap(Tools.find)) }
+    }
+    private static func gap(_ has: Set<String>) -> (needs: [Set<String>], wanted: String, nearest: [String])? { gaps.first { $0.needs.allSatisfy { !has.isDisjoint(with: $0) } } }
+    /// "invoice march" is somebody's file, not a job for a tool.
+    private static func soundsLikeAJob(_ said: [String]) -> Bool {
         let asked = said.filter { !skipped.contains($0) }
-        guard !asked.isEmpty, asked.contains(where: { word in actions.contains { closeness(word, $0) >= 0.85 } }) || (asked.count > 1 && asked.filter { word in vocabulary.contains { closeness(word, $0) >= 0.85 } }.count == asked.count) else { return nil }
-        return ("that", weigh(said, Tools.working).filter { $0.part >= 0.5 }.prefix(2).map(\.tool))
+        return asked.contains { word in actions.contains { closeness(word, $0) >= 0.85 } } || (asked.count > 1 && asked.allSatisfy { word in vocabulary.contains { closeness(word, $0) >= 0.85 } })
     }
     private static let actions = Set(["convert", "compress", "shrink", "cut", "trim", "crop", "merge", "join", "split", "rotate", "resize", "remove", "delete", "clean", "hide", "blur", "record", "translate", "rename", "sign", "lock", "unlock", "edit", "extract", "copy", "scan", "sort", "organize", "download", "turn", "add", "find", "fix", "reset", "test", "check", "draw", "animate", "colorize", "restore", "recover", "burn", "sync", "backup", "upscale", "sharpen", "stabilize", "schedule", "block", "monitor"].map(stem))
     /// Every word any tool answers to.
@@ -65,6 +69,8 @@ public enum Finding {
 
     static func words(_ text: String) -> [String] {
         text.lowercased().replacingOccurrences(of: "’", with: "'").replacingOccurrences(of: "wi-fi", with: "wifi").replacingOccurrences(of: "'s", with: "").replacingOccurrences(of: "'", with: "").split { !$0.isLetter && !$0.isNumber }.map { stem(String($0)) }
+            // "2mb" says how big, whatever the number.
+            .map { word in ["kb", "mb", "gb"].contains { word.hasSuffix($0) && word.dropLast(2).allSatisfy(\.isNumber) } ? "size" : word }
     }
     static func stem(_ word: String) -> String {
         if word.count > 6, word.hasSuffix("ing") { let base = String(word.dropLast(3)); let c = Array(base); return c.count > 2 && c.last == c[c.count - 2] && !"sl".contains(c.last!) ? String(base.dropLast()) : base }
@@ -98,14 +104,14 @@ public enum Finding {
         .image: ["photo", "picture", "image", "pic", "jpg", "jpeg", "png", "heic"], .video: ["video", "movie", "clip", "film", "footage", "mp4", "mov"], .audio: ["audio", "sound", "song", "music", "recording", "podcast", "voice", "mp3", "wav"],
         .pdf: ["pdf"], .document: ["document", "word", "docx", "text"], .office: ["powerpoint", "excel", "slide", "spreadsheet", "xlsx", "pptx", "keynote"], .archive: ["archive", "zip"],
     ]
-    private static let skipped: Set<String> = Set(["a", "an", "the", "my", "to", "from", "for", "in", "on", "of", "it", "i", "is", "with", "up", "make", "do", "want", "need", "how", "can", "please", "this", "that", "too", "into", "what", "and", "me", "some", "get", "as", "wont", "file", "which", "at", "are", "be", "just", "all", "so", "when", "where", "there", "have", "has", "use", "using", "tool", "app", "whats", "s", "t", "computer", "really", "very", "let", "out", "off", "should", "would", "could", "help", "way", "one", "every", "see", "show", "your", "its", "or", "by", "not", "cant", "dont", "if", "am", "was", "before", "after", "lot", "bunch", "few", "multiple", "several"].map(stem))
+    private static let skipped: Set<String> = Set(["a", "an", "the", "my", "to", "from", "for", "in", "on", "of", "it", "i", "is", "with", "up", "make", "do", "want", "need", "how", "can", "please", "this", "that", "too", "into", "what", "and", "me", "some", "get", "as", "wont", "file", "which", "at", "are", "be", "just", "all", "so", "when", "where", "there", "have", "has", "use", "using", "tool", "app", "whats", "s", "t", "computer", "really", "very", "let", "out", "off", "should", "would", "could", "help", "way", "one", "every", "see", "show", "your", "its", "or", "by", "not", "cant", "dont", "if", "am", "was", "before", "after", "lot", "bunch", "few", "multiple", "several", "two", "three", "single", "ok", "okay", "completely", "than", "less", "under", "away", "whole", "new", "old", "thing", "stuff"].map(stem))
 
     // MARK: From one format to another
 
     private enum Turn { case tool(String, SettingValues, from: String?), none(from: String, to: String) }
     private static func conversion(_ said: [String]) -> Turn? {
-        guard let i = said.lastIndex(where: { ["to", "into", "a"].contains($0) }), i > 0, i + 1 < said.count else { return nil }
-        let before = said[..<i].reversed(), goal = said[i + 1]
+        guard let i = said.indices.last(where: { ["to", "into"].contains(said[$0]) || (said[$0] == "a" && $0 > 0 && kind(said[$0 - 1]) != nil) }), i > 0, let goal = said[(i + 1)...].first(where: { !["a", "an", "one", "single", "the"].contains($0) }) else { return nil }
+        let before = said[..<i].reversed()
         // "video to sound" names kinds, not formats. "Add music to video" isn't a conversion at all.
         let kinds: [String: Format] = said.contains("add") || said.contains("put") ? [:] : ["video": .mp4, "movie": .mp4, "audio": .m4a, "sound": .m4a, "photo": .jpeg, "picture": .jpeg, "image": .jpeg]
         guard let to = format(goal) ?? kinds[goal] else {
@@ -170,14 +176,14 @@ public enum Finding {
         "resize-video": "resize crop rotate vertical portrait tall square landscape sideways turn aspect tiktok reel shorts instagram story 9 16", "merge-videos": "merge join combine clip stitch together concatenate append", "replace-audio": "replace add swap music sound song soundtrack voiceover background dub",
         "extract-frames": "frame still picture photo grab snapshot image", "burn-subtitles": "caption subtitle srt vtt add text translate",
         "extract-audio": "extract sound audio music rip save mp3 pull", "convert-audio": "convert change format mp3 m4a wav flac aac ogg song", "clean-audio": "clean noise background hiss hum denoise volume louder level normalise normalize voice podcast",
-        "convert-images": "convert change format heic jpg jpeg png webp tiff photo picture open", "compress-images": "compress shrink smaller reduce big large heavy upload email send size photo picture optimise optimize lighter",
+        "convert-images": "convert change format heic jpg jpeg png webp tiff photo picture open iphone windows android compatible", "compress-images": "compress shrink smaller reduce big large heavy upload email send size photo picture optimise optimize lighter",
         "remove-background": "remove background transparent cut cutout out subject erase delete isolate sticker", "resize-images": "resize smaller shrink big large upload dimension pixel scale size photo picture thumbnail half", "rotate-images": "rotate turn sideway flip mirror upside down photo picture straighten",
         "remove-metadata": "metadata exif location gps place camera date private privacy strip remove photo picture", "blur-faces": "blur face hide anonymise anonymize pixelate censor cover people person", "beautify-screenshot": "beautify screenshot nice pretty look mockup background frame shadow polish",
         "watermark": "watermark logo sign copyright stamp name protect", "screenshot-sweep": "screenshot delete old clear clean remove tidy sort organise organize desktop",
         "merge-pdfs": "merge combine join pdf together append", "images-to-pdf": "photo picture image pdf combine jpg png", "pdf-to-images": "pdf image picture photo jpg png page export", "convert-documents": "convert document markdown html rtf word text docx txt",
         "word-to-pdf": "word docx doc pdf document export", "extract-text": "ocr text copy read words image photo picture scan grab recognise recognize extract", "compress-pdf": "compress shrink smaller reduce big large heavy email upload size pdf", "split-pdf": "split separate page divide extract pdf break",
         "searchable-pdf": "ocr searchable search select scan pdf text", "pdf-to-word": "pdf word edit docx editable change", "crop-pdf": "crop trim margin pdf cut", "scan-document": "scan scanner paper receipt document camera flatten", "lock-pdf": "lock password protect encrypt secure pdf",
-        "unlock-pdf": "unlock remove password decrypt open pdf", "storage-explorer": "storage taking space big biggest large huge folder disk drive full usage what find daisydisk grandperspective", "find-duplicates": "duplicate find same twice copy copies double identical repeat photo picture delete remove", "free-up-space": "free taking space disk drive full clean clear storage delete remove junk room low old download installer unused mac slow",
+        "unlock-pdf": "unlock remove password decrypt open pdf", "storage-explorer": "storage taking space big biggest large huge folder disk drive full usage what find daisydisk grandperspective eat eating hog", "find-duplicates": "duplicate find same twice copy copies double identical repeat photo picture delete remove", "free-up-space": "free taking space disk drive full clean clear storage delete remove junk room low old download installer unused mac slow",
         "zip": "zip compress archive pack bundle folder", "unzip": "unzip open extract unpack uncompress 7z tar gz archive zip decompress", "ask": "ask ai claude chatgpt copilot", "qr-code": "qr code link barcode",
         "word-counter": "word count character reading length", "case-converter": "case uppercase lowercase capital title camel snake letter",
         "developer": "developer dev programmer coding code",
@@ -186,7 +192,7 @@ public enum Finding {
         "trim-video": "trim cut shorten shorter length part start end beginning middle clip split remove section",
         "trim-audio": "trim cut shorten shorter part start end beginning middle remove section ringtone split",
         "mark-up": "annotate mark markup arrow draw circle highlight write text number box screenshot",
-        "redact": "redact black hide cover censor blur sensitive name number email card permanently pixelate",
+        "redact": "redact black hide cover censor blur sensitive name number email card permanently pixelate address phone",
         "organize-pdf": "organize organise reorder rearrange move delete remove rotate turn page pull extract order pdf",
         "fill-sign": "sign signature fill form tick checkbox esign docusign contract type write",
         "office-to-pdf": "powerpoint excel slide deck spreadsheet sheet presentation keynote xlsx pptx pdf export convert",
@@ -194,7 +200,7 @@ public enum Finding {
         "color-picker": "color colour picker eyedropper hex rgb pick dropper what",
         "capture-text": "copy text screen ocr grab capture read select word video live",
         "record-audio": "record audio voice memo microphone mic sound dictaphone podcast myself",
-        "download-video": "download video youtube save link url web vimeo tiktok instagram twitter downloader",
+        "download-video": "download video youtube save link url web vimeo tiktok instagram twitter downloader mp3",
         "media-info": "info detail codec resolution bitrate length metadata frame rate inspect about",
         "web-to-pdf": "web page website site webpage pdf save print article url",
         "coordinate-picker": "coordinate position pixel measure ruler distance size screen point",
@@ -203,10 +209,10 @@ public enum Finding {
         "transcribe": "transcribe transcript transcription speech text subtitle caption dictation voice memo meeting interview write srt",
         "summarize": "summarize summarise summary tldr short shorten article key point long",
         "ask-document": "ask question document pdf chat answer about contract",
-        "translate": "translate translation language spanish french german english japanese chinese foreign",
+        "translate": "translate translation language spanish french german english japanese chinese foreign letter",
         "text-to-speech": "read aloud speak speech voice listen text say narrate audiobook tts",
-        "keep-awake": "awake sleep sleeping caffeine caffeinate amphetamine stop prevent mac screen on turning", "clipboard-history": "clipboard history copied copy paste", "eject-disks": "eject unmount disk drive usb remove", "wifi-qr": "wifi password qr share network guest", "battery-health": "battery health cycle charge capacity", "network-speed": "network internet wifi speed test bandwidth download upload slow",
-        "disk-speed": "disk drive ssd speed test benchmark read write", "uninstall-app": "uninstall delete remove app application leftover", "startup-items": "startup login background boot launch start starting open automatically item stop disable app", "presentation-mode": "presentation present hide desktop icon meeting", "clean-keyboard": "clean wipe keyboard lock key", "dead-pixels": "dead stuck pixel screen test monitor",
+        "keep-awake": "awake asleep laptop fall falling sleep sleeping caffeine caffeinate amphetamine stop prevent mac screen on turning", "clipboard-history": "clipboard history copied copy paste", "eject-disks": "eject unmount disk drive usb remove", "wifi-qr": "wifi password qr share network guest", "battery-health": "battery health cycle charge capacity dead worn", "network-speed": "network internet wifi speed test bandwidth download upload slow",
+        "disk-speed": "disk drive ssd speed test benchmark read write", "uninstall-app": "uninstall delete remove app application leftover rid", "startup-items": "startup login background boot launch start starting open automatically item stop disable app", "presentation-mode": "presentation present hide desktop icon meeting", "clean-keyboard": "clean wipe keyboard lock key", "dead-pixels": "dead stuck pixel screen test monitor",
         "display-control": "display monitor resolution screen scale size bigger smaller text", "mouse-fixes": "mouse scroll wheel direction pointer reverse", "hidden-settings": "hidden setting file show finder defaults tweak dock", "damaged-app": "damaged app open quarantine gatekeeper unidentified developer cant broken", "reset-permissions": "permission reset privacy camera microphone access",
     ]
     /// Things people ask for that nothing here does. Each needs a word from every group.
@@ -214,6 +220,11 @@ public enum Finding {
         ([["crop"], ["photo", "picture", "image", "pic", "screenshot", "jpg", "png"]], "cropping pictures", ["resize-images"]),
         ([["brightness", "brighter", "dim", "dimmer", "night"], ["screen", "display", "monitor", "mac"]], "screen brightness", ["display-control"]),
         ([["gif"], ["big", "large", "smaller", "compress", "shrink", "size", "heavy", "reduce"]], "making a GIF smaller", ["video-to-gif"]),
+        ([["compress", "shrink", "smaller", "reduce"], ["mp3", "audio", "song", "music", "podcast", "m4a"]], "making sound files smaller", ["convert-audio"]),
+        ([["video", "movie", "clip"], ["no", "lost", "missing", "without"], ["sound", "audio"], ["has", "have", "lost", "missing", "why"]], "bringing back lost sound", ["replace-audio", "media-info"]),
+        ([["schedule"], ["email", "mail", "message"]], "scheduling email", []),
+        ([["colorize", "colourize", "colorise"]], "coloring old photos", []),
+        ([["stabilize", "stabilise", "shaky"]], "steadying a shaky video", []),
         ([["rar", "unrar"]], "opening RAR files", ["unzip"]),
         ([["upscale", "enhance", "sharpen", "unblur", "enlarge"]], "sharpening or enlarging pictures", []),
         ([["virus", "malware", "antivirus"]], "finding viruses", []),

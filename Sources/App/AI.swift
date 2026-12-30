@@ -62,7 +62,7 @@ struct AISettings: View {
             }
             Section("What gets sent") {
                 fact("sparkle.magnifyingglass", "Ask", "Your words, and the names, kinds and sizes of files you attach.")
-                fact("wand.and.sparkles", "Free Up Space", "The names, folders, sizes and dates of up to 200 files.")
+                fact("sparkles", "Free Up Space", "The names, folders, sizes and dates of up to 200 files.")
                 fact("lock", "Never sent", "What’s inside your files. Every other tool works on this Mac alone.")
             }
         }
@@ -113,9 +113,10 @@ struct AISettings: View {
 struct AISettingsLink: View {
     var title = "Connect AI"
     var primary = true
+    var sparkle = false
     @AppStorage("settingsPage") private var page = "general"
     var body: some View {
-        SettingsLink { Text(title) }.main(primary)
+        SettingsLink { if sparkle { Label(title, systemImage: "sparkles") } else { Text(title) } }.main(primary)
             .simultaneousGesture(TapGesture().onEnded { page = "ai"; NSApp.activate() })
     }
 }

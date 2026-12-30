@@ -137,6 +137,7 @@ struct RecorderView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var calm
 
+    @AppStorage("shortcut") private var shortcut = Shortcut.optionCommandK.rawValue
     var body: some View {
         Group {
             switch recorder.state {
@@ -173,7 +174,7 @@ struct RecorderView: View {
                 }.frame(maxWidth: 520)
                 VStack(spacing: 8) {
                     Button { recorder.choose() } label: { Label("Choose What to Record", systemImage: "record.circle").padding(.horizontal, 10) }.buttonStyle(.borderedProminent).controlSize(.extraLarge).keyboardShortcut(.defaultAction).accessibilityLabel("Choose what to record")
-                    Text("Stop from the menu bar, or with your \(AppInfo.name) shortcut.").font(.system(size: 11.5)).foregroundStyle(.secondary)
+                    Text("Stop from the menu bar" + ((Shortcut(rawValue: shortcut) ?? .none) == .none ? "." : ", or press \((Shortcut(rawValue: shortcut) ?? .none).title).")).font(.system(size: 11.5)).foregroundStyle(.secondary)
                 }
                 if !recorder.recent.isEmpty { earlier }
             }.padding(32).frame(maxWidth: .infinity, minHeight: room.size.height)

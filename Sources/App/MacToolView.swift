@@ -94,7 +94,7 @@ private struct BatteryScreen: View {
         Rows {
             ProblemText(text: run.problem)
             ForEach(run.value ?? []) { line in Row(title: line.title, detail: "") { Text(line.text).textSelection(.enabled) } }
-            if run.isBusy { ProgressView().isBare() } else { Button("Check again") { run.run { try await Battery.report() } }.main(false) }
+            if run.isBusy { ProgressView().isBare() } else { Button("Check Again") { run.run { try await Battery.report() } }.main(false) }
         }.onAppear { run.run { try await Battery.report() } }
     }
 }
@@ -111,7 +111,7 @@ private struct NetworkScreen: View {
                 HStack(spacing: 14) { if let d = v.delay { Figure(title: "Delay", value: "\(Int(d.rounded())) ms") }; if let b = v.busy { Figure(title: "Delay while busy", value: "\(Int(b.rounded())) ms") } }.isBare()
             }
             if run.isBusy { HStack(spacing: 12) { ProgressView().controlSize(.small); Text("Testing"); Spacer(); Button("Stop") { run.stop() } } }
-            else { Button(run.value == nil ? "Start" : "Test again") { run.run { try await NetworkSpeed.measure() } }.main() }
+            else { Button(run.value == nil ? "Start" : "Test Again") { run.run { try await NetworkSpeed.measure() } }.main() }
         }.onDisappear { run.stop() }
     }
 }
@@ -128,7 +128,7 @@ private struct DiskSpeedScreen: View {
             ProblemText(text: run.problem)
             if let v = run.value { HStack(spacing: 14) { Figure(title: "Write", value: speed(v.write)); Figure(title: "Read", value: speed(v.read)) }.isBare() }
             if run.isBusy { HStack { ProgressView(value: run.progress); Button("Stop") { run.stop() } } }
-            else { Button(run.value == nil ? "Start" : "Test again", action: start).main() }
+            else { Button(run.value == nil ? "Start" : "Test Again", action: start).main() }
         }
         .onAppear { disks = [("This Mac", FileManager.default.temporaryDirectory)] + Volumes.removable().map { ($0.name, $0.url) } }
         .onChange(of: choice) { run.value = nil }
@@ -148,11 +148,11 @@ private struct AwakeScreen: View {
         Rows {
             if mac.isAwake {
                 Text(mac.awakeUntil.map { "Awake until \($0.formatted(date: .omitted, time: .shortened))" } ?? "Awake until you turn it off").font(Theme.Text.heading)
-                Button("Turn off") { mac.sleepAgain() }.main()
+                Button("Turn Off") { mac.sleepAgain() }.main()
             } else {
                 Pick("For", selection: $minutes) { Text("15 minutes").tag(15); Text("1 hour").tag(60); Text("2 hours").tag(120); Text("5 hours").tag(300); Text("Until I turn it off").tag(0) }
                 Toggle("Keep the screen on too", isOn: $screenToo)
-                Button("Keep awake") { mac.stayAwake(minutes: minutes == 0 ? nil : minutes, screenToo: screenToo) }.main()
+                Button("Keep Awake") { mac.stayAwake(minutes: minutes == 0 ? nil : minutes, screenToo: screenToo) }.main()
             }
             Hint("Closing a laptop's lid still puts it to sleep. This also ends when Pocketknife quits.")
         }
@@ -168,7 +168,7 @@ private struct EjectScreen: View {
             ForEach(problems, id: \.self) { ProblemText(text: $0) }
             if disks.isEmpty { Hint("Nothing is plugged in that can be ejected.") }
             ForEach(disks) { disk in Row(title: disk.name, detail: "\(disk.free.bytes) free of \(disk.size.bytes)") { Button("Eject") { eject([disk]) }.accessibilityLabel("Eject \(disk.name)") } }
-            if disks.count > 1 { Button("Eject all") { eject(disks) }.main() }
+            if disks.count > 1 { Button("Eject All") { eject(disks) }.main() }
         }
         .disabled(busy).onAppear(perform: look)
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)) { _ in look() }
@@ -193,14 +193,14 @@ private struct WiFiScreen: View {
             HStack {
                 Group { if shown { TextField("Password", text: $password) } else { SecureField("Password", text: $password) } }.textFieldStyle(.roundedBorder).frame(maxWidth: 260)
                 Toggle("Show", isOn: $shown)
-                Button("Get the saved one") { let n = name; run.run { try await WiFi.password(for: n) } }.disabled(name.isEmpty || run.isBusy)
+                Button("Get the Saved One") { let n = name; run.run { try await WiFi.password(for: n) } }.disabled(name.isEmpty || run.isBusy)
             }
             Hint("macOS asks for an administrator's name and password before it hands over a saved one. Nothing here is stored or sent.")
             ProblemText(text: run.problem)
             if !name.isEmpty, let data = try? TextTools.qr(WiFi.code(name: name, password: password)), let image = NSImage(data: data) {
                 Image(nsImage: image).resizable().interpolation(.none).frame(width: 240, height: 240).padding(18).background(.white, in: .rect(cornerRadius: 18, style: .continuous)).shadow(color: .black.opacity(0.1), radius: 8, y: 3).draggable(Image(nsImage: image)).accessibilityLabel("Wi-Fi code for \(name)").frame(maxWidth: .infinity).isBare()
                 Text(password.isEmpty ? "Point a phone's camera at this to join. Without a password it only works for open networks." : "Point a phone's camera at this to join.").foregroundStyle(.secondary).frame(maxWidth: .infinity).isBare()
-                Button("Copy picture") { let board = Board.current; board.clearContents(); board.setData(data, forType: .png); if !password.isEmpty { board.setString("", forType: .init("org.nspasteboard.ConcealedType")) } }
+                Button("Copy Picture") { let board = Board.current; board.clearContents(); board.setData(data, forType: .png); if !password.isEmpty { board.setString("", forType: .init("org.nspasteboard.ConcealedType")) } }
             }
         }
         .task { names = await WiFi.saved() }
@@ -254,9 +254,8 @@ private struct UninstallScreen: View {
             }.padding(.horizontal, 24).padding(.vertical, 14)
             ProblemText(text: problem).padding(.horizontal, 24)
             if let review { ReviewList(review: review, note: "The app and what it left in your Library. Look through the list first: some of it may be things you made.") }
-            else { VStack(spacing: 14) {
-                ToolScene(tool: Tools.find("uninstall-app")!).frame(width: 236, height: 146).clipShape(.rect(cornerRadius: 20, style: .continuous)).shadow(color: .black.opacity(0.12), radius: 12, y: 5)
-                Text("The app and everything it left behind").font(.system(size: 22, weight: .bold))
+            else { VStack(spacing: 20) {
+                ToolPlate(tool: Tools.find("uninstall-app")!)
                 Text("Choose an app. You’ll see the whole list before anything moves.").foregroundStyle(.secondary)
             }.frame(maxWidth: .infinity, maxHeight: .infinity) }
         }
@@ -289,10 +288,10 @@ private struct PresentScreen: View {
     @ObservedObject private var mac = MacModel.shared
     var body: some View {
         Rows {
-            Toggle("Presenting", isOn: Binding { mac.isPresenting } set: { mac.present($0) }).toggleStyle(.switch)
+            Toggle("Presenting", isOn: Binding { mac.isPresenting } set: { mac.present($0) })
             Hint("Hides everything on the desktop behind your wallpaper and keeps the screen on. Your files stay where they are.")
             Hint("macOS doesn't let apps silence notifications, so turn on Do Not Disturb yourself.")
-            Button("Open Focus settings") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Focus-Settings.extension")!) }
+            Button("Open Focus Settings") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Focus-Settings.extension")!) }.main(false)
         }
     }
 }
@@ -305,10 +304,10 @@ private struct CleanKeyboardScreen: View {
             if let end = mac.cleaningUntil {
                 Text("The keyboard is off").font(Theme.Text.heading)
                 HStack(spacing: 4) { Text("It comes back in"); Text(timerInterval: Date.now...max(end, .now + 1), countsDown: true).monospacedDigit() }
-                Button("Done cleaning") { mac.doneCleaning() }.main()
+                Button("Done Cleaning") { mac.doneCleaning() }.main()
             } else {
                 Hint("Turns the keys off for two minutes so you can wipe them. The mouse or trackpad still works, and the power button always does.")
-                Button("Turn the keyboard off") { refused = !mac.clean() }.main()
+                Button("Turn the Keyboard Off") { refused = !mac.clean() }.main()
                 if refused { ProblemText(text: "macOS needs your permission first. Allow Pocketknife under Accessibility in Privacy & Security, then press the button again.") }
             }
         }
@@ -318,7 +317,7 @@ private struct CleanKeyboardScreen: View {
 private struct PixelScreen: View {
     var body: some View {
         Rows {
-            Hint("Fills the screen with black, white, red, green and blue in turn. Look for a dot that doesn't match. Click for the next colour, or press Esc to stop.")
+            Hint("Fills the screen with black, white, red, green and blue in turn. Look for a dot that doesn't match. Click for the next color, or press Esc to stop.")
             Button("Start") { PixelTest.shared.start() }.main()
         }
     }
@@ -330,7 +329,7 @@ private struct StartupScreen: View {
     var body: some View {
         Rows {
             Hint("Programs that start by themselves. A change counts from the next time you log in. Apps that use macOS's newer way are listed in System Settings.")
-            Button("Open Login Items settings") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension")!) }
+            Button("Open Login Items Settings") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension")!) }.main(false)
             ProblemText(text: problem)
             if items?.isEmpty == true { Hint("There are none.") }
             ForEach(items ?? []) { item in
@@ -364,7 +363,7 @@ private struct DamagedScreen: View {
         .onAppear { if let first = model.attached.first { app = InstalledApp(first); model.attached = [] } }
         .task(id: app) { result = nil; message = nil; problem = nil; if let app { result = await AppCheck.look(app.url) } }
         .confirmationDialog("Let “\(app?.name ?? "")” skip macOS's safety check?", isPresented: $asking) {
-            Button("Let it through") { Task { guard let app else { return }; do { try await AppCheck.letThrough(app.url); message = "Done. Open “\(app.name)” as usual."; result = await AppCheck.look(app.url) } catch { problem = error.localizedDescription } } }
+            Button("Let It Through") { Task { guard let app else { return }; do { try await AppCheck.letThrough(app.url); message = "Done. Open “\(app.name)” as usual."; result = await AppCheck.look(app.url) } catch { problem = error.localizedDescription } } }
         } message: { Text("This check stops harmful apps. Only skip it if you know who made this app and got it from them.") }
     }
 }
@@ -402,7 +401,7 @@ private struct HiddenSettingsScreen: View {
             ProblemText(text: problem)
             ForEach(waiting.sorted(), id: \.self) { name in Row(title: "\(name) has to restart to show this", detail: "It comes back by itself in a moment.") { Button("Restart \(name)") { waiting.remove(name); Task { try? await HiddenSetting.restart(name) } } } }
             ForEach(groups, id: \.self) { group in
-                Text(group).font(Theme.Text.heading).padding(.top, 6).isNote()
+                Text(group).font(Theme.Text.heading).padding(.top, 6).padding(.horizontal, 4).isBare()
                 ForEach(HiddenSetting.all.filter { $0.group == group }) { setting in
                     Toggle(setting.title, isOn: Binding { on.contains(setting.id) } set: { set(setting, $0) })
                 }
@@ -422,7 +421,7 @@ private struct DisplayScreen: View {
     var body: some View {
         Rows {
             ProblemText(text: problem)
-            if before != nil { Row(title: "Keep this size?", detail: "Going back in \(left) seconds") { HStack { Button("Go back") { goBack() }; Button("Keep") { before = nil }.main() } } }
+            if before != nil { Row(title: "Keep this size?", detail: "Going back in \(left) seconds") { HStack { Button("Go Back") { goBack() }; Button("Keep") { before = nil }.main() } } }
             ForEach(displays) { display in
                 Pick(display.name, selection: Binding { display.current } set: { set(display, $0) }) { ForEach(display.modes) { Text($0.name).tag($0.number) } }
             }
