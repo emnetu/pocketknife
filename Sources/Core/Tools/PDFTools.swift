@@ -100,13 +100,16 @@ enum Scans {
     }
 
     private static func overlaid(_ page: PDFPage, _ lines: [(String, CGRect)]) throws -> PDFPage? {
-        let box = page.bounds(for: .cropBox), sideways = page.rotation % 180 != 0
-        var sheet = CGRect(origin: .zero, size: sideways ? CGSize(width: box.height, height: box.width) : box.size)
-        let data = NSMutableData()
-        guard let consumer = CGDataConsumer(data: data), let context = CGContext(consumer: consumer, mediaBox: &sheet, nil) else { throw Problem("The new PDF couldn't be written.") }
-        context.beginPage(mediaBox: &sheet)
-        context.saveGState(); page.draw(with: .cropBox, to: context); context.restoreGState()
-        context.setTextDrawingMode(.invisible)
+        let size = PDFs.shownSize(page)
+        return try PDFs.sheet(size) { c in
+            c.saveGState(); page.draw(with: .cropBox, to: c); c.restoreGState()
+            hide(lines, in: c, size)
+        }
+    }
+
+    /// Writes words nobody sees, right over the printed ones.
+    static func hide(_ lines: [(String, CGRect)], in context: CGContext, _ sheet: CGSize) {
+        context.textMatrix = .identity; context.setTextDrawingMode(.invisible)
         for (text, b) in lines {
             let place = CGRect(x: b.minX * sheet.width, y: b.minY * sheet.height, width: b.width * sheet.width, height: b.height * sheet.height)
             let font = CTFontCreateWithName("Helvetica" as CFString, max(1, place.height * 0.8), nil)
@@ -118,8 +121,6 @@ enum Scans {
             context.textPosition = .zero; CTLineDraw(line, context)
             context.restoreGState()
         }
-        context.endPage(); context.closePDF()
-        return PDFDocument(data: data as Data)?.page(at: 0)?.copy() as? PDFPage
     }
 
     /// Finds the sheet of paper in a photo and straightens it. A photo with no clear sheet is used whole.

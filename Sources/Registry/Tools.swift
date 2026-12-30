@@ -36,7 +36,9 @@ public struct Tool: Identifiable, Sendable {
     /// Conversions run on their own. The rest need the window, because people review something first.
     public var runsInQueue: Bool { (engine == .apple || engine == .ffmpeg) && !needsWords }
     /// It can't start until something has been typed, such as a password.
-    public var needsWords: Bool { settings.contains { if case .words = $0.control { $0.initial == .text("") } else { false } } }
+    public var needsWords: Bool { hasEditor || settings.contains { if case .words = $0.control { $0.initial == .text("") } else { false } } }
+    /// It has an editor of its own in the window, such as Trim.
+    public var hasEditor: Bool { settings.contains { $0.control == .edits } }
 
     public var defaults: SettingValues { Dictionary(uniqueKeysWithValues: settings.map { ($0.id, $0.initial) }) }
 
@@ -57,11 +59,14 @@ public enum Tools {
     public static let all: [Tool] = [
         tool("record-screen", "Record Screen", "Demos that zoom on every click", .video, [], .recorder, [.menuBar, .window],
              [Setting("format", "Save as", .choice([.init("mp4", "MP4"), .init("gif", "GIF")]), initial: .text("mp4")), Setting("size", "Size", .choice([.init("hd", "1080p"), .init("4k", "4K")]), initial: .text("hd"))], verb: "Record", .ready),
+        tool("trim-video", "Trim Video", "Keep the good part, cut the rest", .video, [.video], .ffmpeg, everywhere,
+             [edits, Setting("quick", "Cut without encoding again", .toggle, initial: .flag(false))], verb: "Save", .ready),
         tool("compress-video", "Compress Video", "Smaller files that look the same", .video, [.video], .ffmpeg, everywhere,
              [choice("size", "Aim for", ["same": "Same size picture", "small": "Up to 1080p", "tiny": "Up to 720p"]), Setting("compatible", "Plays on older devices", .toggle, initial: .flag(false))], verb: "Compress", .ready),
         tool("convert-video", "Convert Video", "MP4, MOV, WebM or GIF", .video, [.video], .ffmpeg, [.menuBar, .window], [format([.mp4, .mov, .gif, .mp3, .webm])], verb: "Convert", .ready),
         tool("video-to-gif", "Video to GIF", "A loop, ready to paste", .video, [.video], .ffmpeg, everywhere,
              [choice("width", "Width", ["480": "480", "720": "720", "1080": "1080"], first: "720"), choice("fps", "Frames a second", ["10": "10", "15": "15", "25": "25"], first: "15")], verb: "Make GIF", .ready),
+        tool("trim-audio", "Trim Audio", "Cut a recording down", .audio, [.audio], .ffmpeg, everywhere, [edits], verb: "Save", .ready),
         tool("extract-audio", "Extract Audio", "Save just the sound", .audio, [.video], .ffmpeg, everywhere, [format([.m4a, .mp3, .wav, .flac])], verb: "Extract", .ready),
         tool("mute-video", "Mute Video", "The same video, silent", .video, [.video], .ffmpeg, everywhere, verb: "Mute", .ready),
         tool("change-speed", "Change Speed", "Slower or faster, voices at the same pitch", .video, [.video, .audio], .ffmpeg, [.menuBar, .window],
@@ -78,6 +83,8 @@ public enum Tools {
         tool("convert-audio", "Convert Audio", "MP3, M4A, WAV or FLAC", .audio, [.audio], .ffmpeg, [.menuBar, .window], [format([.mp3, .m4a, .wav, .flac])], verb: "Convert", .ready),
         tool("clean-audio", "Clean Up Audio", "Less noise, even volume", .audio, [.audio, .video], .ffmpeg, everywhere,
              [choice("strength", "Noise removal", ["light": "Light", "medium": "Medium", "strong": "Strong"], first: "medium")], verb: "Clean up", .ready),
+        tool("mark-up", "Mark Up", "Arrows, boxes, words and numbers", .images, [.image], .apple, everywhere, [edits], verb: "Save", .ready),
+        tool("redact", "Redact", "Hide something in a picture or PDF for good", .docs, [.image, .pdf], .apple, [.menuBar, .window], [edits], verb: "Save", .ready),
         tool("convert-images", "Convert Images", "JPEG, PNG, HEIC, WebP or PDF", .images, [.image], .apple, [.menuBar, .window],
              [format([.jpeg, .png, .heic, .webp, .pdf, .tiff]), Setting("quality", "Quality", .range(0.4...1, step: 0.05, unit: "%"), initial: .number(0.85))], verb: "Convert", .ready),
         tool("compress-images", "Compress Images", "Lighter photos, same size", .images, [.image], .apple, everywhere,
@@ -86,6 +93,9 @@ public enum Tools {
              [Setting("trim", "Trim to the subject", .toggle, initial: .flag(false))], verb: "Remove background", .ready),
         tool("resize-images", "Resize Images", "Smaller pictures, same proportions", .images, [.image], .apple, everywhere,
              [choice("size", "Longest side", ["half": "Half", "quarter": "Quarter", "2560": "2560", "1920": "1920", "1280": "1280", "800": "800", "400": "400"], first: "half")], verb: "Resize", .ready),
+        tool("organize-pdf", "Organize PDF", "Reorder, turn, delete or pull out pages", .docs, [.pdf], .apple, everywhere, [edits, Setting("part", "Only the pages chosen", .toggle, initial: .flag(false))], verb: "Save", .ready),
+        tool("fill-sign", "Fill & Sign", "Forms, ticks, words and your signature", .docs, [.pdf], .apple, everywhere,
+             [edits, Setting("flatten", "Lock the answers in", .toggle, initial: .flag(true))], verb: "Save", .ready),
         tool("merge-pdfs", "Merge PDFs", "Several files, one document", .docs, [.pdf, .image], .apple, everywhere, minimum: 2, verb: "Merge", .ready),
         tool("images-to-pdf", "Images to PDF", "One page for each picture", .docs, [.image], .apple, everywhere,
              [choice("page", "Page size", ["fit": "Match the picture", "a4": "A4", "letter": "US Letter"])], joins: true, verb: "Make PDF", .ready),
@@ -179,6 +189,8 @@ public enum Tools {
     }
 
     private static let everywhere: Set<Tool.Place> = [.finder, .menuBar, .window]
+
+    private static let edits = Setting("edits", "Changes", .edits, initial: .text(""))
 
     private static func format(_ formats: [Format]) -> Setting {
         Setting("format", "Convert to", .choice(formats.map { .init($0.rawValue, $0.title) }), initial: .text(formats[0].rawValue))

@@ -4,17 +4,17 @@ extension Tool {
 
     static let symbols: [String: String] = [
         // Video
-        "record-screen": "record.circle", "compress-video": "arrow.down.right.and.arrow.up.left", "convert-video": "arrow.triangle.2.circlepath", "video-to-gif": "repeat",
+        "record-screen": "record.circle", "trim-video": "scissors", "compress-video": "arrow.down.right.and.arrow.up.left", "convert-video": "arrow.triangle.2.circlepath", "video-to-gif": "repeat",
         "mute-video": "speaker.slash.fill", "change-speed": "gauge.with.needle", "resize-video": "crop.rotate", "merge-videos": "rectangle.stack.badge.plus", "replace-audio": "music.note.tv",
         "extract-frames": "square.grid.3x3", "burn-subtitles": "captions.bubble",
         // Audio
-        "extract-audio": "waveform", "convert-audio": "music.note", "clean-audio": "waveform.badge.magnifyingglass",
+        "extract-audio": "waveform", "trim-audio": "scissors", "convert-audio": "music.note", "clean-audio": "waveform.badge.magnifyingglass",
         // Images
-        "convert-images": "photo.on.rectangle.angled", "compress-images": "arrow.down.right.and.arrow.up.left", "remove-background": "person.and.background.dotted", "resize-images": "arrow.up.left.and.arrow.down.right",
+        "mark-up": "pencil.tip.crop.circle", "convert-images": "photo.on.rectangle.angled", "compress-images": "arrow.down.right.and.arrow.up.left", "remove-background": "person.and.background.dotted", "resize-images": "arrow.up.left.and.arrow.down.right",
         "rotate-images": "rotate.right", "remove-metadata": "location.slash", "blur-faces": "face.dashed", "beautify-screenshot": "sparkles.rectangle.stack", "watermark": "signature",
         "screenshot-sweep": "camera.viewfinder",
         // Documents
-        "merge-pdfs": "doc.on.doc", "images-to-pdf": "photo.on.rectangle", "pdf-to-images": "photo.stack", "convert-documents": "arrow.triangle.2.circlepath", "word-to-pdf": "doc.badge.arrow.up",
+        "merge-pdfs": "doc.on.doc", "organize-pdf": "square.grid.2x2", "fill-sign": "signature", "redact": "eye.slash.fill", "images-to-pdf": "photo.on.rectangle", "pdf-to-images": "photo.stack", "convert-documents": "arrow.triangle.2.circlepath", "word-to-pdf": "doc.badge.arrow.up",
         "extract-text": "text.viewfinder", "compress-pdf": "arrow.down.right.and.arrow.up.left", "split-pdf": "scissors", "searchable-pdf": "doc.text.magnifyingglass", "pdf-to-word": "doc.richtext",
         "crop-pdf": "crop", "scan-document": "doc.viewfinder", "lock-pdf": "lock.fill", "unlock-pdf": "lock.open.fill",
         // Files

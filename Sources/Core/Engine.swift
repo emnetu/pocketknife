@@ -84,6 +84,11 @@ public enum Engines {
         case "unlock-pdf": UnlockPDF()
         case "zip": Zip()
         case "unzip": Unzip()
+        case "trim-video", "trim-audio": Trim()
+        case "mark-up": MarkUpPicture()
+        case "redact": Redact()
+        case "organize-pdf": OrganizePDF()
+        case "fill-sign": FillPDF()
         case "merge-pdfs": MergePDFs()
         case "record-screen": SaveRecording()
         default: nil

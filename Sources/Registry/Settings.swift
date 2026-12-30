@@ -32,12 +32,14 @@ public struct Setting: Sendable, Identifiable {
         public let id: String, title: String
         public init(_ id: String, _ title: String) { self.id = id; self.title = title }
     }
-    public enum Control: Sendable {
+    public enum Control: Equatable, Sendable {
         case choice([Option])
         case range(ClosedRange<Double>, step: Double, unit: String)
         case toggle
         /// Words the person types. The AI can fill in ordinary ones, never a secret.
         case words(hint: String, secret: Bool = false)
+        /// What someone did in the tool's own editor. Never shown as a setting, and never offered to the AI.
+        case edits
     }
     public let id: String, title: String, control: Control, initial: SettingValue
 
@@ -45,7 +47,7 @@ public struct Setting: Sendable, Identifiable {
         self.id = id; self.title = title; self.control = control; self.initial = initial
     }
 
-    public var isSecret: Bool { if case .words(_, true) = control { true } else { false } }
+    public var isSecret: Bool { switch control { case .words(_, true), .edits: true; default: false } }
 
     public func allows(_ value: SettingValue) -> Bool {
         switch (control, value) {
@@ -53,6 +55,7 @@ public struct Setting: Sendable, Identifiable {
         case (.range(let range, _, _), .number(let v)): v.isFinite && range.contains(v)
         case (.toggle, .flag): true
         case (.words, .text(let v)): v.count <= 200 && !v.contains(where: \.isNewline)
+        case (.edits, .text(let v)): v.utf8.count <= 4_000_000
         default: false
         }
     }

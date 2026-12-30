@@ -269,6 +269,7 @@ struct SettingControl: View {
                 let words = Binding { value.text ?? "" } set: { value = .text($0) }
                 Group { if secret { SecureField(hint, text: words) } else { TextField(hint, text: words) } }
                     .textFieldStyle(.plain).font(Theme.Text.body).foregroundStyle(Theme.ink).padding(.horizontal, 10).frame(height: 30).recess(radius: Theme.Radius.control).accessibilityLabel(setting.title)
+            case .edits: EmptyView()
             }
         }
     }

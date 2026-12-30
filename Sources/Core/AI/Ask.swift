@@ -32,6 +32,7 @@ public struct Asker: Sendable {
                     case .range(let range, _, _): (setting.id, "number from \(range.lowerBound) to \(range.upperBound)")
                     case .toggle: (setting.id, "true or false")
                     case .words(let hint, _): (setting.id, "short text, such as: \(hint)")
+                    case .edits: (setting.id, "not available")
                     }
                 }))
             })
