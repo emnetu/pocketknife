@@ -1,3 +1,4 @@
+import CryptoKit
 import AppKit
 import Foundation
 import Network
@@ -96,9 +97,71 @@ final class LocalSite: @unchecked Sendable {
         do { _ = try await Download.save(page, soundOnly: false, in: out, helper: nil); Issue.record("a page was saved") } catch { #expect(error.localizedDescription.contains("yt-dlp")) }
         #expect(try FileManager.default.contentsOfDirectory(atPath: out.path).count == 2)
         let asked = Download.arguments(link, soundOnly: false, into: out); #expect(asked.suffix(2) == ["--", link.absoluteString] && asked.contains("--ignore-config"))
-        #expect(Download.why("WARNING: x\nERROR: [generic] Unsupported URL: http://a").contains("No video")); #expect(Download.why("ERROR: [youtube] abc: Private video. Sign in").contains("signed in"))
-        guard let helper = Download.helper() else { return }
+        #expect(Download.why("WARNING: x\nERROR: [generic] Unsupported URL: http://a")?.contains("No video") == true); #expect(Download.why("ERROR: [youtube] abc: Private video. Sign in")?.contains("signed in") == true)
+        #expect(Download.why("ERROR: [youtube] abc: This video is DRM protected")?.contains("copy-protected") == true)
+        let stale = "WARNING: x\nERROR: [youtube] abc: The page needs to be reloaded."; #expect(Download.why(stale) == nil && Download.said(stale) == "abc: The page needs to be reloaded.")
+        #expect(Download.why("ERROR: [youtube] abc: Sign in to confirm you’re not a bot.") == nil)
+        #expect(Downloader.month("2025.09.05") == "September 2025" && Downloader.month("9.1") == nil && Downloader.month("2025.13.05") == nil)
+        guard let helper = Downloader.installed.first(where: { FileManager.default.isExecutableFile(atPath: $0.path) }) else { return }
         let other = try await Download.save(link, soundOnly: false, in: out, helper: helper); #expect(other.pathExtension == "mp4"); #expect(try await Media.read(other).width == 320)
         do { _ = try await Download.save(page, soundOnly: false, in: out, helper: helper); Issue.record("a page was saved") } catch { print("LIVE yt-dlp:", error.localizedDescription) }
+    }
+
+    /// A pretend program in a zip, the way its maker's page would hand it over.
+    private func packed(_ name: String, _ script: String, _ f: Fixture) async throws -> Data {
+        let folder = f.folder.appendingPathComponent("make-\(UUID().uuidString)"), zip = folder.appendingPathExtension("zip"), file = folder.appendingPathComponent(name)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("#!/bin/bash\n\(script)\n".utf8).write(to: file); chmod(file.path, 0o755)
+        try await Helper.run(URL(fileURLWithPath: "/usr/bin/ditto"), ["-ck", folder.path, zip.path])
+        return try Data(contentsOf: zip)
+    }
+    private func hex(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+
+    @Test func aNewerDownloaderIsFetchedAndChecked() async throws {
+        let f = try Fixture(), clip = try await film(f), out = f.folder.appendingPathComponent("Out"), theirs = f.folder.appendingPathComponent("theirs/yt-dlp"), before = (Downloader.ytdlp, Downloader.deno, Downloader.place, Downloader.installed)
+        defer { (Downloader.ytdlp, Downloader.deno, Downloader.place, Downloader.installed) = before }
+        let old = "[ \"$1\" = --version ] && echo 2025.09.05 && exit; echo 'ERROR: [youtube] abc: The page needs to be reloaded.' >&2; exit 1"
+        try FileManager.default.createDirectory(at: theirs.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("#!/bin/bash\n\(old)\n".utf8).write(to: theirs); chmod(theirs.path, 0o755)
+        let kept = try Data(contentsOf: theirs)
+        Downloader.place = f.folder.appendingPathComponent("Downloader"); Downloader.installed = [theirs]
+        // This one saves the film only if it was told where Deno is.
+        let new = { (version: String) in "[ \"$1\" = --version ] && echo \(version) && exit; case \"$*\" in *deno:*/deno/v2.9.10/deno*) ;; *) exit 1;; esac; while [ $# -gt 0 ]; do [ \"$1\" = -P ] && cp '\(clip.path)' \"$2/Harbour.mp4\"; shift; done" }
+        let deno = try await packed("deno", "echo 'deno 2.9.10 (stable)'", f), first = try await packed("yt-dlp", new("2026.12.12"), f), second = try await packed("yt-dlp", new("2027.01.02"), f), liar = try await packed("yt-dlp", "echo 1.0", f)
+        let page = ("text/html", Data("x".utf8)), kind = "application/zip"
+        func site(_ version: String, _ zip: Data, sum: String?) async throws -> LocalSite {
+            let site = try await LocalSite(["/deno/v2.9.10": page, "/deno/v2.9.10/deno.zip": (kind, deno), "/deno/v2.9.10/SUMS": ("text/plain", Data("\(hex(deno))  deno.zip\n".utf8)),
+                "/yt-dlp/\(version)": page, "/yt-dlp/\(version)/yt-dlp.zip": (kind, zip), "/yt-dlp/\(version)/SUMS": ("text/plain", Data("\(hex(deno))  other.zip\n\(sum.map { $0 + "  yt-dlp.zip" } ?? "")\n".utf8))])
+            Downloader.deno = Downloader.standIn("deno", at: URL(string: site.base)!, version: "v2.9.10"); Downloader.ytdlp = Downloader.standIn("yt-dlp", at: URL(string: site.base)!, version: version)
+            return site
+        }
+        let link = try WebAddress.read("https://example.com/watch")
+        #expect(Download.helper() == theirs)
+        do { _ = try await Download.save(link, soundOnly: false, in: out); Issue.record("saved") } catch let want as Download.Want { #expect(want == .init(hasOne: true, from: "September 2025", said: "abc: The page needs to be reloaded.")); #expect(want.localizedDescription.contains("is from September 2025.")) }
+
+        // Nothing that doesn't match its checksum, has none, or isn't what it says is ever kept or used.
+        for (zip, sum) in [(first, String(repeating: "0", count: 64)), (first, nil), (liar, hex(liar))] as [(Data, String?)] {
+            let here = try await site("2026.12.12", zip, sum: sum)
+            await #expect(throws: Problem.self) { try await Downloader.update() }
+            #expect(Downloader.own(Downloader.ytdlp) == nil && Download.helper() == theirs); _ = here
+        }
+        let one = try await site("2026.12.12", first, sum: hex(first)); #expect(try await Downloader.update()); #expect(try await Downloader.update() == false); _ = one
+        #expect(Downloader.own(Downloader.ytdlp)?.version == "2026.12.12" && Downloader.own(Downloader.deno)?.version == "v2.9.10")
+        let made = try await Download.save(link, soundOnly: false, in: out); #expect(made.lastPathComponent == "Harbour.mp4" && FileManager.default.contentsEqual(atPath: made.path, andPath: clip.path))
+        // The next one takes the old one's place. The copy the person installed is as it was.
+        let two = try await site("2027.01.02", second, sum: hex(second).uppercased()); #expect(try await Downloader.update()); _ = two
+        #expect(try FileManager.default.contentsOfDirectory(atPath: Downloader.place.appendingPathComponent("yt-dlp").path) == ["2027.01.02"])
+        #expect(try Data(contentsOf: theirs) == kept)
+    }
+
+    /// Goes out to GitHub and YouTube, so it only runs when asked: PK_LIVE_VIDEO=1. The film is Blender's "Caminandes 3", which is Creative Commons.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["PK_LIVE_VIDEO"] != nil)) func aFreeFilmIsSavedForReal() async throws {
+        let f = try Fixture(), out = f.folder.appendingPathComponent("Out"), before = Downloader.place, link = try WebAddress.read("https://www.youtube.com/watch?v=SkVqJ1SGeL0"); defer { Downloader.place = before }
+        Downloader.place = f.folder.appendingPathComponent("Downloader")
+        if Download.helper() != nil { do { _ = try await Download.save(link, soundOnly: true, in: out); print("LIVE: the installed copy still works") } catch { print("LIVE before:", error.localizedDescription) } }
+        let start = Date(); #expect(try await Downloader.update()); print("LIVE fetched in", Date().timeIntervalSince(start), Downloader.own(Downloader.ytdlp)?.version ?? "", Downloader.own(Downloader.deno)?.version ?? "")
+        let sound = try await Download.save(link, soundOnly: true, in: out), video = try await Download.save(link, soundOnly: false, in: out)
+        let heard = try await Media.read(sound), seen = try await Media.read(video)
+        #expect(heard.video == nil && heard.audio == "aac" && seen.video != nil && seen.audio != nil && seen.width >= 1280); print("LIVE saved:", sound.lastPathComponent, video.lastPathComponent, seen.width, seen.video ?? "")
     }
 }

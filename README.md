@@ -53,7 +53,7 @@ For harder requests you can connect Claude, ChatGPT or GitHub Copilot, in Settin
 
 <img src="docs/pictures/ai.png" width="420" alt="The AI page in Settings, with Claude connected and a row that opens to show what gets sent">
 
-A few tools use the internet because that's their job: Web Page to PDF, Download Video and Network Speed Test. Translate may ask macOS to download a language once. Upscale Image comes with one model, and fetches a larger one from Hugging Face only if you press Download. Your pictures are never sent anywhere.
+A few tools use the internet because that's their job: Web Page to PDF, Download Video and Network Speed Test. Download Video uses [yt-dlp](https://github.com/yt-dlp/yt-dlp) for videos on web pages. It isn't part of the app, and is fetched from its official page only if you press the button for it. Translate may ask macOS to download a language once. Upscale Image comes with one model, and fetches a larger one from Hugging Face only if you press Download. Your pictures are never sent anywhere.
 
 ## Install
 
