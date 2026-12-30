@@ -255,3 +255,11 @@ Formats such as MKV have no preview in macOS, which left Convert Video with an e
 
 ## Settings is in the sidebar, and an AI is connected where it's wanted
 Thomas looked for Settings in the window and there was no sign of it, only Command-comma and the gear in the menu bar panel. It now sits at the foot of the sidebar with its shortcut shown, where it stays put while the list scrolls. Buttons that offer an AI used to send people off to a page in Settings. They now open a sheet right there, which says what the AI would do on that page and what it would be sent, and closes by itself once one is connected. Nothing is sent by connecting: the page's own button still has to be pressed. The menu bar panel closes when anything else opens, so from there it still goes to Settings.
+
+## A provider's logo means something leaves this Mac
+Thomas wanted AI features to look like AI features, with the logo of the connected provider where that could be tasteful, and then narrowed it: only for a connected provider, because that's when data leaves the machine. So Claude's, ChatGPT's or GitHub's logo sits on each button that sends something, and on what came back ("Picked by Claude"). The sparkle only offers to connect one. Nothing else is marked: rules in the app and Apple's model run here, and saying so on every page was noise. What's Slowing My Mac shows no logo until its button has been pressed, since rules do the first pick.
+On a filled blue button it's a white sparkle, because no logo may be recoloured. Copilot is shown by GitHub's own mark, since GitHub retired the separate Copilot logo in 2025.
+The files are the owners' own, unaltered, in `Resources/Logos`, with their sources. Taking one out brings back the sparkle and the name. Read on 30 December 2026: GitHub lists showing an integration as a permitted use. OpenAI allows its logos where they directly relate to its services, less prominent than your own, under its terms. Anthropic's guidelines ask for approval beforehand, so that has to be settled before the app is public.
+
+## What's Slowing My Mac leads with what to do
+The readings look like Activity Monitor because they are the same readings, and the advice was one grey line under a button. The advice now has a card: what you can quit, what each one uses, and the button. "Processes" became "programs".

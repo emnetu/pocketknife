@@ -36,6 +36,8 @@ struct LanguageToolView: View {
     @State private var speed = 1.0
     @State private var format = Format.m4a
     @State private var answer = ""
+    /// The provider that wrote the answer. Nil when it was Apple's model, on this Mac.
+    @State private var by: String?
     @State private var from: [Passages.Passage] = []
     @State private var saved: URL?
     @State private var problem: String?
@@ -101,8 +103,8 @@ struct LanguageToolView: View {
     @ViewBuilder private var reader: some View {
         if let provider = ai.provider {
             Pick("Read by", selection: $online) { Text("This Mac").tag(false); Text(provider.name).tag(true) }.pickerStyle(.segmented)
-            Text(online ? "This sends the words of your text or file to \(provider.name)." : "Nothing leaves your Mac.").font(.system(size: 12)).foregroundStyle(online ? Theme.alert : Theme.quiet).fixedSize(horizontal: false, vertical: true).isNote()
-        } else { Hint("Read by Apple's model. Nothing leaves your Mac.") }
+            if online { HStack(spacing: 6) { ProviderMark(name: provider.name, size: 13); Text("Sends the words of your text or file to \(provider.name).").font(.system(size: 12)).fixedSize(horizontal: false, vertical: true) }.isNote() }
+        }
         if let blocked { ProblemText(text: blocked) }
     }
 
@@ -123,7 +125,7 @@ struct LanguageToolView: View {
             if !answer.isEmpty {
                 TextResultView(result: TextResult(tool.id == "ask-document" ? "Answer" : tool.id == "translate" ? "Translation" : "Summary", answer))
                 if tool.id != "ask-document" { Button("Save as Text", action: saveText).main(false) }
-                if needsModel { Text("Written by a model, which can be wrong. Check anything important.").font(Theme.Text.small).foregroundStyle(Theme.quiet) }
+                if needsModel { HStack(spacing: 8) { if let by { MadeBy(by, "Written") }; Text("This can be wrong, so check what matters.").font(.system(size: 12)).foregroundStyle(Theme.quiet) } }
             }
             ForEach(from) { passage in
                 VStack(alignment: .leading, spacing: 4) {
@@ -157,6 +159,7 @@ struct LanguageToolView: View {
 
     private func start() {
         let writer = online ? ai.provider.map(Writer.provider) ?? .mac : .mac
+        by = online ? ai.provider?.name : nil
         switch tool.id {
         case "summarize":
             answer = ""

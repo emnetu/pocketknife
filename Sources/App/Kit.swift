@@ -187,7 +187,8 @@ struct ToolScene: View {
 
 extension Tool {
     /// A language model does the work, on this Mac or at the connected provider.
-    var asksAI: Bool { ["ask", "summarize", "ask-document", "organize-mac"].contains(id) }
+    /// The ones whose main button goes to a connected provider. Others only show it on the one button that does.
+    var asksAI: Bool { ["ask", "organize-mac"].contains(id) }
 }
 
 /// Half of something, cut on a slant.

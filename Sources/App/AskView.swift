@@ -21,6 +21,8 @@ import SwiftUI
     @Published var asked = ""
     @Published var reviewing = false
     private(set) var files: [URL] = []
+    /// The provider that answers this one. Nil when it stays on this Mac.
+    private(set) var by: String?
     private var task: Task<Void, Never>?
     var finder: FileFinder = Finders.standard
 
@@ -31,7 +33,8 @@ import SwiftUI
         guard !text.isEmpty else { return }
         task?.cancel()
         asked = text; self.files = files; reviewing = false
-        guard let provider = AIModel.shared.asker else { return searchByName(text) }
+        guard let provider = AIModel.shared.asker else { by = nil; return searchByName(text) }
+        by = AIModel.shared.staysHere ? nil : provider.name
         state = .working(AIModel.shared.staysHere ? "Working it out" : "Asking \(provider.name)")
         task = Task {
             do {
@@ -116,7 +119,7 @@ struct AnswerView: View {
         case .failed(let why, let signIn):
             card { Text(why).font(Theme.Text.body).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 HStack { if signIn { ConnectAI(title: "Sign In Again", use: .ask, look: .main, inSettings: compact) } else { Button("Try Again") { ask.ask(ask.asked, files: ask.files) }.main() }; done } }
-        case .answer(let answer): answered(answer)
+        case .answer(let answer): VStack(alignment: .leading, spacing: 8) { answered(answer); if let by = ask.by { MadeBy(by, "Answered").padding(.leading, 4) } }
         }
     }
 
@@ -266,10 +269,10 @@ struct AskView: View {
                     if example.0 != examples.last?.0 { Divider().padding(.leading, 46) }
                 }
             }.card(14)
-            if let provider = ai.provider { Text("\(provider.name) gets your words and the names of files you attach. It never gets what’s inside them.").font(.system(size: 11.5)).foregroundStyle(.secondary) }
+            if let provider = ai.provider { Text("\(provider.name) gets your words and the names of attached files, never what’s inside.").font(.system(size: 11.5)).foregroundStyle(.secondary) }
             else {
                 VStack(spacing: 10) {
-                    Text(ai.asker != nil ? "Apple’s model answers on this Mac, and nothing is sent. A connected provider understands harder requests." : "Without AI, this searches your files by name. \(Writer.macProblem ?? "")").font(.system(size: 11.5)).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    if ai.asker == nil { Text("Without AI, this searches your files by name. \(Writer.macProblem ?? "")").font(.system(size: 11.5)).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true) }
                     ConnectAI(title: "Connect AI…", use: .ask, sparkle: true)
                 }
             }
@@ -279,7 +282,7 @@ struct AskView: View {
     private var field: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                if ai.asker == nil { Image(systemName: "magnifyingglass").font(.system(size: 16)).foregroundStyle(.secondary) } else { Spark(size: 16) }
+                if let provider = ai.provider { ProviderMark(name: provider.name, size: 17) } else { Image(systemName: "magnifyingglass").font(.system(size: 16)).foregroundStyle(.secondary) }
                 TextField("Ask or search", text: $text).textFieldStyle(.plain).font(.system(size: 16)).focused($typing).onSubmit(send)
                 Button(action: send) { Image(systemName: "arrow.up").font(.system(size: 13, weight: .bold)).foregroundStyle(.white).frame(width: 28, height: 28).background(empty ? AnyShapeStyle(.tertiary) : AnyShapeStyle(Color.accentColor), in: .circle) }.buttonStyle(.plain).disabled(empty).accessibilityLabel("Ask")
             }

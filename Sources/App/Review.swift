@@ -14,12 +14,14 @@ import SwiftUI
     let target: Int64?
     /// Whether "sure" here means it can be got back, which is the only time the list calls anything safe.
     let recoverable: Bool
+    /// The provider that did the picking, if one did.
+    let by: String?
     let cleanup = Cleanup()
     // Worked out once per change, because the bar asks many times a second while it's dragged.
     private(set) var visible: [Section] = [], picked: [FoundFile] = [], total: Int64 = 0, all: Int64 = 0, count = 0
 
-    init(_ sections: [Section], removing: Set<String>, target: Int64? = nil, recoverable: Bool = false) {
-        self.recoverable = recoverable
+    init(_ sections: [Section], removing: Set<String>, target: Int64? = nil, recoverable: Bool = false, by: String? = nil) {
+        self.recoverable = recoverable; self.by = by
         self.sections = sections.filter { !$0.items.isEmpty }; self.removing = removing; self.target = target
         settle()
         cleanup.changed = { [weak self] moved in
@@ -91,8 +93,6 @@ struct ReviewBar: View {
 struct ReviewHeader<More: View>: View {
     @ObservedObject var review: Review
     var note: String?
-    /// An AI did the picking.
-    var chosen = false
     @ViewBuilder var more: More
     @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
@@ -109,7 +109,7 @@ struct ReviewHeader<More: View>: View {
                 Button { review.confirm() } label: { Label("Move to Trash", systemImage: "trash").padding(.horizontal, 6) }.buttonStyle(.borderedProminent).controlSize(.extraLarge).disabled(review.picked.isEmpty)
             }
             ReviewBar(review: review)
-            if let note { HStack(alignment: .firstTextBaseline, spacing: 5) { if chosen { Spark(size: 12) }; Text(note).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2) } }
+            if note != nil || review.by != nil { HStack(spacing: 8) { if let by = review.by { MadeBy(by, "Picked") }; if let note { Text(note).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2) } } }
         }.animation(still ? nil : Theme.quick, value: review.total)
         .padding(.horizontal, 24).padding(.top, 14).padding(.bottom, 14)
     }
@@ -122,8 +122,6 @@ extension ReviewHeader where More == EmptyView { init(review: Review, note: Stri
 struct ReviewList<More: View>: View {
     @ObservedObject var review: Review
     var note: String?
-    /// An AI did the picking.
-    var chosen = false
     var also: [AlsoUsing.Item] = []
     @ViewBuilder var more: More
     @State private var selected: Set<String> = []
@@ -133,7 +131,7 @@ struct ReviewList<More: View>: View {
             CleanupResult(cleanup: review.cleanup).padding(.horizontal, 20).padding(.top, 12)
             if review.visible.isEmpty { Message(symbol: "checkmark.circle", title: "That’s everything on the list") }
             else {
-                ReviewHeader(review: review, note: note, chosen: chosen) { more }
+                ReviewHeader(review: review, note: note) { more }
                 Divider()
                 List(selection: $selected) {
                     ForEach(review.visible) { section in Section { ForEach(section.items) { row($0) } } header: { SectionHeader(review: review, section: section) } }

@@ -59,7 +59,7 @@ struct SweepView: View {
         Group {
             switch sweep.state {
             case .idle:
-                Welcome(title: "Clear out old screenshots", note: "Finds them across your Mac and sorts them by age and what they were for. It all happens on this Mac.") { SweepScene() } controls: {
+                Welcome(title: "Clear out old screenshots", note: "Finds them across your Mac and sorts them by age and what they were for.") { SweepScene() } controls: {
                     Button { sweep.start() } label: { Text(tool.verb.titled).padding(.horizontal, 20) }.buttonStyle(.borderedProminent).controlSize(.extraLarge).keyboardShortcut(.defaultAction)
                 }
             case .looking: Working(title: "Looking for screenshots") { sweep.stop() }

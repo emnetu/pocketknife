@@ -107,7 +107,8 @@ import SwiftUI
             await take("developer", { model.openTool = Tools.find("json-formatter") }, wait: 1)
             Fixtures.week(); await take("activity") { model.go(.activity) }; History.shared.clear()
             for state in Fixtures.Slow.allCases {
-                await take("slow-\(state.rawValue)", { Fixtures.slow(state); SlowModel.shared.showsList = state == .list || state == .explained; model.openTool = Tools.find("slow-mac") }, wait: 1)
+                await take("slow-\(state.rawValue)", { AIModel.shared.stand = state == .explained ? MockProvider { _ in "" } : nil; Fixtures.slow(state); SlowModel.shared.showsList = state == .list || state == .explained; model.openTool = Tools.find("slow-mac") }, wait: 1)
+                if state == .explained { await take("slow-explained-front", { SlowModel.shared.showsList = false }, wait: 1) }; AIModel.shared.stand = nil
             }
             model.openTool = nil; SlowModel.shared.unstage()
             await take("tool-empty") { model.openTool = Tools.find("compress-video") }

@@ -28,10 +28,10 @@ enum AIUse: String, CaseIterable, Identifiable {
     var sends: String {
         switch self {
         case .ask: "Your words, and the names, kinds and sizes of files you attach."
-        case .freeUp: "The names, folders, sizes and dates of up to 200 files."
-        case .slow: "When you press the button: the names, commands, project names and load of programs. Passwords and keys are taken out first."
-        case .organize: "The names, folders, sizes, dates and kinds of up to 260 folders and files, and what you ask about them."
-        case .document: "Nothing, unless you turn it on for a document. Then the text in it."
+        case .freeUp: "Names, folders, sizes and dates of up to 200 files."
+        case .slow: "Names, commands, projects and load of programs. Passwords and keys are taken out first."
+        case .organize: "Names, folders, sizes, dates and kinds of up to 260 items, and what you ask about them."
+        case .document: "Nothing, unless you pick it for a document. Then the text in it."
         }
     }
 }
@@ -46,6 +46,7 @@ struct ProviderRows: View {
     private func row(_ provider: AIProvider) -> some View {
         let status = ai.statuses[provider.id], chosen = ai.isChosen(provider)
         return HStack(spacing: 12) {
+            ProviderMark(name: provider.name, size: 22).frame(width: 30)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) { Text(provider.name).font(.system(size: 13.5, weight: .semibold)); if chosen, case .signedIn = status { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityHidden(true) } }
                 Text(line(provider, status, chosen)).font(.system(size: 11.5)).foregroundStyle(ai.problems[provider.id] != nil ? AnyShapeStyle(Theme.alert) : AnyShapeStyle(.secondary)).fixedSize(horizontal: false, vertical: true)
@@ -96,7 +97,7 @@ struct AISettings: View {
                     AITile()
                     VStack(spacing: 4) {
                         Text(ai.provider.map { "\($0.name) is connected" } ?? "Connect an AI").font(.system(size: 20, weight: .bold)).foregroundStyle(.primary)
-                        Text(ai.provider == nil ? "\(AppInfo.name) works without one. With one, it can choose what to clean up, explain what’s running and follow harder requests." : "Look for the sparkle. That’s where it helps, and only when you press the button.")
+                        Text(ai.provider == nil ? "\(AppInfo.name) works without one. The sparkle shows where one can help." : "Its logo shows where it helps. It only runs when you ask.")
                             .font(.system(size: 13)).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                     }
                 }.frame(maxWidth: 400).frame(maxWidth: .infinity).padding(.top, 6).padding(.bottom, 12).accessibilityElement(children: .combine)

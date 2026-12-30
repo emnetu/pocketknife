@@ -99,7 +99,7 @@ private struct CaptureTextScreen: View {
     var body: some View {
         Rows {
             if ScreenPermission.isGiven {
-                Hint("Drag over words in a video, a picture or anything else on screen. They're copied, and the picture isn't kept.")
+                Hint("Drag over any words on screen, even in a video. They're copied for you.")
                 Button("Choose Part of the Screen") {
                     run.run {
                         let words = try await outOfTheWay { try await Shot.words() }

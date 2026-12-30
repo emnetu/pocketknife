@@ -59,7 +59,7 @@ struct HomeView: View {
                 }.fixedSize(horizontal: false, vertical: true)
             case .allowed: Invitation(title: "Drop anything here", note: "New screenshots and downloads will show up in this spot, ready to work on.")
             case .unasked: Invitation(title: "Your newest screenshot, download and recording, ready to work on", note: "macOS will ask about your Desktop and Downloads. Nothing leaves this Mac.", button: "Show My Latest Files") { recents.allow() }
-            case .refused: Invitation(title: "Drop a file anywhere in this window", note: "macOS is keeping your Desktop and Downloads private from \(AppInfo.name). Let it see them to have your latest files wait for you here.", button: "Open System Settings") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders")!) }
+            case .refused: Invitation(title: "Drop a file anywhere in this window", note: "Let \(AppInfo.name) see your Desktop and Downloads, and your latest files wait for you here.", button: "Open System Settings") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders")!) }
             }
         }
     }
@@ -84,10 +84,14 @@ struct Latest: View {
     @EnvironmentObject var model: AppModel
     @State private var look: FileLook?
     @State private var over = false
+    private var isPage: Bool { [.pdf, .document, .office].contains(FileKind(url: item.url)) && (look.map { $0.image.width > 64 && $0.image.height >= $0.image.width } ?? false) }
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button { model.attached = [item.url] } label: {
-                Color.clear.overlay(alignment: FileKind(url: item.url) == .image ? .center : .top) { if let look, look.image.width > 64 { Image(decorative: look.image, scale: 1).resizable().aspectRatio(contentMode: .fill) } else { Image(nsImage: item.url.icon).resizable().aspectRatio(contentMode: .fit).frame(height: big ? 110 : 52) } }
+                Color.clear.overlay(alignment: isPage ? .top : .center) {
+                    // A page stands in the card and runs on below it. Filling the card with one would only show its margin.
+                    if let look, isPage { Image(decorative: look.image, scale: 1).resizable().aspectRatio(contentMode: .fit).frame(width: big ? 330 : 118).clipShape(.rect(cornerRadius: 3)).shadow(color: .black.opacity(0.22), radius: big ? 9 : 5, y: 2).padding(.top, big ? 18 : 10) }
+                    else if let look, look.image.width > 64 { Image(decorative: look.image, scale: 1).resizable().aspectRatio(contentMode: .fill) } else { Image(nsImage: item.url.icon).resizable().aspectRatio(contentMode: .fit).frame(height: big ? 110 : 52) } }
                     .frame(height: alone ? 170 : big ? nil : 84).frame(maxHeight: .infinity).background(Theme.well).clipped().contentShape(.rect)
             }.buttonStyle(.plain).accessibilityLabel("\(item.what), \(item.url.lastPathComponent)").accessibilityHint("Shows everything you can do with it")
             VStack(alignment: .leading, spacing: big ? 10 : 6) {
@@ -171,13 +175,13 @@ private struct Room: View {
             // The amount comes from sizes and dates on this Mac. The sparkle is for the part an AI does: deciding what to remove.
             // Apple's own model isn't offered here. Given a made-up list, it ticked a wedding film or a family backup most times it was asked.
             if tool == "free-up-space" {
-                if let provider = ai.provider { Button { model.letChoose = true; model.openTool = Tools.find("free-up-space") } label: { pill("Let \(provider.name) Choose", true) }.buttonStyle(.plain).help("Sends the names, folders, sizes and dates of up to 200 files to \(provider.name), and nothing inside them.") }
+                if let provider = ai.provider { Button { model.letChoose = true; model.openTool = Tools.find("free-up-space") } label: { pill("Let \(provider.name) Choose", provider) }.buttonStyle(.plain).help("Sends the names, folders, sizes and dates of up to 200 files to \(provider.name), and nothing inside them.") }
                 else { ConnectAI(title: "Let AI Choose…", use: .freeUp, look: .pill, sparkle: true) }
             }
-            Button(action: open) { pill("See What Could Go", false) }.buttonStyle(.plain)
+            Button(action: open) { pill("See What Could Go") }.buttonStyle(.plain)
         }.fixedSize(horizontal: false, vertical: true).padding(12).padding(.trailing, 6).card(over: over).onHover { over = $0 }.animation(still ? nil : Theme.quick, value: over)
     }
-    private func pill(_ title: String, _ sparkle: Bool) -> some View { HStack(spacing: 6) { if sparkle { Spark(size: 13) }; Text(title) }.font(.system(size: 13, weight: .medium)).padding(.horizontal, 14).frame(height: 32).background(Theme.well, in: .capsule).contentShape(.capsule) }
+    private func pill(_ title: String, _ provider: AIProvider? = nil) -> some View { Group { if let provider { AILabel(title, provider) } else { Text(title) } }.font(.system(size: 13, weight: .medium)).padding(.horizontal, 14).frame(height: 32).background(Theme.well, in: .capsule).contentShape(.capsule) }
 }
 
 /// A picture, a page and a film folded together like the blades of a knife. They swing open under the pointer.

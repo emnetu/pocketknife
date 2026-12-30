@@ -25,18 +25,16 @@ struct SlowView: View {
 
     private var answer: some View {
         GeometryReader { room in ScrollView {
-            VStack(spacing: 26) {
+            VStack(spacing: 22) {
                 SlowResult(slow: slow)
                 VStack(spacing: 8) {
                     Text(slow.headline).font(.system(size: 28, weight: .bold)).fixedSize(horizontal: false, vertical: true)
                     if let detail = slow.detail { Text(detail).font(.system(size: 15)).foregroundStyle(.secondary) }
                 }.multilineTextAlignment(.center)
                 SlowGauges(slow: slow)
-                VStack(spacing: 10) {
-                    if !slow.chosen.isEmpty || slow.step == .quitting { SlowButton(slow: slow) }
-                    Text(slow.promise).font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                    if !slow.list.isEmpty { Button("Review \(slow.list.count.of("process"))") { slow.showsList = true }.buttonStyle(.link).font(.system(size: 13)) }
-                }
+                if !slow.chosen.isEmpty || slow.step == .quitting { SlowPick(slow: slow) { chooser } }
+                else { Text("No leftovers right now, so there’s nothing to quit for you.").foregroundStyle(.secondary).multilineTextAlignment(.center) }
+                if !slow.list.isEmpty { Button(slow.seeAll) { slow.showsList = true }.buttonStyle(.link).font(.system(size: 13)) }
                 VStack(spacing: 5) {
                     Label(slow.opening, systemImage: "lock.fill")
                     ForEach(slow.diagnosis.upkeep, id: \.self) { Label($0, systemImage: "apple.logo") }
@@ -58,7 +56,7 @@ struct SlowView: View {
                     chooser
                     SlowButton(slow: slow)
                 }
-                if let by = slow.answer?.by { HStack(alignment: .firstTextBaseline, spacing: 5) { Spark(size: 12); Text("Explained by \(by). What’s in use and what waits for something is still decided on this Mac.").font(.system(size: 12)).foregroundStyle(.secondary) } }
+                if let by = slow.answer?.by { HStack(spacing: 8) { MadeBy(by, "Reviewed"); Text("What’s in use is still decided on this Mac.").font(.system(size: 12)).foregroundStyle(.secondary) } }
                 if let problem = slow.problem { Text(problem).font(.system(size: 12)).foregroundStyle(Theme.alert) }
             }.padding(.horizontal, 24).padding(.vertical, 14)
             Divider()
@@ -109,7 +107,7 @@ struct SlowView: View {
     @ViewBuilder private var chooser: some View {
         if let name = slow.asking { HStack(spacing: 8) { ProgressView().controlSize(.small); Text("\(name) is reading the list").foregroundStyle(.secondary); Button("Stop") { slow.stopAsking() } } }
         else if let provider = ai.provider {
-            Button { slow.explain(with: provider) } label: { Label { Text(slow.answer == nil ? "Let \(provider.name) Explain" : "Explain Again") } icon: { Spark(size: 13).accessibilityHidden(true) } }.controlSize(.extraLarge)
+            Button { slow.showsList = true; slow.explain(with: provider) } label: { AILabel(slow.answer == nil ? "Let \(provider.name) Explain" : "Explain Again", provider) }.controlSize(.extraLarge)
                 .help("Sends the names, commands, project names and load of up to \(SlowAI.limit) programs to \(provider.name). Passwords and keys are taken out first, and programs in use aren’t sent.")
         } else { ConnectAI(title: "Let AI Explain…", use: .slow, sparkle: true).controlSize(.extraLarge) }
     }
@@ -133,13 +131,15 @@ extension SlowModel {
         case nil: diagnosis.isSettling ? "Loads that last show up after a minute and a half of watching." : nil
         }
     }
-    /// What the button does, without saying how much comes back.
-    var promise: String {
-        let these = chosen; guard !these.isEmpty else { return "No leftovers right now, so there’s nothing to quit for you." }
-        let left = these.filter { $0.group == .leftover }.count, open = these.count - left
-        let what = [left > 0 ? left.of("leftover") : nil, open > 0 ? open.of("quiet program") : nil].compactMap { $0 }.joined(separator: " and ")
-        return "Quits \(what) using \(these.reduce(0) { $0 + $1.memory }.bytes). macOS decides how much of that comes back."
+    var seeAll: String { list.count == 1 ? "See 1 Program" : "See All \(list.count) Programs" }
+    /// What would go: “4 leftovers”, “2 leftovers and 1 quiet program”.
+    var going: String {
+        let left = chosen.filter { $0.group == .leftover }.count, open = chosen.count - left
+        return [left > 0 ? left.of("leftover") : nil, open > 0 ? open.of("quiet program") : nil].compactMap { $0 }.joined(separator: " and ")
     }
+    var goingSize: Int64 { chosen.reduce(0) { $0 + $1.memory } }
+    /// What the button does, without saying how much comes back.
+    var promise: String { "Quits \(going) using \(goingSize.bytes). macOS decides how much of that comes back." }
 }
 
 extension Running {
@@ -161,6 +161,36 @@ struct ProgramIcon: View {
             RoundedRectangle(cornerRadius: size * 0.235, style: .continuous).fill(Theme.pair(0x3B4048, 0x4A505A).gradient).overlay { Image(systemName: "terminal").font(.system(size: size * 0.42, weight: .semibold)).foregroundStyle(.white) }
                 .frame(width: size * 0.86, height: size * 0.86).frame(width: size, height: size).accessibilityHidden(true)
         }
+    }
+}
+
+/// The part a list of processes can't give: what nobody needs any more, and one button.
+struct SlowPick<Chooser: View>: View {
+    @ObservedObject var slow: SlowModel
+    @ViewBuilder var chooser: Chooser
+    var body: some View {
+        let going = slow.chosen, shown = going.prefix(4)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(slow.going) you can quit").font(.system(size: 16, weight: .semibold))
+                    Text(going.contains { $0.group == .idle } ? "What nobody seems to need, and what you ticked." : "Nobody seems to need \(going.count == 1 ? "it" : "them") any more.").foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 12)
+                Text(slow.goingSize.bytes).font(.system(size: 22, weight: .bold, design: .rounded)).monospacedDigit().accessibilityLabel("Using \(slow.goingSize.bytes)")
+            }
+            HStack(alignment: .top, spacing: 10) {
+                ForEach(shown) { one in
+                    HStack(spacing: 8) {
+                        ProgramIcon(one: one, size: 26)
+                        VStack(alignment: .leading, spacing: 0) { Text(one.name).font(.system(size: 12, weight: .medium)).lineLimit(1).truncationMode(.middle); Text(one.memory.bytes).font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary) }
+                    }.frame(maxWidth: .infinity, alignment: .leading).help(one.reason).accessibilityElement(children: .combine)
+                }
+                if going.count > shown.count { Text("+\(going.count - shown.count)").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary).frame(height: 28) }
+            }
+            Divider()
+            HStack(spacing: 10) { if let by = slow.answer?.by { MadeBy(by, "Reviewed") }; Spacer(minLength: 8); if slow.answer == nil { chooser }; SlowButton(slow: slow) }.controlSize(.large)
+        }.padding(18).card()
     }
 }
 
@@ -206,7 +236,7 @@ struct SlowResult: View {
                 HStack(spacing: 14) {
                     Image(systemName: outcome.quit.isEmpty ? "exclamationmark.circle.fill" : "checkmark.circle.fill").font(.system(size: small ? 20 : 28)).foregroundStyle(outcome.quit.isEmpty ? .orange : .green).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(outcome.quit.isEmpty ? "Nothing was quit" : outcome.quit.count == 1 ? "Quit “\(outcome.quit[0])”" : "Quit \(outcome.quit.count.of("process"))").font(Theme.Text.heading).lineLimit(1)
+                        Text(outcome.quit.isEmpty ? "Nothing was quit" : outcome.quit.count == 1 ? "Quit “\(outcome.quit[0])”" : "Quit \(outcome.quit.count.of("program"))").font(Theme.Text.heading).lineLimit(1)
                         if !outcome.forced.isEmpty { Text("\(outcome.forced.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))) had stopped answering, so \(outcome.forced.count == 1 ? "it was" : "they were") forced.").font(.system(size: 12)).foregroundStyle(.secondary) }
                     }
                     Spacer(minLength: 0)
@@ -234,13 +264,13 @@ struct SlowCard: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 12) {
                     ToolIcon(id: "slow-mac", category: .mac, size: 32)
-                    VStack(alignment: .leading, spacing: 1) { Text(slow.load.pressure == .critical ? "Your Mac is out of memory" : "Memory is running low").font(.system(size: 13, weight: .semibold)); Text(slow.opening).font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                    VStack(alignment: .leading, spacing: 1) { Text(slow.load.pressure == .critical ? "Your Mac is out of memory" : "Memory is running low").font(.system(size: 13, weight: .semibold)); Text(slow.chosen.isEmpty ? "No leftovers to quit right now." : "\(slow.going) you can quit, using \(slow.goingSize.bytes)").font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
                 }
-                Text(slow.promise).font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if let by = slow.answer?.by, !slow.chosen.isEmpty { MadeBy(by, "Reviewed") }
                 HStack(spacing: 12) {
                     if slow.step == .quitting { ProgressView().controlSize(.small); Text("Quitting").foregroundStyle(.secondary) }
                     else if !slow.chosen.isEmpty { Button("Free Up") { slow.freeUp() }.buttonStyle(.borderedProminent) }
-                    Button("Review \(slow.list.count.of("process"))", action: review).buttonStyle(.link)
+                    Button(slow.seeAll, action: review).buttonStyle(.link)
                 }
             }.padding(12).frame(maxWidth: .infinity, alignment: .leading).card()
         }
