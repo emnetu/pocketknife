@@ -2,8 +2,10 @@
 import AppKit
 import Core
 import Registry
+import SwiftUI
 
-/// Uses the app's real window and panel as a person would: finds what's on screen by its spoken label, then sends a mouse click or key press to that spot.
+/// Uses the app's real screens as a person would: finds what's there by its spoken label, then sends a mouse click or key press to that spot.
+/// It all happens in windows off screen, so it can run while someone works. Opening the panel from the menu bar still needs a person.
 /// PK_FIXTURE=folder Pocketknife --click-through PICTURES
 @MainActor enum ClickThrough {
     private static var failures = 0, pictures: URL?, shots = 0
@@ -14,13 +16,22 @@ import Registry
     // MARK: Seeing
 
     private struct Thing { let label: String, role: String, frame: CGRect, enabled: Bool }
+    /// Some controls answer with something other than text, so this looks before it believes them.
+    private static func read(_ thing: AnyObject, _ what: String) -> String? {
+        guard let thing = thing as? NSObject, thing.responds(to: NSSelectorFromString(what)) else { return nil }
+        let value = thing.value(forKey: what)
+        return value as? String ?? (value as? NSAttributedString)?.string
+    }
     private static func things(_ window: NSWindow) -> [Thing] {
-        var found: [Thing] = [], left: [AnyObject] = window.contentView.map { [$0] } ?? [], seen = 0
+        var found: [Thing] = [], left: [AnyObject] = [window], seen = 0
         while let next = left.popLast(), seen < 6_000 {
             seen += 1
-            let label = [next.accessibilityLabel?(), next.accessibilityTitle?(), (next as? NSObject).flatMap { $0.responds(to: NSSelectorFromString("accessibilityValue")) ? $0.value(forKey: "accessibilityValue") as? String : nil }].compactMap { $0 as? String }.first { !$0.isEmpty } ?? ""
+            if next is NSSecureTextField || (next.accessibilitySubrole?() as NSAccessibility.Subrole??)??.rawValue == "AXSecureTextField" { continue }
+            let label = ["accessibilityLabel", "accessibilityTitle", "accessibilityValue"].compactMap { read(next, $0) }.first { !$0.isEmpty } ?? ""
             let role = (next.accessibilityRole?() as NSAccessibility.Role??)??.rawValue ?? ""
             if !label.isEmpty || role == "AXTextField" { found.append(Thing(label: label, role: role, frame: next.accessibilityFrame?() ?? .zero, enabled: next.isAccessibilityEnabled?() ?? true)) }
+            // A list names its rows only through the rows themselves.
+            if let list = next as? NSTableView { left += (0..<list.numberOfRows).compactMap { list.view(atColumn: 0, row: $0, makeIfNecessary: false) }; continue }
             left += ((next.accessibilityChildren?() ?? nil) ?? []).map { $0 as AnyObject }
         }
         return found
@@ -29,14 +40,25 @@ import Registry
 
     // MARK: Doing
 
-    private static func click(_ window: NSWindow, _ label: String, last: Bool = false) async -> Bool {
+    /// Clicks, and if nothing came of it, clicks once more and counts it. A click sent to a window that isn't in front is sometimes dropped.
+    static func click(_ window: NSWindow, _ label: String, last: Bool = false, until done: () -> Bool) async -> Bool {
+        guard await click(window, label, last: last) else { return false }
+        if await wait(1.2, done) { return true }
+        again += 1; print("     clicked “\(label)” a second time"); return await click(window, label, last: last)
+    }
+    private static var again = 0
+    static func click(_ window: NSWindow, _ label: String, last: Bool = false) async -> Bool {
         var target: Thing?
-        _ = await wait(2.5) {
+        // Long pages only make what's near the screen, so it scrolls down to look for more.
+        for page in 0..<4 where target == nil {
+          if page > 0 { await scroll(window, by: -window.frame.height * 0.6) }
+          _ = await wait(page == 0 ? 1.5 : 0.4) {
             let fit = things(window).filter { ($0.label == label || $0.role == "AXButton" && $0.label.hasPrefix(label + ",")) && $0.frame.width > 0 && $0.enabled }
             // Prefer the control itself to the text inside it.
             let ranked = fit.filter { ["AXButton", "AXCheckBox", "AXRadioButton", "AXTextField"].contains($0.role) } + fit
             target = last ? ranked.last : ranked.first
             return target != nil
+          }
         }
         if let found = target, !window.frame.insetBy(dx: 0, dy: 24).contains(.init(x: found.frame.midX, y: found.frame.midY)) {
             await scroll(window, by: window.frame.midY - found.frame.midY)
@@ -44,17 +66,23 @@ import Registry
             target = last ? now.last : now.first
         }
         guard let target else { check(false, "“\(label)” isn’t on screen. There is: \(things(window).map(\.label).prefix(30))"); return false }
-        let spot = window.convertPoint(fromScreen: .init(x: target.frame.midX, y: target.frame.midY))
-        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-            if let event = NSEvent.mouseEvent(with: type, location: spot, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0) { NSApp.postEvent(event, atStart: false) }
-            await settle(20)
-        }
-        await settle(120)
+        await press(window, target.frame)
         return true
+    }
+    private static func press(_ window: NSWindow, _ frame: CGRect) async {
+        let spot = window.convertPoint(fromScreen: .init(x: frame.midX, y: frame.midY))
+        // A sidebar row follows the real mouse while it's pressed, so it's chosen instead.
+        var view = window.contentView?.superview?.hitTest(spot)
+        while let here = view, !(here is NSTableView) { view = here.superview }
+        if let list = view as? NSTableView, list.convert(list.bounds, to: nil).minX < 30, list.bounds.width < 300 { list.selectRowIndexes([list.row(at: list.convert(spot, from: nil))], byExtendingSelection: false); await settle(150); return }
+        func event(_ type: NSEvent.EventType) -> NSEvent? { NSEvent.mouseEvent(with: type, location: spot, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0) }
+        // Letting go is queued first, because some controls wait for it before they return.
+        if let up = event(.leftMouseUp), let down = event(.leftMouseDown) { NSApp.postEvent(up, atStart: false); window.sendEvent(down) }
+        await settle(150)
     }
     private static func scroll(_ window: NSWindow, by distance: Double) async {
         var left = window.contentView.map { [$0] } ?? [], widest: NSScrollView?
-        while let view = left.popLast() { if let s = view as? NSScrollView, s.frame.height > widest?.frame.height ?? 0 { widest = s }; left += view.subviews }
+        while let view = left.popLast() { if let s = view as? NSScrollView, s.frame.width * s.frame.height > (widest.map { $0.frame.width * $0.frame.height } ?? 0) { widest = s }; left += view.subviews }
         guard let clip = widest?.contentView, let page = widest?.documentView else { return }
         let way = page.isFlipped ? 1.0 : -1.0, limit = max(0, page.frame.height - clip.bounds.height)
         clip.scroll(to: .init(x: 0, y: min(limit, max(0, clip.bounds.minY + distance * way)))); widest?.reflectScrolledClipView(clip)
@@ -65,9 +93,19 @@ import Registry
         await settle()
     }
     private static func photo(_ window: NSWindow, _ name: String) {
-        guard let pictures, let view = window.contentView, let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
-        view.cacheDisplay(in: view.bounds, to: bitmap); shots += 1
-        try? bitmap.representation(using: .png, properties: [:])?.write(to: pictures.appendingPathComponent("click-\(String(format: "%02d", shots))-\(name).png"))
+        guard let pictures else { return }
+        shots += 1; Shots.shoot(window, "click-\(String(format: "%02d", shots))-\(name)", pictures)
+    }
+
+    /// The window is never in front here, so without this its first click would only be spent on bringing it forward.
+    private final class Host<Content: View>: NSHostingView<Content> { override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true } }
+
+    static func ready() { for name in ["AXManualAccessibility", "AXEnhancedUserInterface"] { (NSApp as NSObject).perform(NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: NSNumber(true), with: name) } }
+    static func probe(_ w: NSWindow, _ how: String) async {
+        if how.contains("set") { for name in ["AXManualAccessibility", "AXEnhancedUserInterface"] where !how.contains("only") || how.contains(name.dropFirst(2).prefix(6)) { (NSApp as NSObject).perform(NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: NSNumber(true), with: name) } }
+        if how.contains("walk") { _ = things(w) }
+        if how.contains("back") { let ok = await click(w, "Back"); print("back", ok) }
+        if how.contains("side") { let ok = await click(w, "Video"); print("side", ok) }
     }
 
     // MARK: The walk
@@ -80,66 +118,86 @@ import Registry
         SelfCheck.make(root)
         let out = root.appendingPathComponent("Results")
         let photo1 = root.appendingPathComponent("Pictures/Harbour.png")
-        app.showWindow(nil)
-        guard let window = app.mainWindow else { check(false, "The window opens"); return 1 }
+        func offScreen(_ size: NSSize, _ style: NSWindow.StyleMask, _ view: some View) -> NSWindow {
+            let made = Shots.Aside(contentRect: .init(origin: .init(x: -4000, y: 200), size: size), styleMask: style, backing: .buffered, defer: false), host = Host(rootView: view.environmentObject(model).environment(\.controlActiveState, .key))
+            made.isReleasedWhenClosed = false; made.toolbarStyle = .unified; made.titlebarAppearsTransparent = true; host.sizingOptions = []; host.sceneBridgingOptions = [.toolbars, .title]
+            made.contentView = host; made.setFrameOrigin(.init(x: -4000, y: 200)); made.orderFrontRegardless()
+            return made
+        }
+        let window = offScreen(.init(width: 1060, height: 720), [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], WindowView())
+        app.aside = window
         await settle(600)
         // SwiftUI names what's on screen only once something asks for it. This asks, for this app alone.
         for name in ["AXManualAccessibility", "AXEnhancedUserInterface"] { (NSApp as NSObject).perform(NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: NSNumber(true), with: name) }
         photo(window, "home")
         guard await wait(3, { !things(window).isEmpty }) else { check(false, "Nothing on screen has a name"); return 1 }
 
-        // Every tile opens its tool, and Back returns.
-        for tool in Tools.ready {
-            guard await click(window, tool.name) else { continue }
+        // Every tool is in its category, opens, and Back returns.
+        for tool in Tools.working {
+            if tool.id == "ask" { continue }
+            guard await click(window, tool.category.title) else { continue }
+            check(model.place == .category(tool.category), "Window: the sidebar shows \(tool.category.title)")
+            if let only = ProcessInfo.processInfo.environment["PK_ONLY"], !only.split(separator: ",").contains(where: { $0 == tool.id }) { continue }
+            guard await click(window, tool.name, last: true, until: { model.openTool?.id == tool.id }) else { continue }
             check(model.openTool?.id == tool.id, "Window: clicking \(tool.name) opens it")
             photo(window, tool.id)
-            if await click(window, "All tools") { check(model.openTool == nil, "Window: Back from \(tool.name)") } else { model.openTool = nil }
+            if await click(window, "Back", until: { model.openTool == nil }) { let left = await wait(3) { model.openTool == nil }; check(left, "Window: Back from \(tool.name)") } else { model.openTool = nil }
         }
 
         // Change a setting, convert, and take it back.
-        model.attached = [photo1]; app.showWindow(Tools.find("convert-images")); await settle(400)
-        _ = await click(window, "HEIC"); _ = await click(window, "Convert")
+        model.attached = [photo1]; model.presets = ["format": .text("heic")]; app.showWindow(Tools.find("convert-images")); await settle(400)
+        _ = await click(window, "Convert")
         let made = { (try? FileManager.default.contentsOfDirectory(atPath: out.path)) ?? [] }
         check(await wait { made() == ["Harbour.heic"] }, "Window: Convert Images makes a HEIC. \(made())")
         photo(window, "converted")
-        _ = await click(window, "Undo. Moves the new file to the Trash")
+        _ = await click(window, "Undo")
         check(await wait(4) { made().isEmpty }, "Window: Undo takes it back. \(made())")
 
         // Screenshots: look, keep one, remove the rest, undo.
         app.showWindow(Tools.find("screenshot-sweep")); await settle()
         let desk = root.appendingPathComponent("Desktop"), before = (try? FileManager.default.contentsOfDirectory(atPath: desk.path).sorted()) ?? []
-        _ = await click(window, "Find screenshots")
         check(await wait { sees(window, "Move to Trash") }, "Screenshot Sweep shows what it found"); await settle(500); photo(window, "sweep")
         await remove(window, desk, before, "Screenshot Sweep")
+
+        // Clean Up opens with what it found, and a tick changes the total.
+        if await click(window, "Clean Up"), await click(window, "Suggested") {
+            check(await wait { CleanUp.shared.tab == "free-up-space" && sees(window, "Move to Trash") }, "Clean Up opens with what it found"); photo(window, "clean-up")
+            if case .ready(let review, _) = CleanUp.shared.free.state, let first = review.picked.first {
+                let total = review.total
+                _ = await click(window, "Remove \(first.url.lastPathComponent)"); check(review.total == total - first.size, "Clean Up: unticking a file takes it off the total")
+                _ = await click(window, "Remove \(first.url.lastPathComponent)"); check(review.total == total, "Clean Up: ticking it puts it back")
+            } else { check(false, "Clean Up: nothing was found") }
+        }
 
         // Duplicates, started the way Finder starts them.
         let twin = root.appendingPathComponent("Downloads/App one copy.dmg"); try? FileManager.default.copyItem(at: root.appendingPathComponent("Downloads/App one.dmg"), to: twin)
         let downloads = twin.deletingLastPathComponent(), listed = (try? FileManager.default.contentsOfDirectory(atPath: downloads.path).sorted()) ?? []
         model.perform("tool:find-duplicates", on: [downloads.path]); await settle()
-        check(await wait { sees(window, "Keep one of each") }, "Find Duplicates finds the copy"); photo(window, "duplicates")
-        _ = await click(window, "Keep one of each")
+        check(await wait { sees(window, "Keep One of Each") }, "Find Duplicates finds the copy"); photo(window, "duplicates")
+        _ = await click(window, "Keep One of Each"); print("     step", CleanUp.shared.copies.cleanup.step, "sheet", window.attachedSheet as Any)
         await confirm(window, downloads, listed, "Find Duplicates")
 
-        // Search, by typing.
-        app.showWindow(nil); await settle()
-        if let field = things(window).first(where: { $0.role == "AXTextField" }) {
-            let spot = window.convertPoint(fromScreen: .init(x: field.frame.midX, y: field.frame.midY))
-            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] { if let e = NSEvent.mouseEvent(with: type, location: spot, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { NSApp.postEvent(e, atStart: false) } }
-            await settle()
-            await type(window, "gif")
-            check(sees(window, "Video to GIF") && !sees(window, "Merge PDFs"), "Window: typing “gif” narrows the tools"); photo(window, "search")
-        } else { check(false, "Window: the search field is on screen") }
+        // Search opens over the page, understands plain words, and Return opens what it found.
+        app.showWindow(nil); model.go(.home); await settle()
+        if await click(window, "Search or ask") {
+            check(await wait(3) { things(window).contains { $0.role == "AXTextField" } }, "Search: the field opens")
+            if let field = things(window).first(where: { $0.role == "AXTextField" }) { await press(window, field.frame) }
+            await type(window, "heic to jpg")
+            check(await wait(3) { sees(window, "to JPEG") }, "Search: “heic to jpg” finds Convert Images"); photo(window, "search")
+            await type(window, "\r")
+            check(await wait(3) { model.openTool?.id == "convert-images" && !model.searching }, "Search: Return opens it. \(model.openTool?.id ?? "nothing")")
+        }
 
-        // The panel under the menu bar icon.
-        app.togglePanel(); await settle(500)
-        if let panel = app.menuPanel, panel.isVisible {
-            photo(panel, "panel")
-            if await click(panel, "Compress Video") { check(model.openTool?.id == "compress-video" && !panel.isVisible, "Panel: clicking a tool opens it in the window") }
-            app.showPanel(); await settle(); model.attached = [photo1]; await settle(400); photo(panel, "panel-file")
-            _ = await click(panel, "JPEG")
-            let beside = photo1.deletingPathExtension().appendingPathExtension("jpg")
-            check(await wait { FileManager.default.fileExists(atPath: beside.path) }, "Panel: a dropped picture converts beside the original")
-        } else { check(false, "Panel: opens from the menu bar icon") }
+        // The panel from the menu bar.
+        model.openTool = nil; model.attached = []
+        let panel = offScreen(.init(width: 348, height: 560), .borderless, PanelView(queue: model.queue) { app.showWindow($0) }); await settle(500)
+        photo(panel, "panel")
+        if await click(panel, "Compress Video") { check(model.openTool?.id == "compress-video", "Panel: clicking a tool opens it in the window") }
+        model.attached = [photo1]; await settle(400); photo(panel, "panel-file")
+        _ = await click(panel, "JPEG")
+        let beside = photo1.deletingPathExtension().appendingPathExtension("jpg")
+        check(await wait { FileManager.default.fileExists(atPath: beside.path) }, "Panel: a dropped picture converts beside the original")
+        print("     \(again) clicks needed a second try")
         return failures == 0 ? 0 : 1
     }
 
@@ -149,7 +207,7 @@ import Registry
     }
     private static func confirm(_ window: NSWindow, _ folder: URL, _ before: [String], _ name: String) async {
         let now = { (try? FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()) ?? [] }
-        await settle(400)
+        _ = await wait(3) { window.attachedSheet != nil }; await settle(400)
         check(now() == before, "\(name): nothing moves before the second click")
         let sheet = window.attachedSheet ?? window
         photo(sheet, "confirm")

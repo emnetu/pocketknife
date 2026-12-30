@@ -16,15 +16,6 @@ struct EditToolView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.m) {
-            HStack {
-                Button { model.openTool = nil } label: { Label("All tools", systemImage: "chevron.left") }.keyboardShortcut(.cancelAction)
-                Spacer()
-                if file != nil { Button("Choose another file") { if let next = chooseFiles(for: tool).first { open(next) } } }
-            }
-            HStack(alignment: .firstTextBaseline) {
-                Text(tool.name).font(Theme.Text.title)
-                Text(file?.lastPathComponent ?? tool.summary).font(Theme.Text.body).foregroundStyle(Theme.quiet).lineLimit(1).truncationMode(.middle)
-            }
             Notice()
             if let file {
                 Group {
@@ -36,20 +27,22 @@ struct EditToolView: View {
                 }.id(file).frame(maxWidth: .infinity, maxHeight: .infinity)
                 HStack(spacing: Theme.Space.m) {
                     ForEach(tool.settings.filter { $0.control != .edits && $0.id != "part" }) { setting in
-                        SettingControl(setting: setting, color: Theme.color(tool.category), value: Binding { values[setting.id] ?? setting.initial } set: { values[setting.id] = $0 }).fixedSize()
+                        SettingControl(setting: setting, value: Binding { values[setting.id] ?? setting.initial } set: { values[setting.id] = $0 }).fixedSize()
                     }
                     Spacer()
                     if let job = queue.jobs.first(where: { $0.tool.id == tool.id }) { JobRow(job: job).frame(maxWidth: 380) }
-                    Button("Save a copy") { save() }.buttonStyle(MainButton()).keyboardShortcut("s", modifiers: .command)
+                    Button("Save a copy") { save() }.main().controlSize(.extraLarge).keyboardShortcut("s", modifiers: .command)
                 }
             } else {
-                VStack(spacing: Theme.Space.s) {
-                    Text("Drop a file here").font(Theme.Text.heading)
-                    Button("Choose a file") { if let first = chooseFiles(for: tool).first { open(first) } }.keyboardShortcut(.defaultAction)
-                }.frame(maxWidth: .infinity, maxHeight: .infinity).recess(active: targeted)
+                VStack(spacing: 18) {
+                    ToolScene(tool: tool).frame(width: 300, height: 186).clipShape(.rect(cornerRadius: 20, style: .continuous)).shadow(color: .black.opacity(0.1), radius: 12, y: 5)
+                    VStack(spacing: 4) { Text(tool.summary).font(.system(size: 20, weight: .bold)); Text("Drop a file here, or choose one. The original stays as it is.").foregroundStyle(.secondary) }
+                    Button("Choose a file") { if let first = chooseFiles(for: tool).first { open(first) } }.main().controlSize(.extraLarge).keyboardShortcut(.defaultAction)
+                }.frame(maxWidth: .infinity, maxHeight: .infinity).overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(targeted ? Color.accentColor : .clear, lineWidth: 2) }
             }
         }
-        .padding(Theme.Space.l).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).paper(Theme.color(tool.category))
+        .toolbar { if file != nil { ToolbarItem { Button { if let next = chooseFiles(for: tool).first { open(next) } } label: { Label("Choose another file", systemImage: "folder") }.help("Choose another file") } } }
         .onAppear {
             values = tool.defaults
             if let first = model.attached.first { open(first); if model.attached.count > 1 { model.notice = "\(tool.name) works on one file at a time, so it opened the first." }; model.attached = [] }
@@ -221,7 +214,7 @@ struct MarkEditor: View {
                         // Words are typed next, and a signature is usually nudged into place.
                         if [.text, .signature].contains(mark.kind) { kind = nil }
                     }
-                    if kind == nil, !fields.isEmpty { FieldLayer(ratio: Double(image.width) / Double(max(1, image.height)), page: page, fields: $fields) }
+                    if kind == nil, !fields.isEmpty { FieldLayer(ratio: Double(image.width) / Double(max(1, image.height)), page: page, fields: Binding { fields } set: { now in fields = now; edits.fields = now.map { .init($0.id, $0.value) } }) }
                 }.padding(6).recess()
             } else if let problem { Text(problem).frame(maxWidth: .infinity, maxHeight: .infinity) } else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             if pages > 1 { pager }
@@ -234,7 +227,6 @@ struct MarkEditor: View {
             let file = file, page = page
             switch await Task.detached(operation: { Result { try Peek.page(page, of: file) } }).value { case .success(let made): if page == self.page { shown = (page, made) }; case .failure(let error): problem = error.localizedDescription }
         }
-        .onChange(of: fields) { before, now in if !before.isEmpty { edits.fields = now.map { .init($0.id, $0.value) } } }
         .onDisappear { AppModel.shared.notice = nil }
         .sheet(isPresented: $signing) { sign }
     }

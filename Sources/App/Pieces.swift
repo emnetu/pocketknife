@@ -10,7 +10,7 @@ struct FileIcon: View {
     var size = 30.0
     @State private var image: NSImage?
     var body: some View {
-        Image(nsImage: image ?? NSWorkspace.shared.icon(forFile: url.path))
+        Image(nsImage: image ?? url.icon)
             .resizable().aspectRatio(contentMode: .fit).frame(width: size, height: size)
             .clipShape(.rect(cornerRadius: 4))
             .accessibilityHidden(true)
@@ -21,32 +21,73 @@ struct FileIcon: View {
     }
 }
 
+/// A picture of a file as large as asked, or its icon until there is one.
+struct Thumbnail: View {
+    let url: URL
+    var size = 120.0
+    @State private var image: NSImage?
+    @State private var real = false
+    var body: some View {
+        Image(nsImage: image ?? url.icon).resizable().aspectRatio(contentMode: .fit)
+            .clipShape(.rect(cornerRadius: real ? min(8, size / 18) : 0, style: .continuous)).shadow(color: .black.opacity(real ? 0.18 : 0), radius: size / 40, y: size / 90)
+            .frame(maxWidth: size, maxHeight: real ? size : min(size, 128)).accessibilityHidden(true)
+            .task(id: url) {
+                let request = QLThumbnailGenerator.Request(fileAt: url, size: .init(width: size, height: size), scale: 2, representationTypes: .thumbnail)
+                if let made = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request).nsImage { image = made; real = true }
+            }
+    }
+}
+
+extension URL {
+    /// The Finder's icon, or the icon for its kind once the file has gone.
+    var icon: NSImage {
+        if !FileManager.default.fileExists(atPath: path), let type = UTType(filenameExtension: pathExtension) { return NSWorkspace.shared.icon(for: type) }
+        return NSWorkspace.shared.icon(forFile: path)
+    }
+}
+
+extension String {
+    /// "Find files" as a button says it: "Find Files".
+    var titled: String { split(separator: " ").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ") }
+}
+
+enum FileFacts {
+    /// "PNG image, 2.4 MB", from the file itself.
+    static func line(_ url: URL) -> String {
+        let v = try? url.resourceValues(forKeys: [.fileSizeKey, .localizedTypeDescriptionKey])
+        let kind = [.image, .video, .audio, .pdf].contains(FileKind(url: url)) ? format(url) : v?.localizedTypeDescription
+        return [kind, v?.fileSize.map { Int64($0).bytes }].compactMap { $0 }.joined(separator: ", ")
+    }
+    /// One name for each format, however the file spells it: JPEG for jpg, HEIC for heif.
+    static func format(_ url: URL) -> String { Format.allCases.first { $0.matches(url.pathExtension) }?.title ?? url.pathExtension.uppercased() }
+}
+
 struct JobRow: View {
     @ObservedObject var job: Job
     @EnvironmentObject var model: AppModel
 
     var body: some View {
-        HStack(spacing: 10) {
-            CutoutView(id: job.tool.id, color: Theme.color(job.tool.category), size: 28, surface: Theme.foam)
+        HStack(spacing: 11) {
+            if job.canUndo, let url = job.outputs.first?.url { FileIcon(url: url, size: 30) } else { ToolIcon(job.tool, size: 28).frame(width: 30) }
             VStack(alignment: .leading, spacing: 2) {
-                Text(job.name).font(Theme.Text.body.weight(.medium)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle)
-                Text(job.detail).font(Theme.Text.small).foregroundStyle(failed ? Theme.alert : Theme.quiet).lineLimit(failed ? 3 : 1).truncationMode(.middle)
-                if job.state == .running { ProgressView(value: job.progress).progressViewStyle(Bar(color: Theme.color(job.tool.category))) }
+                Text(job.canUndo && job.outputs.count == 1 ? job.outputs[0].url.lastPathComponent : job.name).font(.system(size: 13, weight: .medium)).lineLimit(1).truncationMode(.middle)
+                if job.state == .running { ProgressView(value: job.progress).controlSize(.small) }
+                else { Text(line).font(.system(size: 11.5)).foregroundStyle(failed ? AnyShapeStyle(Theme.alert) : AnyShapeStyle(.secondary)).lineLimit(failed ? 3 : 1).truncationMode(.middle) }
             }
             Spacer(minLength: 4)
-            if job.isActive { button("Cancel", "xmark") { model.queue.cancel(job) } }
-            if job.canUndo {
-                if job.tool.id == "extract-text", let file = job.outputs.first?.url {
-                    button("Copy the text", "doc.on.doc") {
-                        guard let text = try? String(contentsOf: file, encoding: .utf8) else { return }
-                        NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string)
-                        model.notice = "The text is on the clipboard."
+            HStack(spacing: 2) {
+                if job.isActive { button("Cancel", "xmark.circle.fill") { model.queue.cancel(job) } }
+                if job.canUndo {
+                    if job.tool.id == "extract-text", let file = job.outputs.first?.url {
+                        button("Copy the text", "doc.on.doc") {
+                            guard let text = try? String(contentsOf: file, encoding: .utf8) else { return }
+                            Board.current.clearContents(); Board.current.setString(text, forType: .string)
+                            model.notice = "The text is on the clipboard."
+                        }
                     }
+                    button("Undo. Moves the new file to the Trash", "arrow.uturn.backward") { do { try model.queue.undo(job) } catch { model.notice = error.localizedDescription } }
+                    button("Show in Finder", "folder") { NSWorkspace.shared.activateFileViewerSelecting(job.outputs.map(\.url)) }
                 }
-                button("Undo. Moves the new file to the Trash", "arrow.uturn.backward") {
-                    do { try model.queue.undo(job) } catch { model.notice = error.localizedDescription }
-                }
-                button("Show in Finder", "magnifyingglass") { NSWorkspace.shared.activateFileViewerSelecting(job.outputs.map(\.url)) }
             }
         }
         .contentShape(.rect)
@@ -54,10 +95,16 @@ struct JobRow: View {
         .accessibilityElement(children: .contain)
     }
 
+    private var line: String {
+        guard job.canUndo else { return job.detail }
+        let before = job.inputs.reduce(Int64(0)) { $0 + Self.size($1) }, after = job.outputs.reduce(Int64(0)) { $0 + Self.size($1.url) }
+        let sizes = after < before && before > 0 ? "\(before.bytes) to \(after.bytes)" : after.bytes
+        return "\(job.tool.name), \(job.outputs.count > 1 ? "\(job.outputs.count) files, " : "")\(sizes)"
+    }
+    private static func size(_ url: URL) -> Int64 { Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
     private var failed: Bool { if case .failed = job.state { true } else { false } }
     private func button(_ label: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: symbol).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.ink).frame(width: 26, height: 26).contentShape(.rect) }
-            .buttonStyle(.plain).help(label).accessibilityLabel(label)
+        Button(action: action) { Image(systemName: symbol).frame(width: 24, height: 24).contentShape(.rect) }.buttonStyle(.borderless).help(label).accessibilityLabel(label)
     }
 }
 
@@ -65,9 +112,9 @@ struct Bar: ProgressViewStyle {
     let color: Color
     func makeBody(configuration: Configuration) -> some View {
         GeometryReader { space in
-            Capsule().fill(Theme.ink.opacity(0.12))
-            Capsule().fill(color).frame(width: max(5, space.size.width * (configuration.fractionCompleted ?? 0)))
-        }.frame(height: 5)
+            Capsule().fill(.quaternary)
+            Capsule().fill(color.gradient).frame(width: max(5, space.size.width * (configuration.fractionCompleted ?? 0)))
+        }.frame(height: 6)
     }
 }
 
@@ -100,11 +147,12 @@ struct Notice: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
         if let text = model.notice {
-            HStack(alignment: .top) {
-                Text(text).font(Theme.Text.body).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Image(systemName: "info.circle.fill").foregroundStyle(.secondary)
+                Text(text).fixedSize(horizontal: false, vertical: true)
                 Spacer()
-                Button("Dismiss") { model.notice = nil }.buttonStyle(.plain).font(Theme.Text.strong).foregroundStyle(Theme.ink)
-            }.padding(Theme.Space.m).card(Theme.Radius.control)
+                Button { model.notice = nil } label: { Image(systemName: "xmark") }.buttonStyle(.borderless).accessibilityLabel("Dismiss")
+            }.padding(12).card(12)
         }
     }
 }

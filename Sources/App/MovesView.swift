@@ -27,19 +27,14 @@ struct MovesView: View {
     private struct Asked: Equatable { let files: [URL], folder: URL?, rule: NameRule, by: Tidy.By }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.l) {
-            Button { model.openTool = nil } label: { Label("All tools", systemImage: "chevron.left") }.keyboardShortcut(.cancelAction)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(tool.name).font(Theme.Text.title)
-                Text(tool.summary).font(Theme.Text.body).foregroundStyle(Theme.quiet)
-            }
+        VStack(alignment: .leading, spacing: 14) {
             Notice()
             if moved == nil { if renames { naming } else { sorting } }
             if let note, moved == nil { Text(note).font(Theme.Text.small).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true) }
             if let problem { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.alert).fixedSize(horizontal: false, vertical: true) }
             if let said { outcome(said) } else { list; confirm }
         }
-        .padding(Theme.Space.l).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(20).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).paper(Theme.color(tool.category))
         .contentShape(.rect)
         .onAppear {
             if renames { files = model.attached } else { folder = model.attached.first { FileKind(url: $0) == .folder } }
@@ -69,46 +64,49 @@ struct MovesView: View {
                 else if Writer.macProblem == nil { Button("Suggest names", action: suggest).disabled(files.isEmpty).help("Apple’s model reads the words inside each file, on this Mac") }
                 Button("Add files") { add(chooseFiles(for: tool)) }
             }
-        }
+        }.padding(14).card()
     }
     private var sorting: some View {
         HStack {
             if let folder { FileIcon(url: folder); Text(folder.lastPathComponent).lineLimit(1).truncationMode(.middle) }
-            else { Button("Look in Downloads") { reset(); folder = .downloadsDirectory }.buttonStyle(MainButton()) }
+            else { Button("Look in Downloads") { reset(); folder = .downloadsDirectory }.main() }
             Button(folder == nil ? "Choose a folder" : "Choose another folder") {
                 let panel = NSOpenPanel(); panel.canChooseFiles = false; panel.canChooseDirectories = true; panel.directoryURL = .downloadsDirectory
                 if panel.runModal() == .OK, let url = panel.url { reset(); folder = url }
             }
             Spacer()
             Picker("Sort by", selection: $by) { Text("Kind").tag(Tidy.By.kind); Text("Month").tag(Tidy.By.month) }.pickerStyle(.segmented).fixedSize()
-        }
+        }.padding(14).card()
     }
 
     @ViewBuilder private var list: some View {
         if plan.isEmpty {
-            Text(renames ? "Drop the files to rename here." : folder == nil ? "Nothing moves until you’ve seen the list and said yes. Folders, apps and unfinished downloads stay where they are." : "Nothing loose to sort in here.").font(Theme.Text.body).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
-            Spacer()
+            VStack(spacing: 14) {
+            ToolScene(tool: tool).frame(width: 220, height: 138).clipShape(.rect(cornerRadius: 16, style: .continuous)).shadow(color: .black.opacity(0.08), radius: 8, y: 3)
+            Text(renames ? "Drop the files to rename here." : folder == nil ? "Nothing moves until you’ve seen the list and said yes. Folders, apps and unfinished downloads stay where they are." : "Nothing loose to sort in here.").font(.system(size: 14)).foregroundStyle(Theme.quiet).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).frame(maxWidth: 420)
+            }.frame(maxWidth: .infinity, maxHeight: .infinity).overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(targeted ? Color.accentColor : .clear, lineWidth: 2) }
         } else {
             ScrollView {
-                LazyVStack(spacing: 2) {
+                LazyVStack(spacing: 0) {
                     ForEach(plan) { move in
                         HStack(spacing: 10) {
-                            FileIcon(url: move.from, size: 24)
+                            FileIcon(url: move.from, size: 30)
                             Text(move.from.lastPathComponent).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
                             if let why = move.problem { Text(why).font(Theme.Text.small).foregroundStyle(Theme.alert).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading) }
                             else if renames { Text(move.changes ? move.to.lastPathComponent : "No change").foregroundStyle(move.changes ? Theme.ink : Theme.quiet).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading) }
                             else { Label(move.to.deletingLastPathComponent().lastPathComponent, systemImage: "folder").frame(maxWidth: .infinity, alignment: .leading) }
-                        }.font(Theme.Text.body).padding(.vertical, 4).padding(.horizontal, 10).accessibilityElement(children: .combine)
+                        }.font(Theme.Text.body).padding(.vertical, 7).padding(.horizontal, 14).accessibilityElement(children: .combine)
+                        if move.id != plan.last?.id { Divider().padding(.leading, 54) }
                     }
                 }
-            }.recess(active: targeted)
+            }.card().overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(targeted ? Color.accentColor : .clear, lineWidth: 2) }
         }
     }
     private var confirm: some View {
         HStack {
             if stuck > 0 { Text("\(stuck.of("file")) will stay as \(stuck == 1 ? "it is" : "they are").").font(Theme.Text.small).foregroundStyle(Theme.quiet) }
             Spacer()
-            Button("\(renames ? "Rename" : "Move") \(going.of("file"))", action: go).buttonStyle(MainButton()).disabled(going == 0 || busy)
+            Button("\(renames ? "Rename" : "Move") \(going.of("file"))", action: go).main().controlSize(.extraLarge).disabled(going == 0 || busy)
         }
     }
     private func outcome(_ said: String) -> some View {
@@ -117,11 +115,11 @@ struct MovesView: View {
             if let moved {
                 ForEach(moved.refused.prefix(20), id: \.path) { Text("\(($0.path as NSString).lastPathComponent): \($0.why)").font(Theme.Text.small).foregroundStyle(Theme.alert) }
                 HStack {
-                    Button("Undo", action: undo).buttonStyle(MainButton(primary: false)).disabled(busy)
-                    if let first = moved.done.first { Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([first.to]) }.buttonStyle(MainButton(primary: false)) }
-                    Button("Done") { reset(); files = []; folder = nil }.buttonStyle(MainButton())
+                    Button("Undo", action: undo).main(false).disabled(busy)
+                    if let first = moved.done.first { Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([first.to]) }.main(false) }
+                    Button("Done") { reset(); files = []; folder = nil }.main()
                 }
-            } else { Button("Start again") { reset() }.buttonStyle(MainButton(primary: false)) }
+            } else { Button("Start again") { reset() }.main(false) }
             Spacer()
         }
     }

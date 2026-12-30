@@ -36,6 +36,9 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
             if next is NSSecureTextField || (next.accessibilitySubrole?() as NSAccessibility.Subrole??)??.rawValue == "AXSecureTextField" { said.append("Password field"); continue }
             for text in ["accessibilityLabel", "accessibilityTitle", "accessibilityValue"].compactMap({ read(next, $0) }) where !text.isEmpty { said.append(text) }
             left += ((next.accessibilityChildren?() ?? nil) ?? []).map { $0 as AnyObject }
+            // A list hands its rows over only to something really listening, so they're read from the table itself.
+            if let list = next as? NSTableView { list.enumerateAvailableRowViews { row, _ in left.append(row) } }
+            if let row = next as? NSTableRowView { left += row.subviews }
         }
         return said
     }
@@ -145,6 +148,11 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
     /// A real press, drag and release, given to this window alone.
     private static func drag(_ window: NSWindow, _ from: CGPoint, _ to: CGPoint) async {
         func send(_ type: NSEvent.EventType, _ at: CGPoint) { if let e = NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { window.sendEvent(e) } }
+        // The split view holds a view of its own that refuses a first press while the app is behind others, as this one always is.
+        if let hit = window.contentView?.superview?.hitTest(from) {
+            let yes: @convention(block) (AnyObject, NSEvent?) -> Bool = { _, _ in true }
+            class_replaceMethod(Swift.type(of: hit), #selector(NSView.acceptsFirstMouse(for:)), imp_implementationWithBlock(yes), "c@:@")
+        }
         send(.leftMouseDown, from); try? await Task.sleep(for: .milliseconds(30))
         for i in 1...6 { let t = Double(i) / 6; send(.leftMouseDragged, CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t)); try? await Task.sleep(for: .milliseconds(16)) }
         send(.leftMouseUp, to); try? await Task.sleep(for: .milliseconds(80))

@@ -66,6 +66,7 @@ import SwiftUI
 struct DuplicatesView: View {
     let tool: Tool
     @StateObject var duplicates = DuplicatesModel()
+    var folder: Binding<URL?> = .constant(nil)
     @EnvironmentObject var model: AppModel
 
     private var freeing: String {
@@ -73,22 +74,17 @@ struct DuplicatesView: View {
         return total == 0 ? "They share storage, so removing the extras tidies up but frees little." : "Removing the extras frees at least \(total.bytes)."
     }
     var body: some View {
-        VStack(spacing: 0) {
-            ToolBar(title: tool.name) {
-                if duplicates.state == .ready { Button("Look somewhere else") { duplicates.state = .idle }.buttonStyle(MainButton(primary: false)) }
+        Group {
+            switch duplicates.state {
+            case .idle: FolderPicker(title: "Find exact copies", note: "Only files that match byte for byte count. App data, hidden files and files still in iCloud are left out.") { TwinScene() } start: { folder.wrappedValue = $0; duplicates.scan($0) }
+            case .scanning(let what): Working(title: what, note: "\(duplicates.totals.files.of("file")), \(duplicates.totals.disk.bytes)") { duplicates.stop() }
+            case .failed(let why): Message(symbol: "exclamationmark.triangle", title: "That didn’t work", note: why, button: "Try Again") { duplicates.state = .idle }
+            case .ready: results.toolbar { ToolbarItem { Button { folder.wrappedValue = nil; duplicates.state = .idle } label: { Label("Look Somewhere Else", systemImage: "folder") }.help("Look somewhere else") } }
             }
-            Group {
-                switch duplicates.state {
-                case .idle: FolderPicker(tool: tool, title: "Where should I look?", note: "Only files that match byte for byte count. App data, hidden files and files still in iCloud are left out.") { duplicates.scan($0) }
-                case .scanning(let what): Scanning(title: what, totals: duplicates.totals) { duplicates.stop() }
-                case .failed(let why): VStack(spacing: 10) { Text(why).font(Theme.Text.heading).foregroundStyle(Theme.ink); Button("Try again") { duplicates.state = .idle }.buttonStyle(MainButton()) }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                case .ready: results
-                }
-            }.padding([.horizontal, .bottom], Theme.Space.l)
         }
         .onAppear {
             duplicates.cleanup.changed = { [weak duplicates] in duplicates?.changed($0) }
-            if let folder = model.attached.first { model.attached = []; duplicates.scan(folder) }
+            if let given = model.attached.first { model.attached = []; folder.wrappedValue = given; duplicates.scan(given) } else if duplicates.state == .idle, let known = folder.wrappedValue { duplicates.scan(known) }
         }
         .modifier(Confirming(cleanup: duplicates.cleanup))
     }
@@ -98,57 +94,60 @@ struct DuplicatesView: View {
     }
 
     private var results: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.m) {
-            CleanupResult(cleanup: duplicates.cleanup)
+        VStack(spacing: 0) {
+            CleanupResult(cleanup: duplicates.cleanup).padding(.horizontal, 20).padding(.top, 12)
             if duplicates.groups.isEmpty {
-                VStack(spacing: 6) {
-                    CutoutView(id: tool.id, color: Theme.color(tool.category), size: 110, surface: Theme.sunk)
-                    Text(duplicates.offLimits > 0 ? "Nothing here to tidy" : "No exact copies here").font(Theme.Text.heading).foregroundStyle(Theme.ink)
-                    Text(duplicates.offLimits > 0 ? leftAlone : "Checked \(duplicates.totals.files.of("file")).").font(Theme.Text.body).foregroundStyle(Theme.quiet)
-                }.frame(maxWidth: .infinity, maxHeight: .infinity).recess()
+                Message(symbol: "checkmark.circle", title: duplicates.offLimits > 0 ? "Nothing here to tidy" : "No exact copies here", note: duplicates.offLimits > 0 ? leftAlone : "Checked \(duplicates.totals.files.of("file")).")
             } else {
-                HStack(alignment: .center) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("\(duplicates.extras.count == 1 ? "1 extra copy" : "\(duplicates.extras.count.formatted()) extra copies") in \(duplicates.groups.count.of("group"))").font(Theme.Text.title).foregroundStyle(Theme.ink)
-                        Text("Every file in a group is identical, byte for byte. \(freeing)").font(Theme.Text.body).foregroundStyle(Theme.quiet)
+                HStack(spacing: 20) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(duplicates.extras.count == 1 ? "1 extra copy" : "\(duplicates.extras.count.formatted()) extra copies").font(.system(size: 26, weight: .bold, design: .rounded)).monospacedDigit()
+                        Text("Every file in a group is identical, byte for byte. \(freeing)").font(.system(size: 12)).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("Keep one of each") { duplicates.resolve() }.buttonStyle(MainButton())
-                }
+                    Button("Keep One of Each") { duplicates.resolve() }.buttonStyle(.borderedProminent).controlSize(.large)
+                }.padding(.horizontal, 24).padding(.vertical, 16)
+                Divider()
                 ScrollView {
-                    LazyVStack(spacing: 10) { ForEach(duplicates.groups) { group in Group_(group: group) { duplicates.keep($0, in: group) } } }.padding(10)
-                }.recess()
-                if duplicates.offLimits > 0 { Text(leftAlone).font(Theme.Text.small).foregroundStyle(Theme.quiet) }
-                if duplicates.skipped > 0 { Text("\(duplicates.skipped.of("item")) couldn’t be read or changed during the scan, so they were left out.").font(Theme.Text.small).foregroundStyle(Theme.quiet) }
+                    LazyVStack(alignment: .leading, spacing: 14) {
+                        ForEach(duplicates.groups) { group in Copies(group: group) { duplicates.keep($0, in: group) } }
+                        if duplicates.offLimits > 0 { Text(leftAlone) }
+                        if duplicates.skipped > 0 { Text("\(duplicates.skipped.of("item")) couldn’t be read or changed during the scan, so they were left out.") }
+                    }.font(.system(size: 11.5)).foregroundStyle(.secondary).padding(24)
+                }
             }
         }
     }
 
-    private struct Group_: View {
+    /// One file and all its copies: the file on the left, and which copy stays on the right.
+    private struct Copies: View {
         let group: DuplicateGroup
         let keep: (String) -> Void
         var body: some View {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("\(group.files.count) copies, \(group.files[0].size.bytes) each").font(Theme.Text.strong).foregroundStyle(Theme.ink)
-                    Spacer()
-                    if group.sharesStorage { Text("They share storage, so removing them frees \(group.frees == 0 ? "little or nothing" : "less")").font(Theme.Text.small).foregroundStyle(Theme.quiet) }
+            HStack(alignment: .top, spacing: 18) {
+                VStack(spacing: 8) {
+                    Thumbnail(url: group.files[0].url, size: 84).frame(width: 96, height: 84)
+                    Text("\(group.files[0].size.bytes) each").font(.system(size: 11.5)).foregroundStyle(.secondary).monospacedDigit()
                 }
-                ForEach(group.files) { file in
-                    let kept = file.path == group.keep
-                    HStack(spacing: 10) {
-                        FileIcon(url: file.url, size: 28)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(file.url.lastPathComponent).font(Theme.Text.body.weight(.medium)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle)
-                            Text(file.url.place).font(Theme.Text.small).foregroundStyle(Theme.quiet).lineLimit(1).truncationMode(.head)
-                        }
-                        Spacer()
-                        if kept {
-                            Text(file.path == group.files[0].path ? "Keeping. \(group.reason)" : "Keeping. You chose it.").font(Theme.Text.small.weight(.medium)).foregroundStyle(Theme.ink)
-                        } else { Button("Keep this one") { keep(file.path) }.buttonStyle(MainButton(primary: false)) }
-                    }.opacity(kept ? 1 : 0.8)
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(group.files) { file in
+                        let kept = file.path == group.keep
+                        Button { keep(file.path) } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: kept ? "checkmark.circle.fill" : "circle").font(.system(size: 17)).foregroundStyle(kept ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.tertiary))
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(file.url.lastPathComponent).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
+                                    Text(file.url.place).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
+                                }
+                                Spacer()
+                                Text(kept ? (file.path == group.files[0].path ? "Keep. \(group.reason)" : "Keep. You chose it.") : "Extra").font(.system(size: 11.5)).foregroundStyle(kept ? .primary : .secondary)
+                            }.padding(.vertical, 8).contentShape(.rect)
+                        }.buttonStyle(.plain).help("Keep this one").accessibilityLabel("Keep \(file.url.lastPathComponent) in \(file.url.place)").accessibilityAddTraits(kept ? .isSelected : [])
+                        if file.id != group.files.last?.id { Divider().padding(.leading, 28) }
+                    }
+                    if group.sharesStorage { Text("They share storage, so removing them frees \(group.frees == 0 ? "little or nothing" : "less").").font(.system(size: 11)).foregroundStyle(.secondary).padding(.top, 6) }
                 }
-            }.padding(Theme.Space.m).card(11)
+            }.font(.system(size: 13)).foregroundStyle(.primary).padding(16).card(16)
         }
     }
 }

@@ -49,44 +49,52 @@ extension AIProvider {
         let pages = ["claude": "https://code.claude.com/docs/en/setup", "chatgpt": "https://developers.openai.com/codex/cli"]
         return URL(string: pages[id] ?? "https://docs.github.com/copilot/how-tos/set-up/install-copilot-cli")!
     }
-    var button: String { id == "copilot" ? "Sign in with GitHub" : "Sign in" }
+    var button: String { id == "copilot" ? "Sign in with GitHub" : "Sign In" }
 }
 
 struct AISettings: View {
     @ObservedObject var ai = AIModel.shared
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.m) {
-            Text("Connect one to ask in plain words. You sign in on the provider’s own page, and \(AppInfo.name) never sees your password or a key.")
-                .font(Theme.Text.body).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
-            ForEach(Providers.all, id: \.id) { card($0) }
-            VStack(alignment: .leading, spacing: 4) {
-                Text("What gets sent").font(Theme.Text.strong).foregroundStyle(Theme.ink)
-                Text("Ask sends your words and the names, kinds and sizes of files you attach. Free Up Space sends the names, folders, sizes and dates of up to 200 files. The contents of files are never sent, and every other tool works on this Mac alone.")
-                    .font(Theme.Text.small).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
-            }.padding(.top, 4)
+        Form {
+            Section { ForEach(Providers.all, id: \.id) { row($0) } } header: {
+                Text("Connect one to ask in plain words")
+                Text("You sign in on the provider’s own page. \(AppInfo.name) never sees your password or a key.")
+            }
+            Section("What gets sent") {
+                fact("sparkle.magnifyingglass", "Ask", "Your words, and the names, kinds and sizes of files you attach.")
+                fact("wand.and.sparkles", "Free Up Space", "The names, folders, sizes and dates of up to 200 files.")
+                fact("lock", "Never sent", "What’s inside your files. Every other tool works on this Mac alone.")
+            }
         }
-        .padding(Theme.Space.l).frame(width: 480, alignment: .topLeading).background(Theme.foam)
+        .formStyle(.grouped).frame(width: 520, height: 500)
         .task { if ai.stand == nil { await ai.refresh() } }
     }
 
-    private func card(_ provider: AIProvider) -> some View {
+    private func fact(_ symbol: String, _ title: String, _ text: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol).font(.system(size: 15)).foregroundStyle(Color.accentColor).frame(width: 24)
+            VStack(alignment: .leading, spacing: 2) { Text(title); Text(text).font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+        }.padding(.vertical, 2)
+    }
+
+    private func row(_ provider: AIProvider) -> some View {
         let status = ai.statuses[provider.id], chosen = ai.isChosen(provider)
-        return HStack(spacing: Theme.Space.m) {
+        return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(provider.name).font(Theme.Text.heading).foregroundStyle(Theme.ink)
-                Text(line(provider, status, chosen)).font(Theme.Text.small).foregroundStyle(ai.problems[provider.id] != nil ? Theme.alert : Theme.quiet).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 6) { Text(provider.name).fontWeight(.medium); if chosen, case .signedIn = status { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityHidden(true) } }
+                Text(line(provider, status, chosen)).font(.system(size: 11.5)).foregroundStyle(ai.problems[provider.id] != nil ? AnyShapeStyle(Theme.alert) : AnyShapeStyle(.secondary)).fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
             if ai.signingIn == provider.id { ProgressView().controlSize(.small) } else {
                 switch status {
                 case nil: ProgressView().controlSize(.small)
-                case .missing: Link("How to install", destination: provider.guide).buttonStyle(MainButton(primary: false))
-                case .signedOut: Button(provider.button) { ai.signIn(provider) }.buttonStyle(MainButton())
-                case .signedIn where chosen: Button("Disconnect") { ai.disconnect() }.buttonStyle(MainButton(primary: false))
-                case .signedIn: Button("Use \(provider.name)") { ai.use(provider) }.buttonStyle(MainButton())
+                case .missing: Link("How to Install", destination: provider.guide)
+                case .signedOut: Button(provider.button) { ai.signIn(provider) }
+                case .signedIn where chosen: Button("Disconnect") { ai.disconnect() }
+                case .signedIn: Button("Use \(provider.name)") { ai.use(provider) }
                 }
             }
-        }.padding(Theme.Space.m).card()
+        }.padding(.vertical, 3)
     }
 
     private func line(_ provider: AIProvider, _ status: AIStatus?, _ chosen: Bool) -> String {
@@ -107,7 +115,7 @@ struct AISettingsLink: View {
     var primary = true
     @AppStorage("settingsPage") private var page = "general"
     var body: some View {
-        SettingsLink { Text(title) }.buttonStyle(MainButton(primary: primary))
+        SettingsLink { Text(title) }.main(primary)
             .simultaneousGesture(TapGesture().onEnded { page = "ai"; NSApp.activate() })
     }
 }

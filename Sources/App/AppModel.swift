@@ -5,6 +5,8 @@ import Registry
 import ServiceManagement
 import SwiftUI
 
+enum Place: Hashable { case home, cleanUp, activity, category(ToolCategory), tool(String) }
+
 @MainActor
 final class AppModel: ObservableObject {
     static let shared = AppModel()
@@ -18,7 +20,32 @@ final class AppModel: ObservableObject {
     @Published var attachedFromClipboard = false
     /// Settings the next tool opens with, when Ask has already chosen them.
     var presets: SettingValues = [:]
-    @Published var category: ToolCategory?
+    /// Set when the choice has already been made, so the tool starts as it opens.
+    var startsAtOnce = false
+    /// How often each tool has been used, on this Mac only.
+    @AppStorage("toolUses") private var uses = ""
+    private var counts: [String: Int] { Dictionary(uses.split(separator: ",").compactMap { let p = $0.split(separator: ":"); return p.count == 2 ? (String(p[0]), Int(p[1]) ?? 0) : nil }, uniquingKeysWith: +) }
+    func count(_ tool: Tool) { var all = counts; all[tool.id, default: 0] += 1; uses = all.map { "\($0.key):\($0.value)" }.joined(separator: ",") }
+    var favourites: (tools: [Tool], used: Bool) {
+        let mine = counts.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.compactMap { Tools.find($0.key) }, start = ["record-screen", "remove-background", "compress-video", "merge-pdfs"].compactMap(Tools.find)
+        return (Array((mine + start.filter { s in !mine.contains { $0.id == s.id } }).prefix(4)), mine.count >= 2)
+    }
+    /// Where the window is when no tool is open.
+    @Published var place = Place.home
+    @AppStorage("pinnedTools") private var pinnedIDs = "record-screen,free-up-space,convert-images,compress-video,merge-pdfs"
+    var pinned: [Tool] { pinnedIDs.split(separator: ",").compactMap { id in tools.first { $0.id == id } } }
+    func isPinned(_ tool: Tool) -> Bool { pinnedIDs.split(separator: ",").contains { $0 == tool.id } }
+    func pin(_ tool: Tool, _ on: Bool) {
+        var ids = pinnedIDs.split(separator: ",").map(String.init).filter { $0 != tool.id }
+        if on { ids.append(tool.id) }
+        objectWillChange.send(); pinnedIDs = ids.joined(separator: ",")
+    }
+    func go(_ place: Place) { openTool = nil; self.place = place }
+    /// Whether the search field is open over the window.
+    @Published var searching = false
+    /// Opens a tool afresh, even if it's the one already showing.
+    func reopen(_ tool: Tool) { if openTool?.id == tool.id { visit += 1 }; openTool = tool }
+    @Published private(set) var visit = 0
     @Published var notice: String?
     /// Nil until macOS has answered.
     @Published var finderEnabled: Bool?
@@ -42,6 +69,11 @@ final class AppModel: ObservableObject {
         return .folder(URL.downloadsDirectory.appendingPathComponent("\(AppInfo.name) \(day)", isDirectory: true))
     }
 
+    func chooseDestination() {
+        let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url { objectWillChange.send(); resultsFolder = url.path }
+    }
+
     /// macOS can take seconds to answer this, so it never runs on the main thread, and never twice at once.
     func checkFinder() {
         guard !checkingFinder else { return }
@@ -61,7 +93,8 @@ final class AppModel: ObservableObject {
 
     /// Joining files is one job. Everything else is one for each file, so each can finish or fail alone.
     func start(_ tool: Tool, _ files: [URL], _ settings: SettingValues, to destination: Destination) -> [Job] {
-        (tool.joins ? [files] : files.map { [$0] }).compactMap { run(tool, $0, settings, to: destination) }
+        count(tool)
+        return (tool.joins ? [files] : files.map { [$0] }).compactMap { run(tool, $0, settings, to: destination) }
     }
 
     /// Everything that starts from a selection comes through here: Finder, Services and the drop zone.
@@ -85,18 +118,11 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func search(_ text: String) -> [Tool] {
-        let words = text.lowercased().split(separator: " ")
-        // A tab is only worth showing when it's asked for by name.
-        let tabs = words.isEmpty ? [] : tools.filter { $0.engine == .panel }.flatMap { Tools.tabs(of: $0.id) }
-        return (tools + tabs).filter { tool in
-            let hay = "\(tool.name) \(tool.summary) \(tool.category.title)".lowercased()
-            return words.allSatisfy(hay.contains)
-        }
-    }
+    /// Every tool when nothing is typed. A tab of a panel shows only when it's asked for.
+    func search(_ text: String) -> [Tool] { text.trimmingCharacters(in: .whitespaces).isEmpty ? tools : Finding.hits(text, in: tools).map(\.tool) }
 
     func attachClipboard() {
-        let board = NSPasteboard.general
+        let board = Board.current
         if let files = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !files.isEmpty {
             attached = files; attachedFromClipboard = false
         } else if let data = board.data(forType: .png) ?? board.data(forType: .tiff).flatMap({ NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }) {

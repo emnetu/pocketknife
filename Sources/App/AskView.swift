@@ -109,16 +109,16 @@ struct AnswerView: View {
                 ProgressView().controlSize(.small)
                 Text(what).font(Theme.Text.strong).foregroundStyle(Theme.ink)
                 Spacer()
-                Button("Stop") { ask.stop() }.buttonStyle(MainButton(primary: false))
+                Button("Stop") { ask.stop() }.main(false)
             }.padding(Theme.Space.m).card()
         case .failed(let why, let signIn):
             card { Text(why).font(Theme.Text.body).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                HStack { if signIn { AISettingsLink(title: "Sign in again") } else { Button("Try again") { ask.ask(ask.asked, files: ask.files) }.buttonStyle(MainButton()) }; done } }
+                HStack { if signIn { AISettingsLink(title: "Sign In Again") } else { Button("Try Again") { ask.ask(ask.asked, files: ask.files) }.main() }; done } }
         case .answer(let answer): answered(answer)
         }
     }
 
-    private var done: some View { Button("Done") { ask.stop() }.buttonStyle(MainButton(primary: false)) }
+    private var done: some View { Button("Done") { ask.stop() }.main(false) }
     private func card(@ViewBuilder _ content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: Theme.Space.m) { content() }.padding(compact ? Theme.Space.m : Theme.Space.l).frame(maxWidth: .infinity, alignment: .leading).card()
     }
@@ -131,10 +131,10 @@ struct AnswerView: View {
             card {
                 HStack { title(name); Spacer(); quiet(files.count == 1 ? "1 file" : "\(files.count) files") }
                 let rows = VStack(spacing: 2) { ForEach(files.prefix(compact ? 5 : 60)) { FoundRow(file: $0) } }
-                if compact { rows } else { ScrollView { rows.padding(6) }.recess(radius: Theme.Radius.control) }
+                rows
                 if byName { quiet("These match by name. Connect AI to ask in plain words.") }
                 HStack {
-                    if compact, files.count > 5 { Button("See all") { model.showTool(Tools.find("ask")) }.buttonStyle(MainButton()) }
+                    if compact, files.count > 5 { Button("See All") { model.showTool(Tools.find("ask")) }.main() }
                     if byName { AISettingsLink(primary: !(compact && files.count > 5)) }
                     done
                 }
@@ -143,7 +143,7 @@ struct AnswerView: View {
         case .action(let tool, let files, let settings, let reason):
             card {
                 HStack(spacing: Theme.Space.m) {
-                    CutoutView(id: tool.id, color: Theme.color(tool.category), size: compact ? 44 : 64)
+                    ToolIcon(tool, size: min(compact ? 44 : 64, 76))
                     VStack(alignment: .leading, spacing: 2) { title(tool.name); quiet(reason) }
                 }
                 if !files.isEmpty {
@@ -154,18 +154,18 @@ struct AnswerView: View {
                 }
                 if !tool.settings.isEmpty { Text(tool.summary(of: settings)).font(Theme.Text.strong).foregroundStyle(Theme.ink) }
                 HStack {
-                    if files.isEmpty { Button("Choose files") { open(tool, files, settings) }.buttonStyle(MainButton()) }
+                    if files.isEmpty { Button("Choose Files…") { open(tool, files, settings) }.main() }
                     else {
-                        Button(tool.verb) { ask.run(tool, files, settings) }.buttonStyle(MainButton())
-                        if !tool.settings.isEmpty { Button("Change") { open(tool, files, settings) }.buttonStyle(MainButton(primary: false)) }
+                        Button(tool.verb.titled) { ask.run(tool, files, settings) }.main()
+                        if !tool.settings.isEmpty { Button("Change") { open(tool, files, settings) }.main(false) }
                     }
-                    Button("Cancel") { ask.stop() }.buttonStyle(MainButton(primary: false))
+                    Button("Cancel") { ask.stop() }.main(false)
                 }
             }
         case .question(let text, let choices):
             card {
                 title(text)
-                Flow { ForEach(choices, id: \.self) { choice in Button(choice) { ask.ask("\(ask.asked) (\(choice))", files: ask.files) }.buttonStyle(MainButton(primary: false)) } }
+                Flow { ForEach(choices, id: \.self) { choice in Button(choice) { ask.ask("\(ask.asked) (\(choice))", files: ask.files) }.main(false) } }
             }
         case .ran(let jobs): card { ForEach(jobs.prefix(compact ? 4 : 20)) { JobRow(job: $0) }; done }
         case .unsure(let text): card { title("Not something I can do"); quiet(text); done }
@@ -191,10 +191,10 @@ struct PlanCard: View {
                 Text(reason).font(Theme.Text.body).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
             }
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(review.total.bytes).font(Theme.Text.title).monospacedDigit().foregroundStyle(Theme.ink)
+                Text(review.total.bytes).font(.system(size: 26, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(Theme.ink)
                 Text("in \(review.picked.count.of("file"))").font(Theme.Text.body).foregroundStyle(Theme.quiet)
             }
-            HStack { Button("Review") { start() }.buttonStyle(MainButton()); Button("Cancel", action: done).buttonStyle(MainButton(primary: false)) }
+            HStack { Button("Review Files") { start() }.main(); Button("Cancel", action: done).main(false) }
         }.padding(compact ? Theme.Space.m : Theme.Space.l).frame(maxWidth: .infinity, alignment: .leading).card()
     }
 }
@@ -210,7 +210,7 @@ struct FoundRow: View {
                 Text("\(file.url.place), \(file.added.formatted(date: .abbreviated, time: .omitted))").font(Theme.Text.small).foregroundStyle(Theme.quiet).lineLimit(1).truncationMode(.head)
             }
             Spacer(minLength: 4)
-            Button { NSWorkspace.shared.activateFileViewerSelecting([file.url]) } label: { Image(systemName: "magnifyingglass").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.ink).frame(width: 26, height: 26).contentShape(.rect) }
+            Button { NSWorkspace.shared.activateFileViewerSelecting([file.url]) } label: { Image(systemName: "folder").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.ink).frame(width: 26, height: 26).contentShape(.rect) }
                 .buttonStyle(.plain).help("Show in Finder").accessibilityLabel("Show \(file.url.lastPathComponent) in Finder")
         }
         .padding(.horizontal, 6).padding(.vertical, 4)
@@ -229,53 +229,85 @@ struct AskView: View {
     @State private var text = ""
     @State private var targeted = false
     @FocusState private var typing: Bool
-    private let examples = ["Find the lease I downloaded last month", "Clear out old installers", "Turn this into a small MP4"]
+    private let examples: [(String, String, ToolCategory)] = [("Find the lease I downloaded last month", "doc.text.magnifyingglass", .docs), ("Clear out old installers", "shippingbox", .files), ("Turn this into a small MP4", "film", .video)]
 
     var body: some View {
-        VStack(spacing: 0) {
-            ToolBar(title: "Ask") { if !ask.isIdle { Button("Ask something else") { ask.stop() }.buttonStyle(MainButton(primary: false)) } }
-            Group {
-                if ask.reviewing, case .answer(.plan(_, let reason, let review)) = ask.state { ReviewList(review: review, note: reason) }
-                else {
-                    VStack(alignment: .leading, spacing: Theme.Space.m) {
-                        if ask.isIdle { Spacer(); field; hints; Spacer(); Spacer() }
-                        else { Text(ask.asked).font(Theme.Text.title).foregroundStyle(Theme.ink).lineLimit(3); AnswerView(ask: ask); Spacer(minLength: 0) }
-                    }.frame(maxWidth: 620)
+        Group {
+            if ask.reviewing, case .answer(.plan(_, let reason, let review)) = ask.state { ReviewList(review: review, note: reason) }
+            else if ask.isIdle { start }
+            else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text(ask.asked).font(.system(size: 22, weight: .bold)).lineLimit(3).textSelection(.enabled)
+                        AnswerView(ask: ask)
+                    }.frame(maxWidth: 640).padding(28).frame(maxWidth: .infinity)
                 }
-            }.frame(maxWidth: .infinity, maxHeight: .infinity).padding([.horizontal, .bottom], Theme.Space.l)
+            }
         }
+        .toolbar { if !ask.isIdle { ToolbarItem { Button { ask.stop() } label: { Label("Ask Something Else", systemImage: "square.and.pencil") }.help("Ask something else") } } }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear { typing = true }
         .onDrop(of: [.fileURL], isTargeted: $targeted) { load($0) { model.attached = $0 } }
     }
 
+    private var start: some View {
+        VStack(spacing: 22) {
+            VStack(spacing: 6) {
+                Text("What do you need?").font(.system(size: 26, weight: .bold))
+                Text(ai.asker == nil ? "Search your files by name, or connect AI to ask in plain words." : "Find a file, clear things out, or set up a tool.").foregroundStyle(.secondary)
+            }
+            field
+            VStack(spacing: 0) {
+                ForEach(examples, id: \.0) { example in
+                    ExampleRow(text: example.0, symbol: example.1, color: Theme.color(example.2)) { text = example.0; typing = true }
+                    if example.0 != examples.last?.0 { Divider().padding(.leading, 46) }
+                }
+            }.card(14)
+            if let provider = ai.provider { Text("\(provider.name) gets your words and the names of files you attach. It never gets what’s inside them.").font(.system(size: 11.5)).foregroundStyle(.secondary) }
+            else {
+                VStack(spacing: 10) {
+                    Text(ai.asker != nil ? "Apple’s model answers on this Mac, and nothing is sent. A connected provider understands harder requests." : "Without AI, this searches your files by name. \(Writer.macProblem ?? "")").font(.system(size: 11.5)).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    AISettingsLink(primary: false)
+                }
+            }
+        }.frame(maxWidth: 540).padding(32).frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
     private var field: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: Theme.Space.m) {
-                TextField("What do you need?", text: $text).textFieldStyle(.plain).font(.system(size: 18)).foregroundStyle(Theme.ink).focused($typing).onSubmit(send)
-                Button("Ask", action: send).buttonStyle(MainButton()).disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
+            HStack(spacing: 10) {
+                Image(systemName: "sparkles").font(.system(size: 16)).foregroundStyle(Color.accentColor)
+                TextField("Ask or search", text: $text).textFieldStyle(.plain).font(.system(size: 16)).focused($typing).onSubmit(send)
+                Button(action: send) { Image(systemName: "arrow.up").font(.system(size: 13, weight: .bold)).foregroundStyle(.white).frame(width: 28, height: 28).background(empty ? AnyShapeStyle(.tertiary) : AnyShapeStyle(Color.accentColor), in: .circle) }.buttonStyle(.plain).disabled(empty).accessibilityLabel("Ask")
             }
             if !model.attached.isEmpty {
                 HStack(spacing: 8) {
                     FileIcon(url: model.attached[0], size: 20)
-                    Text(model.attached.count == 1 ? model.attached[0].lastPathComponent : "\(model.attached.count) files").font(Theme.Text.body).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle)
-                    Button("Clear") { model.attached = [] }.buttonStyle(.plain).font(Theme.Text.small).foregroundStyle(Theme.quiet)
+                    Text(model.attached.count == 1 ? model.attached[0].lastPathComponent : "\(model.attached.count) files").font(.system(size: 12)).lineLimit(1).truncationMode(.middle)
+                    Button { model.attached = [] } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }.buttonStyle(.plain).accessibilityLabel("Clear")
                 }
             }
-        }.padding(Theme.Space.l).recess(active: targeted)
-    }
-
-    private var hints: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Flow { ForEach(examples, id: \.self) { example in Button(example) { text = example; typing = true }.buttonStyle(MainButton(primary: false)) } }
-            if let provider = ai.provider { Text("\(provider.name) gets your words and the names of files you attach. It never gets what’s inside them.").font(Theme.Text.small).foregroundStyle(Theme.quiet) }
-            else if ai.asker != nil { HStack { Text("Apple’s model answers on this Mac, and nothing is sent. A connected provider understands harder requests.").font(Theme.Text.small).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true); AISettingsLink(primary: false) } }
-            else {
-                HStack { Text("Without AI, this searches your files by name. \(Writer.macProblem ?? "")").font(Theme.Text.body).foregroundStyle(Theme.quiet); AISettingsLink(primary: false) }
-            }
         }
+        .padding(.leading, 16).padding(.trailing, 9).padding(.vertical, 9)
+        .background(Theme.field, in: .rect(cornerRadius: 23, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 23, style: .continuous).strokeBorder(targeted ? Color.accentColor : Theme.edge, lineWidth: targeted ? 2 : 1) }
+        .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
     }
-
+    private var empty: Bool { text.trimmingCharacters(in: .whitespaces).isEmpty }
     private func send() { ask.ask(text, files: model.attached); text = "" }
+}
+
+private struct ExampleRow: View {
+    let text: String, symbol: String, color: Color, action: () -> Void
+    @State private var over = false
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: symbol).font(.system(size: 14)).foregroundStyle(color).frame(width: 22)
+                Text(text); Spacer(); Image(systemName: "arrow.up.left").font(.system(size: 11)).foregroundStyle(.tertiary).opacity(over ? 1 : 0)
+            }.padding(.horizontal, 12).padding(.vertical, 10).contentShape(.rect)
+        }.buttonStyle(.plain).onHover { over = $0 }
+    }
 }
 
 extension Tool {

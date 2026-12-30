@@ -28,29 +28,29 @@ import SwiftUI
             model.attached = []
             for id in ["convert-images", "merge-pdfs", "compress-video", "video-to-gif", "extract-audio", "convert-audio", "compress-images", "remove-background", "images-to-pdf", "pdf-to-images", "convert-documents", "word-to-pdf", "extract-text"] {
                 guard let tool = Tools.find(id) else { continue }
-                shoot("tool-\(id)", .init(width: 900, height: 560), ToolView(tool: tool, queue: model.queue).background(Theme.foam))
+                shoot("tool-\(id)", .init(width: 900, height: 560), ToolView(tool: tool, queue: model.queue).background(Theme.page))
             }
-            shoot("tool-files", .init(width: 900, height: 560), ToolView(tool: Tools.find("convert-images")!, queue: model.queue, files: [file]).background(Theme.foam))
+            shoot("tool-files", .init(width: 900, height: 560), ToolView(tool: Tools.find("convert-images")!, queue: model.queue, files: [file]).background(Theme.page))
             if let disk { for (id, view) in [("storage-explorer", AnyView(disk.storage)), ("find-duplicates", AnyView(disk.duplicates)), ("confirm", AnyView(disk.confirm)), ("trashed", AnyView(disk.trashed))] {
-                shoot(id, .init(width: id == "confirm" ? 480 : 900, height: id == "confirm" ? 440 : id == "trashed" ? 160 : 620), view.background(Theme.foam))
+                shoot(id, .init(width: id == "confirm" ? 480 : 900, height: id == "confirm" ? 440 : id == "trashed" ? 160 : 620), view.background(Theme.page))
             } }
             shoot("settings", nil, SettingsView())
             #if DEBUG
             if let take {
                 let recorder = RecorderModel.shared
                 recorder.state = .ready
-                shoot("rec-setup", .init(width: 900, height: 600), RecorderView(tool: Tools.find("record-screen")!).background(Theme.foam))
+                shoot("rec-setup", .init(width: 900, height: 600), RecorderView(tool: Tools.find("record-screen")!).background(Theme.page))
                 take.editor.recording.edit.backdrop = name == "light" ? .green : .orange
                 take.editor.selected = take.editor.recording.edit.zooms.first?.id; take.editor.time = 2.6
                 recorder.state = .editing(take.editor)
-                shoot("rec-editor", .init(width: 1040, height: 680), EditorView(editor: take.editor, queue: model.queue, tool: Tools.find("record-screen")!, still: take.still(2.6)).padding().background(Theme.foam))
+                shoot("rec-editor", .init(width: 1040, height: 680), EditorView(editor: take.editor, queue: model.queue, tool: Tools.find("record-screen")!, still: take.still(2.6)).padding().background(Theme.page))
                 recorder.state = .countdown(3)
                 shoot("rec-countdown", nil, CountdownView(recorder: recorder))
                 recorder.state = .ready
                 for t in [0.5, 2.5, 6.9] { shoot("rec-frame-\(t)", .init(width: 960, height: 600), Image(nsImage: take.still(t)).resizable()) }
             }
             #endif
-            for (id, size, view) in AISnapshots.screens() { shoot(id, size, view.background(Theme.foam)) }
+            for (id, size, view) in AISnapshots.screens() { shoot(id, size, view.background(Theme.page)) }
             AskModel.shared.stop(); AIModel.shared.stand = nil
         }
         AppIcon.write(to: folder.appendingPathComponent("icon.png"))
@@ -75,39 +75,8 @@ import SwiftUI
     }
 }
 
-/// The app's mark in colour: one tool for each kind of work.
-struct Knife: View {
-    var size: Double
-    var surface = Theme.raised
-    var body: some View {
-        ZStack {
-            CutoutView(id: "knife-1", color: Theme.color(.video), size: size, surface: surface)
-            CutoutView(id: "knife-2", color: Theme.color(.docs), size: size, surface: surface)
-            CutoutView(id: "knife-3", color: Theme.color(.images), size: size, surface: surface)
-            CutoutView(id: "knife-handle", color: Theme.color(.files), size: size, surface: surface)
-        }
-    }
-}
-
-struct AppIcon: View {
-    var body: some View {
-        RoundedRectangle(cornerRadius: 92, style: .continuous)
-            .fill(LinearGradient(colors: [Color(white: 0.99), Color(white: 0.9)], startPoint: .top, endPoint: .bottom).shadow(.drop(color: .black.opacity(0.3), radius: 10, y: 5)))
-            .overlay(Knife(size: 330, surface: Color(white: 0.95)))
-            .frame(width: 412, height: 412).frame(width: 512, height: 512)
-            .environment(\.colorScheme, .light)
-    }
-
-    @MainActor static func write(to url: URL) {
-        let renderer = ImageRenderer(content: AppIcon())
-        renderer.scale = 2
-        guard let image = renderer.cgImage else { return }
-        try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: url)
-    }
-}
-
 /// Runs the real disk screens on a small folder made for the picture.
-@MainActor private struct DiskSnapshots {
+@MainActor struct DiskSnapshots {
     let storage: AnyView, duplicates: AnyView, confirm: AnyView, trashed: AnyView
     init() {
         // Beside the built app, since the disk tools rightly refuse files outside the home folder.
@@ -135,7 +104,7 @@ struct AppIcon: View {
 }
 
 /// Every AI card in each of its states, filled with made-up files and a stand-in provider.
-@MainActor private enum AISnapshots {
+@MainActor enum AISnapshots {
     static func screens() -> [(String, NSSize?, AnyView)] {
         let ai = AIModel.shared, ask = AskModel.shared
         ai.stand = MockProvider { _ in "" }
@@ -186,7 +155,7 @@ import AVFoundation
 import CoreImage
 
 /// The editor on a made-up recording of this app's own window.
-@MainActor private struct RecorderSnapshots {
+@MainActor struct RecorderSnapshots {
     let editor: EditorModel, screen: CIImage, camera: CIImage?
     static func make(screen: URL) -> RecorderSnapshots? {
         guard let data = try? Data(contentsOf: screen), let picture = CIImage(data: data) else { return nil }

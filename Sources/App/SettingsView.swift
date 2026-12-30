@@ -13,7 +13,7 @@ struct SettingsView: View {
         }
     }
 
-    private var general: some View {
+    var general: some View {
         Form {
             Section("Finder") {
                 LabeledContent("Right-click menu") {
@@ -42,7 +42,7 @@ struct SettingsView: View {
                 SuggestionSettings()
             }
         }
-        .formStyle(.grouped).frame(width: 480, height: 380)
+        .formStyle(.grouped).frame(width: 520, height: 420)
         .onAppear { model.checkFinder() }
     }
 }
