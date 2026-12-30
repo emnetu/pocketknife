@@ -47,7 +47,8 @@ public struct ProjectFinder: Sendable {
         // Home is never a project itself, though plenty of people keep a repository of settings there. A folder someone chose can be.
         let all = chosen.path != home ? Projects.recognize(chosen).map { [$0] } : nil
         let found = all ?? Projects.find(in: chosen) { folder in
-            [home + "/Library", home + "/Applications"].contains(folder.path) || folder.lastPathComponent == Archives.folderName
+            // Music and photos aren't projects, and macOS has questions of its own about those folders.
+            ["/Library", "/Applications", "/Music", "/Pictures"].contains { home + $0 == folder.path } || folder.lastPathComponent == Archives.folderName
         }
         try Task.checkCancellation()
         progress(0, found.count)

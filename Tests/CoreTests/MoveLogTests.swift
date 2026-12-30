@@ -116,6 +116,9 @@ extension Fixture {
         #expect(found.first { $0.kind == .repository }?.isRepository == true && Projects.recognize(f.at("plain")) == nil && Projects.recognize(f.at("plain/notes.txt")) == nil)
         #expect(Projects.around(f.at("repo/packages/web/package.json"), below: f.folder)?.url.lastPathComponent == "repo")
         #expect(Projects.around(f.at("plain/notes.txt"), below: f.folder) == nil)
+        // What Go, Python and Conda downloaded is nobody's project, though every package in there looks like one.
+        for path in ["go/pkg/mod/example.com/text@v1/go.mod", "tools/lib/site-packages/thing/setup.py", "conda3/conda-meta/history", "conda3/pkgs/thing/setup.py"] { try f.put(path) }
+        #expect(Projects.find(in: f.folder).count == found.count)
         // A stray build file in the home folder doesn't make the whole home folder a project.
         try f.put("package.json"); #expect(Projects.around(f.at("plain/notes.txt"), below: f.folder) == nil && Projects.find(in: f.folder).count == found.count)
     }

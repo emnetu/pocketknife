@@ -7,8 +7,7 @@ import SwiftUI
 /// What this Mac's own checks have found, gathered for Home. Nothing here is sent anywhere until someone asks a provider to look.
 @MainActor final class Findings: ObservableObject {
     static let shared = Findings()
-    let free = CleanUp.shared.free, projects = CleanUp.shared.projects, slow = SlowModel.shared, recents = Recents.shared
-    @Published private(set) var startup: [MacThing]?
+    let free = CleanUp.shared.free, projects = CleanUp.shared.projects, slow = SlowModel.shared, recents = Recents.shared, login = StartupModel.shared
     @Published private(set) var lookedAt: Date?
     /// The provider that's looking, while it does.
     @Published private(set) var asking: String?
@@ -18,7 +17,7 @@ import SwiftUI
 
     private init() {
         // One thing to watch, whichever part of it changes.
-        watched = [free.objectWillChange, projects.objectWillChange, slow.objectWillChange, recents.objectWillChange].map { $0.sink { [weak self] _ in self?.objectWillChange.send() } }
+        watched = [free.objectWillChange, projects.objectWillChange, slow.objectWillChange, recents.objectWillChange, login.objectWillChange].map { $0.sink { [weak self] _ in self?.objectWillChange.send() } }
     }
 
     // MARK: Looking
@@ -28,19 +27,12 @@ import SwiftUI
     var seesProjects: Bool { recents.access != .refused && Kept.store.bool(forKey: "projectsLooked") }
     static var home: URL { Finders.fixture ?? .homeDirectory }
 
-    /// What starts at login, in one place so a better count can take over.
-    static func startsAtLogin() async -> [MacThing] {
-        // A check never reads what this Mac really starts.
-        let all = if let root = Finders.fixture { await StartupItem.all(folders: [(root.appendingPathComponent("LaunchAgents"), .you)]) } else { await StartupItem.all() }
-        return all.filter { $0.isOn && $0.startsAtLogin }.map { MacThing($0) }
-    }
-
     /// Fills in whatever hasn't been looked at since the app opened, or everything again.
     func look(again: Bool = false) {
         #if DEBUG
         if isStaged { return }
         #endif
-        if again || startup == nil { Task { startup = await Self.startsAtLogin() } }
+        if again || login.report == nil { Task { await login.look() } }
         if again { slow.look() }
         if seesFiles, isIdle(free) || again && !isLookingAtFiles && free.asking == nil { free.start() }
         if seesProjects, projects.state == .idle || again && projects.state == .ready, !projects.isBusy { projects.look(in: Self.home) }
@@ -53,14 +45,14 @@ import SwiftUI
 
     var isLookingAtFiles: Bool { if case .looking = free.state { true } else { false } }
     var isLookingAtProjects: Bool { if case .looking = projects.state { true } else { false } }
-    var isLooking: Bool { isLookingAtFiles || isLookingAtProjects || startup == nil }
+    var isLooking: Bool { isLookingAtFiles || isLookingAtProjects || login.report == nil }
 
     // MARK: Asking a provider
 
     private var files: [Proposal] { if case .ready(let review, _) = free.state { review.visible.flatMap(\.items) } else { [] } }
     /// Everything found, biggest first, as a provider would see it.
     var things: [MacThing] {
-        files.sorted { $0.file.size > $1.file.size }.map { MacThing($0.file, note: $0.reason) } + (projects.state == .ready ? projects.shown.map { MacThing($0) } : []) + slow.list.compactMap { MacThing($0) } + (startup ?? [])
+        files.sorted { $0.file.size > $1.file.size }.map { MacThing($0.file, note: $0.reason) } + (projects.state == .ready ? projects.shown.map { MacThing($0) } : []) + slow.list.compactMap { MacThing($0) } + (login.report.map { $0.unused + $0.kept } ?? []).map { MacThing($0) }
     }
     /// Only ever from a press.
     func ask(_ provider: AIProvider) {
@@ -85,14 +77,14 @@ import SwiftUI
         return (advice?.suggestions ?? []).filter { one in !isSettled(one.kind) || one.things.contains { now.contains($0.mark) } }
     }
     private func isSettled(_ kind: MacThing.Kind) -> Bool {
-        switch kind { case .file: !isLookingAtFiles && !isIdle(free); case .project: projects.state == .ready; case .program: slow.isReady; case .startup: startup != nil }
+        switch kind { case .file: !isLookingAtFiles && !isIdle(free); case .project: projects.state == .ready; case .program: slow.isReady; case .startup: login.report != nil }
     }
 
     #if DEBUG
     /// For pictures: made-up findings, so nothing of this Mac's is ever photographed.
     private var isStaged = false
-    func stage(startup: [MacThing], advice: MacAdvice? = nil, asking: String? = nil) { isStaged = true; self.startup = startup; self.advice = advice; self.asking = asking; lookedAt = .now }
-    func unstage() { isStaged = false; startup = nil; advice = nil; asking = nil; problem = nil; lookedAt = nil }
+    func stage(advice: MacAdvice? = nil, asking: String? = nil) { isStaged = true; self.advice = advice; self.asking = asking; lookedAt = .now }
+    func unstage() { isStaged = false; advice = nil; asking = nil; problem = nil; lookedAt = nil }
     #endif
 }
 private extension MacThing { var mark: String { "\(kind.rawValue)/\(folder ?? "")/\(name)" } }
@@ -133,7 +125,7 @@ struct YourMac: View {
     private var showsSpace: Bool {
         guard found.seesFiles else { return false }
         // Before macOS has let it look in Downloads, finding nothing proves nothing.
-        return switch found.free.state { case .nothing, .failed: found.recents.access == .allowed; default: true }
+        return switch found.free.state { case .nothing, .failed: found.recents.access == .allowed; case .ready(let review, _): found.recents.access == .allowed || review.all > Space.much; default: true }
     }
     @ViewBuilder private var space: some View {
         switch found.free.state {
@@ -157,13 +149,17 @@ struct YourMac: View {
             else { row("slow-mac", slow.headline, slow.detail ?? "Memory and processor have room to spare.") }
         }
         switch found.projects.state {
-        case .looking: row("archive-projects", "Looking for old projects", "Ones you haven’t touched in months", busy: true)
+        case .looking(let done, let all): row("archive-projects", "Looking for old projects", all > 0 ? "\(done) of \(all) checked" : "Ones you haven’t touched in months", busy: true)
         case .ready where !old.isEmpty: row("archive-projects", old.count.of("old project"), "\(old.reduce(0) { $0 + $1.size }.bytes), untouched for \(ProjectsModel.choices[found.projects.months] ?? "months")")
         case .ready: row("archive-projects", "No old projects", "Everything big has been worked on lately.")
         case .idle where found.recents.access == .allowed: row("archive-projects", "Look for old projects", "macOS may ask about your folders.") { found.lookForProjects() }
         default: EmptyView()
         }
-        if let startup = found.startup, !startup.isEmpty { row("startup-items", "\(startup.count) set to start at login", "See which you can switch off.") }
+        if let login = found.login.report, case let all = login.unused + login.kept, !all.isEmpty {
+            let using = all.reduce(0) { $0 + ($1.memory ?? 0) }
+            if login.unused.isEmpty { row("startup-items", all.count.of("login item"), using > 0 ? "Using \(using.bytes) of memory" : "See what starts by itself.") }
+            else { row("startup-items", "\(login.unused.count.of("login item")) to review", login.unused.prefix(3).map(\.name).formatted(.list(type: .and)) + (login.unused.count > 3 ? " and more" : "")) }
+        }
     }
     private func row(_ id: String, _ title: String, _ note: String, busy: Bool = false, act: (() -> Void)? = nil) -> some View {
         FindingRow(tool: id, title: title, note: note, busy: busy) { if let act { act() } else { model.openTool = Tools.find(id) } }
@@ -176,10 +172,10 @@ private struct Space: View {
     @EnvironmentObject var model: AppModel
     @State private var over = false
     @Environment(\.accessibilityReduceMotion) private var still
-    private let much: Int64 = 1_000_000_000
+    static let much: Int64 = 1_000_000_000
     var body: some View {
-        let sure = review.total > much
-        if sure || review.all > much {
+        let sure = review.total > Self.much
+        if sure || review.all > Self.much {
             let files = (sure ? review.picked : review.visible.flatMap(\.items).map(\.file)).sorted { $0.size > $1.size }.prefix(3).map(\.url)
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 16) {
@@ -270,7 +266,7 @@ private struct Advice: View {
             if let problem = found.problem { Text(problem).foregroundStyle(Theme.alert).padding(.horizontal, 10) }
             if list.isEmpty { Text(advice.suggestions.isEmpty ? "\(advice.by) found nothing worth doing right now." : "That’s everything on the list done.").foregroundStyle(.secondary).padding(.horizontal, 10).padding(.bottom, 6) }
             ForEach(list) { one in
-                FindingRow(tool: one.kind.tool, title: one.title, note: one.why, size: one.bytes > 0 ? one.bytes.bytes + (one.kind == .program ? " of memory" : "") : nil) { model.letChoose = false; model.openTool = Tools.find(one.kind.tool) }.help(names(one))
+                FindingRow(tool: one.kind.tool, title: one.title, note: one.why, size: one.bytes > 0 ? one.bytes.bytes + ([.program, .startup].contains(one.kind) ? " of memory" : "") : nil) { model.letChoose = false; model.openTool = Tools.find(one.kind.tool) }.help(names(one))
             }
         }.padding(8).padding(.top, 6)
     }

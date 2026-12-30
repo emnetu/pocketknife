@@ -713,12 +713,12 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         defer { SlowModel.shared.unstage(); CleanUp.shared.free.state = .idle; ai.disconnect() }
         let settings = CheckWindow(contentRect: .init(x: 0, y: 0, width: 540, height: 760), styleMask: [.titled], backing: .buffered, defer: false); settings.isReleasedWhenClosed = false
         settings.contentView = CheckHost(rootView: AnyView(AISettings())); settings.orderBack(nil); defer { settings.orderOut(nil) }
-        for (id, before, after) in [("", "Have an AI look over your Mac", "Let Claude look over your Mac"), ("free-up-space", "Let AI Choose…", "Let Claude Choose"), ("slow-mac", "Let AI Explain…", "Let Claude Explain"), ("organize-mac", "Connect AI for Better Suggestions…", "Suggest with Claude"), ("ask", "Connect AI…", ""), ("rules", "Connect AI to Say It Any Way You Like…", "")] {
+        for (id, before, after) in [("", "Have an AI look over your Mac", "Let Claude look over your Mac"), ("free-up-space", "Let AI Choose…", "Let Claude Choose"), ("slow-mac", "Let AI Explain…", "Let Claude Explain"), ("organize-mac", "Connect AI for Better Suggestions…", "Suggest with Claude"), ("ask", "Connect AI…", ""), ("rules", "", "Make Rule with Claude")] {
             await open(window, id); let name = id.isEmpty ? "Home" : id
-            let offers = await sees(window, before); await press(settings, "Use Claude")
-            let gone = await waitFor(4) { !words(window).contains { $0.contains(before) } }, shows = after.isEmpty ? true : await sees(window, after, seconds: 4)
+            let offers = before.isEmpty ? !words(window).contains { $0.contains(after) } : await sees(window, before); await press(settings, "Use Claude")
+            let gone = await waitFor(4) { before.isEmpty || !words(window).contains { $0.contains(before) } }, shows = after.isEmpty ? true : await sees(window, after, seconds: 4)
             check(offers && gone && shows, "Connecting in Settings reaches \(name) while it’s open")
-            await press(settings, "Disconnect"); let back = await sees(window, before, seconds: 4); check(back, "Disconnecting reaches \(name) while it’s open")
+            await press(settings, "Disconnect"); let back = before.isEmpty ? await waitFor(4) { !words(window).contains { $0.contains(after) } } : await sees(window, before, seconds: 4); check(back, "Disconnecting reaches \(name) while it’s open")
         }
         await press(settings, "Use Claude"); let next = await sees(settings, "What Claude can do now"); check(next, "Settings: says what Claude can do now")
         await open(window, "rules"); let show = AppModel.shared.showTool; AppModel.shared.showTool = { AppModel.shared.openTool = $0 }; await press(settings, "Look Over Your Mac"); let there = await sees(window, "Let Claude look over your Mac"); check(there, "Settings: leads straight to it"); AppModel.shared.showTool = show
@@ -726,11 +726,11 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
     /// Home with made-up findings and a stand-in for the AI.
     private static func home(_ window: NSWindow) async {
         let ai = AIModel.shared, found = Findings.shared, model = AppModel.shared, heard = Heard(), stand = ai.stand; ai.stand = nil
-        defer { ai.stand = stand; found.unstage(); SlowModel.shared.unstage(); CleanUp.shared.free.state = .idle; CleanUp.shared.projects.state = .idle; CleanUp.shared.projects.list = .init(); CleanUp.shared.projects.settle(); model.openTool = nil }
+        defer { ai.stand = stand; found.unstage(); StartupModel.shared.stage([]); SlowModel.shared.unstage(); CleanUp.shared.free.state = .idle; CleanUp.shared.projects.state = .idle; CleanUp.shared.projects.list = .init(); CleanUp.shared.projects.settle(); model.openTool = nil }
         // Without the folder it would look as if macOS had said no.
         if let root = Finders.fixture { try? FileManager.default.createDirectory(at: root.appendingPathComponent("Desktop"), withIntermediateDirectories: true) }
         Fixtures.findings(); model.go(.home); await open(window, "")
-        for text in ["could go, in 3 files", "Memory is running low", "5 old projects", "5 set to start at login"] { let seen = await sees(window, text); check(seen, "Home, with no AI: \(text)") }
+        for text in ["could go, in 3 files", "Memory is running low", "5 old projects", "login items to review"] { let seen = await sees(window, text); check(seen, "Home, with no AI: \(text)") }
         check(!words(window).contains { $0.contains("by Claude") }, "Home, with no AI: nobody else gets the credit")
         ai.stand = MockProvider { heard.add($0); return #"{"suggestions":[{"title":"Clear the biggest installer","why":"It can be downloaded again.","things":[0]},{"title":"Made up","why":"It isn’t there.","things":[999]}]}"# }
         let says = await sees(window, AIUse.overview.sends); try? await Task.sleep(for: .milliseconds(600)); check(says && heard.all.isEmpty, "Look Over My Mac: says what’s sent, and sends nothing before the press")
@@ -741,6 +741,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         model.openTool = nil; ai.stand = MockProvider { _ in "Sure! Here are some ideas." }; found.forget(); await open(window, ""); await press(window, "Look Over My Mac"); let again = await sees(window, "Try Again"); check(again, "Look Over My Mac: an answer that makes no sense is said so, and can be tried again")
         // Nothing found, and nothing allowed yet.
         ai.stand = nil; found.forget(); CleanUp.shared.free.state = .nothing; CleanUp.shared.projects.list = .init(); CleanUp.shared.projects.settle(); Fixtures.slow(.calm); let calm = await sees(window, "Nothing big to clear"), idle = await sees(window, "Nothing is slowing your Mac down"); check(calm && idle, "Home: says so when nothing was found")
+        let little = FreeUpPlan(target: .max, picked: [], others: [Fixtures.others.min { $0.file.size < $1.file.size }!], by: nil); CleanUp.shared.free.state = .ready(FreeUpModel.review(little), "")
         Recents.shared.access = .unasked; let asks = await sees(window, "Look Through My Files"), claims = words(window).contains { $0.contains("Nothing big to clear") }; check(asks && !claims, "Home: before it may look at files it asks, and claims nothing"); Recents.shared.access = .allowed
     }
     /// Connecting an AI from the pages that use one. The providers' states are made up here, and nothing is signed in to.

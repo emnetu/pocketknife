@@ -23,7 +23,7 @@ public struct MacThing: Equatable, Sendable {
         guard one.group != .inUse else { return nil }
         self.init(kind: .program, name: Secrets.hide(one.name), folder: one.project.map { Secrets.hide($0) }, bytes: one.memory, note: one.group == .leftover ? "left over: \(one.reason)" : one.group == .idle ? "open and quiet" : "running on purpose")
     }
-    public init(_ item: StartupItem) { self.init(kind: .startup, name: item.label, note: item.canSwitch ? nil : "only an administrator can switch it off") }
+    public init(_ use: StartupUse) { self.init(kind: .startup, name: use.name, bytes: use.memory ?? 0, note: use.advice.map { "may not be needed: \($0)" } ?? use.note) }
 }
 
 /// Lets a connected provider say what's most worth doing. It answers with numbers from the list, so it can't name a file, a size or a tool of its own,
@@ -47,7 +47,7 @@ public struct MacAdvice: Equatable, Sendable {
         struct Item: Encodable { let id: Int, kind: MacThing.Kind, name: String, folder: String?, megabytes: Int?, daysUntouched: Int?, note: String? }
         struct All: Encodable { let diskGigabytes: Int, freeGigabytes: Int, memoryIsLow: Bool, things: [Item] }
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        let items = things.enumerated().map { i, t in Item(id: i, kind: t.kind, name: t.name, folder: t.folder, megabytes: t.kind == .startup ? nil : Int(t.bytes / 1_000_000), daysUntouched: t.days, note: t.note) }
+        let items = things.enumerated().map { i, t in Item(id: i, kind: t.kind, name: t.name, folder: t.folder, megabytes: t.kind == .startup && t.bytes == 0 ? nil : Int(t.bytes / 1_000_000), daysUntouched: t.days, note: t.note) }
         return AIPrompt(instructions: """
             Someone wants to know what on their Mac is most worth tidying. Below is what the app found: old files, projects nobody has worked on for a while, programs that are running, and programs that start at login.
             Give up to \(most) suggestions, the most worthwhile first. Fewer good ones are better than filling the list, and none at all is a fine answer.

@@ -99,6 +99,7 @@ public enum Projects {
         while let (folder, depth) = left.popLast() {
             if Task.isCancelled { break }
             guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { continue }
+            if isStore(folder, holding: names) { continue }
             if depth > 0, let project = recognize(folder, holding: names) { found.append(project); continue }
             guard depth < deepest else { continue }
             for name in names where !name.hasPrefix(".") && !Disk.isPackage(name) && !isMadeAgain(name) {
@@ -108,6 +109,12 @@ public enum Projects {
             }
         }
         return found.sorted { $0.url.path < $1.url.path }
+    }
+
+    /// Where a language keeps what it downloaded for others. Every package in it looks like a project, and none is anyone's work.
+    static func isStore(_ folder: URL, holding names: [String]) -> Bool {
+        let path = folder.path.lowercased()
+        return path.hasSuffix("/pkg/mod") || path.hasSuffix("/site-packages") || names.contains("conda-meta")
     }
 
     // MARK: What a build makes
