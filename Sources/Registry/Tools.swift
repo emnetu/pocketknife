@@ -9,7 +9,7 @@ public enum ToolCategory: String, CaseIterable, Codable, Sendable {
 public struct Tool: Identifiable, Sendable {
     public enum Place: Sendable { case finder, menuBar, window }
     public enum Status: Sendable { case ready, building }
-    public enum Engine: String, Sendable { case apple, ffmpeg, disk, ai, recorder, text, mac }
+    public enum Engine: String, Sendable { case apple, ffmpeg, disk, ai, recorder, text, mac, language }
 
     public let id: String, name: String, summary: String
     public let category: ToolCategory
@@ -133,6 +133,13 @@ public enum Tools {
         tool("screenshot-sweep", "Screenshot Sweep", "Clear out old screenshots", .files, [], .ai, [.menuBar, .window], verb: "Find screenshots", .ready),
         tool("ask", "Ask", "Say what you need", .files, [], .ai, [.menuBar, .window], verb: "Ask", .ready),
         tool("qr-code", "QR Code", "For a link, a note or a number", .files, [], .text, [.menuBar, .window], verb: "Make", .ready),
+        tool("transcribe", "Transcribe", "Speech into text or subtitles", .text, [.audio, .video], .apple, everywhere,
+             [choice("as", "Save as", ["text": "Text", "srt": "SRT subtitles", "vtt": "VTT subtitles"]),
+              choice("language", "Spoken language", ["auto": "This Mac's", "en-US": "English", "es-ES": "Spanish", "fr-FR": "French", "de-DE": "German", "it-IT": "Italian", "pt-BR": "Portuguese", "ja-JP": "Japanese", "ko-KR": "Korean", "zh-CN": "Chinese"])], verb: "Transcribe", .ready),
+        tool("summarize", "Summarize", "The main points of something long", .text, [.document, .pdf], .language, [.menuBar, .window], verb: "Summarize", .ready),
+        tool("ask-document", "Ask a Document", "Answers from a file, with the lines they came from", .text, [.document, .pdf], .language, [.menuBar, .window], verb: "Ask", .ready),
+        tool("translate", "Translate", "Text or a file, without it leaving your Mac", .text, [.document, .pdf], .language, [.menuBar, .window], verb: "Translate", .ready),
+        tool("text-to-speech", "Text to Speech", "Hear it, or save it as sound", .text, [.document, .pdf], .language, [.menuBar, .window], verb: "Read out", .ready),
         tool("word-counter", "Word Counter", "Words, sentences and time to read", .text, [.document, .pdf], .text, [.menuBar, .window], verb: "Count", .ready),
         tool("case-converter", "Case Converter", "Title, sentence, camel, snake and more", .text, [], .text, [.menuBar, .window], verb: "Convert", .ready),
         tool("json-formatter", "JSON Formatter", "Tidy it up, or find the mistake", .developer, [], .text, [.menuBar, .window],

@@ -60,6 +60,7 @@ public enum Engines {
         case "pdf-to-images": PDFToImages()
         case "convert-documents", "word-to-pdf": ConvertDocuments()
         case "office-to-pdf": OfficeToPDF()
+        case "transcribe": Transcribe()
         case "extract-text": ExtractText()
         case "mute-video": MuteVideo()
         case "change-speed": ChangeSpeed()

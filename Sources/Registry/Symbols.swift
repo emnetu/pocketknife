@@ -21,6 +21,7 @@ extension Tool {
         "storage-explorer": "internaldrive", "find-duplicates": "square.on.square", "free-up-space": "wand.and.sparkles", "ask": "sparkle.magnifyingglass",
         "zip": "doc.zipper", "unzip": "shippingbox", "qr-code": "qrcode",
         // Text
+        "transcribe": "text.bubble", "summarize": "list.bullet.rectangle", "ask-document": "questionmark.bubble", "translate": "character.bubble", "text-to-speech": "speaker.wave.2.fill",
         "word-counter": "textformat.123", "case-converter": "textformat",
         // Mac
         "keep-awake": "cup.and.saucer.fill", "clipboard-history": "list.clipboard", "eject-disks": "eject.fill", "wifi-qr": "wifi", "battery-health": "battery.75percent", "network-speed": "speedometer", "disk-speed": "gauge.with.dots.needle.67percent",
