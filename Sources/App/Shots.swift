@@ -264,15 +264,15 @@ import SwiftUI
                 shoot(box, "\(name)-\(look)", folder); box.orderOut(nil); AIModel.shared.stand = stood
             }
             // The one window that opens on screen, so only when it's asked for by its whole name.
-            if only == "real-settings", Finders.fixture != nil {
+            if only == "window-settings", look == "dark", Finders.fixture != nil {
                 AIModel.shared.statuses = ["claude": .signedIn(as: nil), "chatgpt": .signedOut, "copilot": .missing]; AIModel.shared.use(Providers.all[0])
                 Kept.store.set("ai", forKey: "settingsPage"); let before = Set(NSApp.windows.map(\.windowNumber))
                 if let menu = NSApp.mainMenu?.items.first?.submenu, let i = menu.items.firstIndex(where: { $0.keyEquivalent == "," }) { menu.performActionForItem(at: i) } else { print("no Settings in the menu") }
                 await settle(1.5)
                 if let real = NSApp.windows.first(where: { $0.isVisible && !before.contains($0.windowNumber) }) {
-                    print("real settings \(real.frame.size)"); shoot(real, "real-settings-\(look)", folder)
-                    await ClickThrough.scroll(real, by: 2_000); _ = await ClickThrough.click(real, "What gets sent"); await settle(0.6); await ClickThrough.scroll(real, by: 2_000); await settle(0.4); shoot(real, "real-settings-sent-\(look)", folder)
-                    Kept.store.set("general", forKey: "settingsPage"); await settle(0.8); shoot(real, "real-settings-general-\(look)", folder); real.close()
+                    print("real settings \(real.frame.size)"); shoot(real, "window-settings", folder)
+                    await ClickThrough.scroll(real, by: 2_000); _ = await ClickThrough.click(real, "What gets sent"); await settle(0.6); await ClickThrough.scroll(real, by: 2_000); await settle(0.4); shoot(real, "window-settings-sent", folder)
+                    Kept.store.set("general", forKey: "settingsPage"); await settle(0.8); shoot(real, "window-settings-general", folder); real.close()
                 } else { print("FAIL no Settings window") }
             }
             if "editor".hasPrefix(only) || only.hasPrefix("editor"), let data = try? Data(contentsOf: folder.appendingPathComponent("home-\(look).png")), let picture = CIImage(data: data) {
