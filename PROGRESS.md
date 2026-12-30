@@ -13,7 +13,7 @@ Nothing here stops the build. Each item says what stays unproven until it's done
 - **Try the Mac tools that need you.** Clean Keyboard and the mouse wheel switch need Accessibility permission. Wi-Fi Password asks for an administrator's password. The rest of the list is under Phase 2.
 - **Try the tools that need your eyes or voice.** Screenshot and Capture Text need Screen Recording permission, Record Audio needs the microphone, and Color Picker needs a click on the screen. Their engines pass with stand-ins.
 - **Apple Developer account**, to sign and notarize a download other people can open. The steps are in `docs/releasing.md`.
-- **Say when to push, and later when to go public.** The GitHub repo is now private and holds only the first commit. Everything since is local.
+- **Say when to go public.** The GitHub repo is private and holds the full history as a backup.
 
 ## Phase 2
 
