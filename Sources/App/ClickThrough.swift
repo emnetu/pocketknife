@@ -80,7 +80,7 @@ import SwiftUI
         if let up = event(.leftMouseUp), let down = event(.leftMouseDown) { NSApp.postEvent(up, atStart: false); window.sendEvent(down) }
         await settle(150)
     }
-    private static func scroll(_ window: NSWindow, by distance: Double) async {
+    static func scroll(_ window: NSWindow, by distance: Double) async {
         var left = window.contentView.map { [$0] } ?? [], widest: NSScrollView?
         while let view = left.popLast() { if let s = view as? NSScrollView, s.frame.width * s.frame.height > (widest.map { $0.frame.width * $0.frame.height } ?? 0) { widest = s }; left += view.subviews }
         guard let clip = widest?.contentView, let page = widest?.documentView else { return }

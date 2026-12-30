@@ -209,7 +209,13 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         if wants("redact") { await open(window, "redact", [paper]) }
         if wants("redact"), await place(window, "Page 1") != nil {
             await press(window, "Find Emails, Phones and Cards"); let none = await sees(window, "Nothing like that"); check(none, "Redact: says when nothing was found")
-            await press(window, "Next Page")
+            let start = await place(window, "Page 1") ?? .zero
+            await press(window, "Next Page"); try? await Task.sleep(for: .milliseconds(400))
+            let gone = await place(window, "Page 1") ?? .zero, next = await place(window, "Page 2") ?? .zero
+            check(abs(gone.minY - next.maxY - 12) < 2 && gone.minY > start.minY + 200, "Redact: pages follow each other in one scroll. \(Int(gone.minY)) above \(Int(next.maxY))")
+            // Reading on by scrolling, the page number keeps up.
+            await ClickThrough.scroll(window, by: -300); let first = await sees(window, "Page 1 of 3", seconds: 2); photo(window, "redact-between", pictures)
+            await ClickThrough.scroll(window, by: 300); let second = await sees(window, "Page 2 of 3", seconds: 2); check(first && second, "Redact: the page number follows the scroll")
             if let r = await place(window, "Page 2") {
                 // Over the second line, by hand.
                 await drag(window, .init(x: r.minX + r.width * 0.1, y: r.minY + r.height * 0.85), .init(x: r.minX + r.width * 0.6, y: r.minY + r.height * 0.79)); photo(window, "redact", pictures)
@@ -228,6 +234,11 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
                 let all = await place(window, "Page 2") ?? .infinite; check(all.height < window.frame.height && all.height > 300, "Redact: shows the whole page. \(Int(all.height))"); photo(window, "redact-whole", pictures)
             }
         }
+        let broken = paper.deletingLastPathComponent().appendingPathComponent("Broken.pdf"); try? Data("Not a PDF at all".utf8).write(to: broken)
+        for id in ["redact", "fill-sign", "organize-pdf"] where wants(id) {
+            await open(window, id, [broken]); let said = await sees(window, "can't be opened as a PDF"), again = await sees(window, "Choose Another File", seconds: 2), words = self.words(window)
+            check(said && again && words.filter { $0.contains("can't be opened") }.count == 1 && !words.contains { ["Save a Copy", "Nothing covered yet"].contains($0) }, "\(Tools.find(id)?.name ?? id): a file that can't be opened says so once"); photo(window, "broken-\(id)", pictures)
+        }
         if wants("organize-pdf") { await open(window, "organize-pdf", [paper]) }
         if wants("organize-pdf"), let r = await place(window, "Page 2, was page 2") {
             await drag(window, .init(x: r.midX, y: r.midY), .init(x: r.midX, y: r.midY)); let chosen = await sees(window, "1 of 3 chosen"); check(chosen, "Organize PDF: a click chooses a page")
@@ -237,7 +248,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         }
         if wants("fill-sign") { await open(window, "fill-sign", [paper]) }
         if wants("fill-sign"), await place(window, "Page 1") != nil {
-            await press(window, "Next Page")
+            await press(window, "Next Page"); try? await Task.sleep(for: .milliseconds(400))
             if let r = await place(window, "tenant") {
                 // A click in a text field waits for a real mouse to let go, so this puts the cursor there directly.
                 var left = window.contentView.map { [$0] } ?? [], field: NSTextField?

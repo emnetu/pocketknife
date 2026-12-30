@@ -9,6 +9,14 @@ public enum Peek {
     /// How many pages there are to work on. A picture counts as one.
     public static func pages(_ file: URL) throws -> Int { FileKind(url: file) == .image ? 1 : try PDFs.open(file, name: file.lastPathComponent).pageCount }
 
+    /// Every page's size as people see it, without drawing any.
+    public static func sizes(_ file: URL) throws -> [CGSize] {
+        if FileKind(url: file) == .image { let image = try Pictures.still(file); return [CGSize(width: image.width, height: image.height)] }
+        let document = try PDFs.open(file, name: file.lastPathComponent), sizes = (0..<document.pageCount).compactMap { document.page(at: $0).map(PDFs.shownSize) }
+        guard !sizes.isEmpty else { throw Problem("“\(file.lastPathComponent)” has no pages.") }
+        return sizes
+    }
+
     /// One page the way it looks, with its long side at most `longest`.
     public static func page(_ number: Int, of file: URL, longest: Double = 1800) throws -> CGImage {
         if FileKind(url: file) == .image {

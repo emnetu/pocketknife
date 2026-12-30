@@ -8,7 +8,7 @@ BIN="$(swift build --show-bin-path)"
 RUN="$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/libexec/swift/pm/swiftpm-testing-helper"
 PLATFORM="$(xcrun --sdk macosx --show-sdk-platform-path)/Developer"
 export DYLD_FRAMEWORK_PATH="$PLATFORM/Library/Frameworks" DYLD_LIBRARY_PATH="$PLATFORM/usr/lib"
-LOGS="$(mktemp -d)"; pids=(); suites=(RegistryTests CoreTests MediaToolTests PictureToolTests DocumentToolTests ClipToolTests PhotoToolTests PaperToolTests TextToolTests MacToolTests EditToolTests LastToolTests MoveTests CaptureTests MacAskTests UpscaleTests)
+LOGS="$(mktemp -d)"; pids=(); suites=(RegistryTests CoreTests MediaToolTests PictureToolTests DocumentToolTests ClipToolTests PhotoToolTests PaperToolTests TextToolTests MacToolTests EditToolTests LastToolTests MoveTests PileTests CaptureTests MacAskTests UpscaleTests)
 for s in "${suites[@]}"; do
   skip=(); [ "$s" = CoreTests ] && skip=(--skip ToolTests --skip MacAskTests)
   # Newer toolchains make one bundle for each target, older ones a single bundle for the package.
