@@ -129,10 +129,10 @@ import SwiftUI
                 staged.frame = host.frame; staged.sizingOptions = []; staged.sceneBridgingOptions = [.toolbars, .title]; model.openTool = id.flatMap(Tools.find); let stage = Self.stage(staged); await settle(1.2); if stage.frame.height > 760 { print("\(name) grew the window to \(stage.frame.size)") }
                 shoot(stage, "\(name)-\(look)", folder); stage.orderOut(nil); model.openTool = nil
             }
-            for (name, view) in [("settings-general", AnyView(SettingsView())), ("settings-ai", AnyView(AISettings())), ("confirm", Fixtures.confirm), ("confirm-only", Fixtures.confirmOnly)] where name.hasPrefix(only) {
+            for (name, view) in [("settings-general", AnyView(SettingsView())), ("settings-ai", AnyView(AISettings())), ("confirm", Fixtures.confirm), ("confirm-only", Fixtures.confirmOnly), ("size-target", Fixtures.sizes)] where name.hasPrefix(only) {
                 let stood = AIModel.shared.stand; AIModel.shared.stand = MockProvider { _ in "" }; AIModel.shared.statuses = ["claude": .signedIn(as: nil), "chatgpt": .signedOut, "copilot": .missing]
                 let small = NSHostingView(rootView: view.environmentObject(model).environment(\.controlActiveState, .key)), box = Aside(contentRect: .init(origin: .zero, size: small.fittingSize), styleMask: [.titled, .closable], backing: .buffered, defer: false)
-                box.appearance = NSApp.appearance; box.contentView = small; box.title = name.hasPrefix("confirm") ? "" : "Settings"; box.setFrameOrigin(.init(x: -4000, y: 100)); box.orderFrontRegardless(); await settle(0.8)
+                box.appearance = NSApp.appearance; box.contentView = small; box.title = name.hasPrefix("confirm") || name == "size-target" ? "" : "Settings"; box.setFrameOrigin(.init(x: -4000, y: 100)); box.orderFrontRegardless(); await settle(0.8)
                 shoot(box, "\(name)-\(look)", folder); box.orderOut(nil); AIModel.shared.stand = stood
             }
             if "editor".hasPrefix(only) || only.hasPrefix("editor"), let data = try? Data(contentsOf: folder.appendingPathComponent("home-\(look).png")), let picture = CIImage(data: data) {
@@ -185,6 +185,12 @@ static let picked = [("Downloads/Installer 4.2.dmg", 8_400.0, 240.0, "An install
         .map { made($0.0, $0.1, $0.2, $0.3, sure: true) }
     static let others = [("Downloads/Holiday photos.zip", 6_100.0, 190.0, "A download not opened in 6 months."), ("Downloads/Conference talk.mov", 5_200, 400, "A download not opened in a year."), ("Downloads/Poster large.jpg", 310, 150, "A download not opened in 5 months."), ("Movies/Beach day.mov", 12_000.0, 800.0, "A video not opened in 2 years."), ("Documents/Archive 2023.zip", 2_300, 760, "Not opened in 2 years."), ("Music/Live set.wav", 1_700, 740, "Not opened in 2 years.")]
         .map { made($0.0, $0.1, $0.2, $0.3, sure: false) }
+    /// Picked, typed, larger than the file, and not a size at all.
+    static var sizes: AnyView {
+        AnyView(VStack(spacing: 14) {
+            ForEach(Array([(10_000_000, 128_400_000), (2_500_000, 48_000_000), (25_000_000, 8_200_000), (nil, nil)] as [(Int64?, Int64?)]).enumerated().map { ($0, $1.0, $1.1) }, id: \.0) { _, bytes, original in SizeTarget(bytes: .constant(bytes), original: original).padding(16).frame(width: 262).card(16) }
+        }.padding(20).font(.system(size: 13)).paper(Theme.color(.video)))
+    }
     /// What Claude might pick: things that can be got back, and two that can't.
     static let chosen = picked + [made("Movies/Beach day.mov", 12_000, 800, "A long video you haven't opened in two years.", sure: false), made("Downloads/Holiday photos.zip", 6_100, 190, "An old archive of photos.", sure: false)]
     static var confirmOnly: AnyView { let c = Cleanup(); c.ask(chosen.map(\.file), onlyCopies: Set(chosen.filter { !$0.sure }.map(\.id))); return AnyView(ConfirmRemoval(cleanup: c)) }
