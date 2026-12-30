@@ -439,6 +439,40 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         model.attached = []
     }
 
+    /// A made-up project, from the list to its archive, back again, then away once more and restored from its small file.
+    private static func projects(_ window: NSWindow, _ root: URL, _ pictures: URL?) async {
+        guard ProcessInfo.processInfo.environment["PK_ONLY"].map({ $0 == "archive-projects" }) ?? true else { return }
+        let files = FileManager.default, code = root.appendingPathComponent("Code"), shop = code.appendingPathComponent("shop"), stub = code.appendingPathComponent("shop.archived"), old = Date.now - 400 * 86_400
+        func put(_ path: String, _ data: Data, _ date: Date) { let url = code.appendingPathComponent(path); try? files.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true); try? data.write(to: url); try? files.setAttributes([.modificationDate: date], ofItemAtPath: url.path) }
+        let art = Data((0..<4_000_000).map { UInt8(truncatingIfNeeded: ($0 &* 2_654_435_761) >> 13) })
+        put("shop/package.json", Data("{}".utf8), old); put("shop/art.raw", art, old); put("shop/node_modules/big/index.js", Data(repeating: 65, count: 6_000_000), .now)
+        put("busy/package.json", Data("{}".utf8), .now); put("busy/art.raw", art, .now); put("tiny/Makefile", Data("all:".utf8), old)
+        // One whose history is somewhere else, so it has to stay.
+        put("branch/art.raw", art, old); put("branch/art 2.raw", art, old); put("branch/.git", Data("gitdir: \(root.path)/Elsewhere/.git/worktrees/branch".utf8), old)
+        let model = CleanUp.shared.projects, before = CleanUp.shared.tab; defer { CleanUp.shared.tab = before; AppModel.shared.openTool = nil }
+        await open(window, "archive-projects"); let welcome = await sees(window, "Put old projects away"); check(welcome, "Archive Old Projects: opens"); photo(window, "projects-start", pictures)
+        await open(window, "archive-projects", [code]); let listed = await sees(window, "Last worked on", seconds: 15); check(listed && Set(model.shown.map(\.name)) == ["shop", "branch"], "Archive Old Projects: lists what’s old and big. \(model.shown.map(\.name))")
+        let held = await sees(window, "Its history is kept in another project"); check(held && !words(window).contains("Archive branch"), "Archive Old Projects: one that shares its history can’t be ticked")
+        check(model.picked.isEmpty && model.shown.contains { $0.caution != nil }, "Archive Old Projects: one that just arrived isn’t ticked for anyone")
+        await press(window, "Archive shop"); check(model.picked.map(\.name) == ["shop"], "Archive Old Projects: ticking picks it"); photo(window, "projects-list", pictures)
+        await press(window, "Archive Project")
+        let away = await waitFor(30) { !model.isBusy && !files.fileExists(atPath: shop.path) && files.fileExists(atPath: stub.path) }, told = await sees(window, "Archived 1 project")
+        check(away && told && files.fileExists(atPath: root.path + "/Archived Projects/shop.aar"), "Archive Old Projects: packed, and a small file left in its place"); photo(window, "projects-done", pictures)
+        await press(window, "Undo"); let undone = await waitFor { files.fileExists(atPath: shop.path) && !files.fileExists(atPath: stub.path) }; check(undone && model.kept.isEmpty, "Archive Old Projects: Undo puts it back")
+        model.look(in: code); _ = await waitFor(15) { model.state == .ready }; model.ticked = [shop.path]; await press(window, "Archive Project"); _ = await waitFor(30) { !model.isBusy && files.fileExists(atPath: stub.path) }
+        model.outcome = nil; model.isShowingKept = true; let kept = await sees(window, "on this Mac"); check(kept, "Archive Old Projects: the list of what’s archived"); photo(window, "projects-kept", pictures)
+        // Opening the small file, with the same message Finder sends.
+        AppDelegate.current?.aside = window; defer { AppDelegate.current?.aside = nil }
+        let message = NSAppleEventDescriptor(eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEOpenDocuments), targetDescriptor: .currentProcess(), returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+        let names = NSAppleEventDescriptor.list(); names.insert(NSAppleEventDescriptor(fileURL: stub), at: 1); message.setParam(names, forKeyword: AEKeyword(keyDirectObject))
+        // Sent to itself it says it timed out, though it arrives. What’s on screen next is the proof.
+        _ = try? message.sendEvent(options: .noReply, timeout: 1)
+        let offered = await sees(window, "It comes back beside the file you opened"); check(offered && !files.fileExists(atPath: shop.path), "Archive Old Projects: opening the small file only offers"); photo(window, "projects-opened", pictures)
+        await press(window, "Restore"); let back = await waitFor(30) { !model.isBusy && files.fileExists(atPath: shop.path) }, said = await sees(window, "is back")
+        check(back && said && (try? Data(contentsOf: shop.appendingPathComponent("art.raw"))) == art && !files.fileExists(atPath: stub.path), "Archive Old Projects: restored from its small file"); photo(window, "projects-restored", pictures)
+        model.outcome = nil; model.state = .idle
+    }
+
     /// Next steps for made-up files that just arrived, on Home and in the panel.
     private static func steps(_ window: NSWindow, _ root: URL, _ pictures: URL?) async {
         guard ProcessInfo.processInfo.environment["PK_ONLY"].map({ $0 == "steps" }) ?? true else { return }
@@ -570,7 +604,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         await mac(window, root, pictures)
         if ProcessInfo.processInfo.environment["PK_ONLY"].map({ only in only == "editors" || Tools.find(only)?.hasEditor == true }) ?? true { await editing(window, root, pictures) }
         await capture(window, root, pictures)
-        await moves(window, root, pictures)
+        await moves(window, root, pictures); await projects(window, root, pictures)
         await suggestions(window, root, pictures); await steps(window, root, pictures)
         await askAlone(window, root, pictures)
         await language(window, root, pictures)

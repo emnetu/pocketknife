@@ -31,9 +31,24 @@ public struct Limits: Sendable {
         if isFolder, Disk.isPackage(url.lastPathComponent) { return "It’s an app or library." }
         if isFolder, parts.count == 1, root == "/Volumes" || ["Desktop", "Documents", "Downloads", "Library", "Movies", "Music", "Pictures", "Public", "Sites"].contains(parts[0]) { return "macOS needs it to stay as it is." }
         if parts.contains(where: { $0.hasPrefix(".") }) { return "It’s hidden, so something else probably needs it." }
+        // Once the original has gone, these are all that's left of a project.
+        if !isFolder, url.pathExtension.lowercased() == Archives.stubEnding || parts.dropLast().last == Archives.folderName && url.pathExtension.lowercased() == Packer.ending { return "It’s a project you archived." }
+        if isFolder, parts.last == Archives.folderName { return "Your archived projects are kept there." }
         if parts.first == "Library", !(parts.count > 3 && parts[1] == "Mobile Documents" && parts[2] == "com~apple~CloudDocs") { return "Apps keep their own data there." }
         if parts.first == "Applications" { return "It belongs to an app." }
         if info.st_flags & UInt32(UF_IMMUTABLE | SF_IMMUTABLE | 0x80000) != 0 { return "It’s locked." } // 0x80000 is SF_RESTRICTED
+        return nil
+    }
+
+    /// Why nothing may be put in this folder, or nil if it can. It has to exist.
+    public func refusal(into folder: URL) -> String? {
+        var info = stat()
+        guard let full = Self.real(folder.path), stat(full, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { return "The folder it would go to can’t be found." }
+        guard let root = allowed.filter({ full == $0 || full.hasPrefix($0 + "/") }).max(by: { $0.count < $1.count }), !(full == root && root == "/Volumes") else { return "It would end up outside your own folders." }
+        let parts = full.dropFirst(root.count).split(separator: "/").map(String.init)
+        if parts.contains(where: Disk.isPackage) { return "It would end up inside an app or library." }
+        if parts.contains(where: { $0.hasPrefix(".") }) { return "It would end up in a hidden folder." }
+        if ["Library", "Applications"].contains(parts.first), !(parts.count > 2 && parts[1] == "Mobile Documents" && parts[2] == "com~apple~CloudDocs") { return "Apps keep their own files there." }
         return nil
     }
 }

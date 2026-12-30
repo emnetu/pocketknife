@@ -25,6 +25,8 @@ final class FloatingPanel: NSPanel {
     #if DEBUG
     var mainWindow: NSWindow? { window }
     var menuPanel: NSPanel? { panel }
+    /// SwiftUI puts a delegate of its own in front, so checks can't get at this one through the app.
+    private(set) static weak var current: AppDelegate?
     #endif
 
     /// Debug builds print how long after the process started each launch step was reached.
@@ -40,6 +42,9 @@ final class FloatingPanel: NSPanel {
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         Self.mark("will finish launching"); _ = Self.written
+        #if DEBUG
+        Self.current = self
+        #endif
         NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(opened(_:reply:)), forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL))
     }
 
@@ -188,6 +193,14 @@ final class FloatingPanel: NSPanel {
     }
 
     // MARK: Requests from Finder
+
+    /// The small file an archived project leaves behind. Opening it shows what it is, and nothing is restored until someone says so.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard let stub = urls.first(where: { $0.pathExtension.lowercased() == Archives.stubEnding }) else { return }
+        wasAsked = true; model.welcomed = true
+        CleanUp.shared.projects.open(stub: stub)
+        CleanUp.shared.tab = "archive-projects"; showWindow(Tools.find("archive-projects"))
+    }
 
     @objc func opened(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
         let sender = event.attributeDescriptor(forKeyword: AEKeyword(keySenderPIDAttr))?.int32Value ?? 0

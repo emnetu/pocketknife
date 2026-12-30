@@ -27,6 +27,24 @@
 			<key>CFBundleURLSchemes</key><array><string>@SCHEME@</string></array>
 		</dict>
 	</array>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key><string>@ID@.archived-project</string>
+			<key>UTTypeDescription</key><string>Archived project</string>
+			<key>UTTypeConformsTo</key><array><string>public.json</string></array>
+			<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>archived</string></array></dict>
+		</dict>
+	</array>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key><string>Archived project</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSHandlerRank</key><string>Owner</string>
+			<key>LSItemContentTypes</key><array><string>@ID@.archived-project</string></array>
+		</dict>
+	</array>
 	<key>NSServices</key>
 	<array>
 		<dict>

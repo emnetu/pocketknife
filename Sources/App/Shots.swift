@@ -193,11 +193,12 @@ import SwiftUI
             await take("free-up") { model.openTool = Tools.find("free-up-space") }
             await take("sweep") { model.openTool = Tools.find("screenshot-sweep") }
             await take("storage") { model.openTool = Tools.find("storage-explorer") }
+            await take("archive") { model.openTool = Tools.find("archive-projects") }
             await take("duplicates") { model.openTool = Tools.find("find-duplicates") }
             await take("ask") { model.openTool = Tools.find("ask") }
             await take("record") { model.openTool = Tools.find("record-screen") }
             for (name, title, view) in Fixtures.screens(folder) where name.hasPrefix(only) {
-                let id = ["review": "free-up-space", "grid": "screenshot-sweep", "map": "storage-explorer", "copies": "find-duplicates", "answer": "ask"][String(name.prefix { $0 != "-" })]
+                let id = ["review": "free-up-space", "grid": "screenshot-sweep", "map": "storage-explorer", "copies": "find-duplicates", "projects": "archive-projects", "answer": "ask"][String(name.prefix { $0 != "-" })]
                 let staged = NSHostingView(rootView: NavigationSplitView { Sidebar(queue: model.queue).navigationSplitViewColumnWidth(214) } detail: { view.background(Theme.page).navigationTitle(title) }.environmentObject(model).environment(\.controlActiveState, .key))
                 staged.frame = host.frame; staged.sizingOptions = []; staged.sceneBridgingOptions = [.toolbars, .title]; model.openTool = id.flatMap(Tools.find); let stage = Self.stage(staged); await settle(1.2); if stage.frame.height > 760 { print("\(name) grew the window to \(stage.frame.size)") }
                 shoot(stage, "\(name)-\(look)", folder); stage.orderOut(nil); model.openTool = nil
@@ -294,6 +295,21 @@ static let picked = [("Downloads/Installer 4.2.dmg", 8_400.0, 240.0, "An install
     static var confirmOnly: AnyView { let c = Cleanup(); c.ask(chosen.map(\.file), onlyCopies: Set(chosen.filter { !$0.sure }.map(\.id))); return AnyView(ConfirmRemoval(cleanup: c)) }
     static var confirm: AnyView { let c = Cleanup(); c.ask(picked.map(\.file)); return AnyView(ConfirmRemoval(cleanup: c)) }
 
+    /// Made-up old projects: three to put away, one that just arrived and one that has to stay.
+    static var oldProjects: ProjectsModel {
+        func one(_ path: String, _ kind: Project.Kind, _ size: Int64, _ again: Int64, _ days: Double, hold: String? = nil, caution: String? = nil) -> OldProject {
+            let url = URL(fileURLWithPath: NSHomeDirectory() + "/" + path, isDirectory: true)
+            return OldProject(project: Project(url: url, kind: kind), weight: Weight(disk: size * 1_000_000, madeAgain: again * 1_000_000, files: 9_000, worked: .now - days * 86_400), hold: hold, caution: caution)
+        }
+        let model = ProjectsModel()
+        model.list = OldProjectList([
+            one("Code/harbour-shop", .node, 2_840, 2_310, 410), one("Code/weather-app", .xcode, 1_920, 1_640, 290), one("Documents/thesis-model", .python, 1_130, 890, 620),
+            one("Code/old-blog", .node, 412, 380, 940, caution: "It was put here 2 weeks ago."), one("Code/harbour-shop-fixes", .node, 386, 301, 405, hold: "Its history is kept in another project."),
+        ], small: 3)
+        model.settle(); model.state = .ready
+        return model
+    }
+
     private static var measured: StorageModel?
     static func screens(_ shots: URL) -> [(String, String, AnyView)] {
         func tool(_ id: String) -> Tool { Tools.find(id)! }
@@ -324,7 +340,7 @@ static let picked = [("Downloads/Installer 4.2.dmg", 8_400.0, 240.0, "An install
         let byClaude = FreeUpModel(), theirs = FreeUpPlan(target: .max, picked: chosen, others: others.filter { o in !chosen.contains { $0.id == o.id } }, by: "Claude")
         byClaude.state = .ready(FreeUpModel.review(theirs), FreeUpModel.note(theirs))
         return [("review", "Clean Up", AnyView(CleanUpView(opening: "free-up-space", clean: clean))), ("review-ai", "Clean Up", AnyView(CleanUpView(opening: "free-up-space", clean: CleanUp(free: byClaude, sweep: sweep, copies: copies, map: measured!)))), ("grid", "Clean Up", AnyView(CleanUpView(opening: "screenshot-sweep", clean: clean))),
-            ("map", "Clean Up", AnyView(CleanUpView(opening: "storage-explorer", clean: clean))), ("copies", "Clean Up", AnyView(CleanUpView(opening: "find-duplicates", clean: clean))),
+            ("map", "Clean Up", AnyView(CleanUpView(opening: "storage-explorer", clean: clean))), ("copies", "Clean Up", AnyView(CleanUpView(opening: "find-duplicates", clean: clean))), ("projects", "Clean Up", AnyView(CleanUpView(opening: "archive-projects", clean: CleanUp(free: free, sweep: sweep, copies: copies, projects: oldProjects, map: measured!)))),
             ("answer-found", "Ask", asked("Find the lease I downloaded last month", .answer(.found("Your lease", found, byName: false)))),
             ("answer-plan", "Ask", asked("Clear out old installers", .answer(.plan("Old installers", "These can all be downloaded again.", Review([.init(title: "Old installers", items: installers)], removing: Set(installers.map(\.id))))))),
             ("answer-action", "Ask", asked("Make these small enough to email", .answer(.action(tool("convert-images"), ["Beach.png", "Harbour.png"].map { URL(fileURLWithPath: NSHomeDirectory() + "/Desktop/" + $0) }, ["format": .text("jpeg"), "quality": .number(0.6)], "JPEG at a lower quality is small enough to email."))))]
