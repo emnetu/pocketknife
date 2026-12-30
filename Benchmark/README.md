@@ -43,7 +43,7 @@ Measured on 29 December 2026: Apple M3 Pro with 18 graphics cores and 18 GB, mac
 | Most detail (Kandinsky ImageSR 2.0 Flash, 4 bits) | 53.0 s | 52.5 to 55.9 s | 6.1 GB |
 
 - The Mac was in normal use, with a few apps open. Earlier single runs, with more going on, took up to 63 seconds.
-- Reading and saving the picture in the app isn't included. That adds about a second.
+- Reading and saving the picture in the app isn't included.
 - A picture's time depends on its final size. "4K" sets the longest side, so a 4:5 portrait has 42% more to make than a 16:9 picture and takes that much longer.
 - Only this Mac was measured. What the app says on others is worked out from the graphics power Apple publishes, until that Mac has run the model itself.
 
