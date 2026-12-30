@@ -309,11 +309,53 @@ struct RulesHome {
         #expect(try String(contentsOf: r.f.at("Rules/rules.json"), encoding: .utf8) == "{broken")
     }
 
+    /// Up to a minute, because a busy Mac runs timers late. It ends as soon as it's so.
+    private func until(_ seconds: Double = 60, _ so: () async -> Bool) async throws -> Bool { let end = Date.now + seconds; while .now < end { if await so() { return true }; try await Task.sleep(for: .milliseconds(50)) }; return await so() }
+    private func second(_ r: RulesHome) async -> RuleRunner { var setup = RulesHome.setup(r.f, r.home, r.bin, r.limits, r.box, 0); setup.retry = 0.2; let other = RuleRunner(setup); await other.listen(change: { _ in }) { [box = r.box] in box.told($0) }; return other }
+
     @Test func twoCopiesOfTheAppNeverRunTheSameRules() async throws {
-        let r = try await RulesHome(), other = RuleRunner(RulesHome.setup(r.f, r.home, r.bin, r.limits, r.box, 0)); await r.runner.start(); try await r.runner.keep(r.pdfs()); await other.start()
+        let r = try await RulesHome(), other = await second(r); await r.runner.start(); try await r.runner.keep(r.pdfs()); await other.start()
         #expect(await other.state.trouble?.contains("Another copy") == true); await #expect(throws: (any Error).self) { try await other.keep(r.tidy()) }
-        await r.runner.stop(); let end = Date.now + 12; while await other.state.trouble != nil, .now < end { try await Task.sleep(for: .milliseconds(200)) }
-        let now = await other.state; #expect(now.trouble == nil && now.rules.map(\.name) == ["PDFs"]); await other.stop()
+        await r.runner.stop(); #expect(try await until { await other.state.trouble == nil }, "It takes over once the first has quit")
+        #expect(await other.state.rules.map(\.name) == ["PDFs"]); await other.stop()
+    }
+
+    /// The copy that waits still has a window with buttons in it.
+    @Test func theCopyThatWaitsTouchesNothing() async throws {
+        let r = try await RulesHome(); r.box.answer = RulesHome.answering(["scan0001.txt": ("Documents", false, ["Documents/Taxes"])])
+        try await r.runner.keep(r.tidy()); try await r.runner.keep(r.pdfs()); try r.f.put("Home/Downloads/a.pdf"); try r.f.put("Home/Downloads/scan0001.txt"); await r.rounds(4)
+        #expect(r.has("Documents/a.pdf") && r.box.asked.count == 1); try r.f.put("Home/Downloads/old.pdf"); await r.runner.start()
+        let other = await second(r); await other.start(); let before = everything(in: r.home), deed = try #require(await r.runner.deeds().first), rule = try #require(await other.state.rules.first { $0.name == "PDFs" })
+        let back = await other.undo([deed]); #expect(back.back == 0 && !back.left.isEmpty, "Undo says why it didn’t")
+        await #expect(throws: (any Error).self) { try await other.answer(r.box.asked[0].id, r.h("Documents/Taxes")) }
+        await other.pause(rule.id); #expect(await other.state.rules.first { $0.id == rule.id }?.isPaused == false, "Nothing looks paused that isn’t"); await other.remove(rule.id); #expect(await other.state.rules.count == 2)
+        #expect(r.has("Documents/a.pdf") && r.has("Downloads/scan0001.txt") && before["Documents/a.pdf"] == everything(in: r.home)["Documents/a.pdf"]); await r.runner.stop(); await other.stop()
+    }
+
+    /// Stopped while the AI is thinking. The next copy can't start until the first is really done, and only one of them moves the file.
+    @Test func stoppingInTheMiddleHoldsOnUntilItsDone() async throws {
+        final class Gate: @unchecked Sendable { private let lock = NSLock(); private var _asked = false, _open = false; var asked: Bool { get { lock.withLock { _asked } } set { lock.withLock { _asked = newValue } } }; var open: Bool { get { lock.withLock { _open } } set { lock.withLock { _open = newValue } } } }
+        let r = try await RulesHome(), gate = Gate(), reply = RulesHome.answering(["lease.pdf": ("Documents/Leases", true, [])])
+        r.box.answer = { prompt in gate.asked = true; let end = Date.now + 60; while !gate.open, .now < end { usleep(5_000) }; return try reply(prompt) }
+        try await r.runner.keep(r.tidy()); try r.f.put("Home/Downloads/lease.pdf"); await r.runner.start(); #expect(try await until { gate.asked })
+        await r.runner.stop(); let other = await second(r); await other.start(); #expect(await other.state.trouble?.contains("Another copy") == true, "The first one is still busy")
+        gate.open = true; #expect(try await until { r.has("Documents/Leases/lease.pdf") }); #expect(try await until { await other.state.trouble == nil })
+        try await Task.sleep(for: .milliseconds(400)); #expect(await other.deeds().count == 1 && r.box.failed.isEmpty); await other.stop()
+    }
+
+    /// Someone clears out the folder, lock and all, with two copies open.
+    @Test func withoutItsLockFileOnlyOneCopyGoesOn() async throws {
+        let r = try await RulesHome(); try await r.runner.keep(r.pdfs()); await r.runner.start(); #expect(try await until { MoveLog.exists(r.f.at("Rules/running")) })
+        try FileManager.default.removeItem(at: r.f.at("Rules/running")); let other = await second(r); await other.start(); #expect(await other.state.trouble == nil)
+        try r.f.put("Home/Downloads/a.pdf"); #expect(try await until { r.has("Documents/a.pdf") }); #expect(try await until { await r.runner.state.trouble?.contains("Another copy") == true }, "The first one notices and stands down")
+        #expect(await other.deeds().count == 1); await other.stop(); await r.runner.stop()
+    }
+
+    /// Any other trouble with the lock isn't another copy, and it goes away by itself.
+    @Test func aLockThatCantBeOpenedSaysSoAndIsTriedAgain() async throws {
+        let r = try await RulesHome(), lock = r.f.at("Rules/running"), other = await second(r); try await r.runner.keep(r.pdfs()); try Data().write(to: lock); #expect(chmod(lock.path, 0) == 0)
+        await other.start(); let why = await other.state.trouble ?? ""; #expect(!why.isEmpty && !why.contains("Another copy"), "\(why)")
+        #expect(chmod(lock.path, 0o600) == 0); #expect(try await until { await other.state.trouble == nil }); await other.stop()
     }
 
     @Test func undoingTheFirstOfTwoStepsTakesBackBoth() async throws {
