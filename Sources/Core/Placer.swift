@@ -19,6 +19,16 @@ public enum Placer {
         try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: folder, create: true)
     }
 
+    /// Saves words as a new text file.
+    public static func write(_ text: String, in folder: URL, name: String) throws -> URL {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let space = try workspace(near: folder)
+        defer { try? FileManager.default.removeItem(at: space) }
+        let file = space.appendingPathComponent("words.txt")
+        try Data(text.utf8).write(to: file)
+        return try place(file, in: folder, name: name, extension: "txt")
+    }
+
     public static func place(_ file: URL, in folder: URL, name: String, extension ext: String) throws -> URL {
         var isFolder: ObjCBool = false
         FileManager.default.fileExists(atPath: file.path, isDirectory: &isFolder)

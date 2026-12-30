@@ -237,6 +237,40 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         check(zip([paper, picture, clip, song], before).allSatisfy { (try? Data(contentsOf: $0)) == $1 }, "Editors: no original changed")
     }
 
+    /// Reads, answers, translates and speaks for real, on this Mac, from a file.
+    private static func language(_ window: NSWindow, _ root: URL, _ pictures: URL?) async {
+        let only = ProcessInfo.processInfo.environment["PK_ONLY"], tools = Tools.ready.filter { $0.engine == .language && (only == nil || only == $0.id) }
+        guard !tools.isEmpty else { return }
+        let lease = root.appendingPathComponent("Lease.txt"), words = "Lease agreement. The tenant is Åse Reed. Rent is 9,400 kronor a month.\n\nThe lease ends on 30 June 2027. No more than two cats."
+        try? Data(words.utf8).write(to: lease)
+        func fresh(_ pattern: String) -> URL? { (try? FileManager.default.contentsOfDirectory(at: root.appendingPathComponent("Results"), includingPropertiesForKeys: nil))?.first { $0.lastPathComponent.contains(pattern) } }
+        for tool in tools {
+            await open(window, tool.id, [lease])
+            let named = await sees(window, "Lease.txt"); check(named, "\(tool.name): takes a file")
+            if ["summarize", "ask-document"].contains(tool.id), let why = Writer.macProblem { let said = await sees(window, why); check(said, "\(tool.name): says why it can't run here"); continue }
+            switch tool.id {
+            case "summarize":
+                await press(window, tool.verb); let ok = await sees(window, "Written by a model", seconds: 25); check(ok && self.words(window).contains { $0.contains("9,400") }, "Summarize: a summary with the rent in it")
+                await press(window, "Save as text"); _ = await sees(window, "Show in Finder"); check(fresh("Lease summary") != nil, "Summarize: saved as text")
+            case "ask-document":
+                var left = window.contentView.map { [$0] } ?? [], field: NSTextField?
+                while let view = left.popLast() { if let f = view as? NSTextField, f.isEditable { field = f }; left += view.subviews }
+                if let field, window.makeFirstResponder(field), let typed = window.firstResponder as? NSTextView { typed.insertText("When does the lease end?", replacementRange: typed.selectedRange()) } else { check(false, "Ask a Document: no box for the question") }
+                await press(window, tool.verb); let ok = await sees(window, "From the text", seconds: 25); check(ok && self.words(window).contains { $0.contains("2027") }, "Ask a Document: an answer and where it came from")
+            case "translate":
+                await press(window, tool.verb); let ok = await sees(window, "Åse", seconds: 25), said = self.words(window); check(ok && said.contains { $0.contains("2027") && !$0.contains("The lease") }, "Translate: \(said.first { $0.contains("Åse") }?.prefix(90) ?? self.words(window).suffix(8).joined(separator: "|").prefix(300))")
+                await press(window, "Save as text"); _ = await sees(window, "Show in Finder"); check(fresh("Lease in") != nil, "Translate: saved as text")
+            default:
+                // Saved, not played: this shouldn't make a sound.
+                await press(window, "Save as sound"); _ = await sees(window, "Show in Finder", seconds: 25)
+                let long = if let sound = fresh("Lease.m4a") { (try? await AVURLAsset(url: sound).load(.duration).seconds) ?? 0 } else { 0.0 }
+                check(long > 4, "\(tool.name): \(long) s of speech saved")
+            }
+            photo(window, tool.id, pictures)
+        }
+        check((try? String(contentsOf: lease, encoding: .utf8)) == words, "Language tools: the original is unchanged")
+    }
+
     static func run(_ root: URL, pictures: URL?) async -> Int32 {
         let model = AppModel.shared
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -276,6 +310,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         }
         await mac(window, root, pictures)
         if ProcessInfo.processInfo.environment["PK_ONLY"].map({ only in only == "editors" || Tools.find(only)?.hasEditor == true }) ?? true { await editing(window, root, pictures) }
+        await language(window, root, pictures)
         model.openTool = nil; window.close()
         return failures == 0 ? 0 : 1
     }

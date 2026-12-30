@@ -11,7 +11,7 @@ public struct TextResult: Equatable, Sendable, Identifiable {
     public struct Change: Equatable, Sendable { public enum Kind: Sendable { case same, added, removed }; public let kind: Kind, text: String }
     public let title: String, text: String, style: Style
     public var id: String { title }
-    init(_ title: String, _ text: String, _ style: Style = .words) { self.title = title; self.text = text; self.style = style }
+    public init(_ title: String, _ text: String, _ style: Style = .words) { self.title = title; self.text = text; self.style = style }
 }
 
 /// Small tools that turn text into other text at once, on this Mac.
