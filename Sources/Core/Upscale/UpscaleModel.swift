@@ -80,7 +80,8 @@ extension UpscaleModel {
 
     /// The best model that fits this Mac and makes a 4K picture in under a minute.
     public static func recommended(for mac: Mac, pace: (UpscaleModel) -> Double = { _ in 1 }) -> UpscaleModel {
-        curated.dropFirst().first { $0.fits(mac) && $0.seconds(width: 3840, height: 2160, on: mac, pace: pace($0)) < 60 } ?? curated[0]
+        // One slow run on a busy Mac shouldn't move the badge. Being a good deal slower than expected should.
+        curated.dropFirst().first { let own = pace($0); return $0.fits(mac) && $0.seconds(width: 3840, height: 2160, on: mac, pace: own > 1.3 ? own : 1) < 60 } ?? curated[0]
     }
 }
 
