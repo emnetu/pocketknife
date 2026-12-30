@@ -14,7 +14,7 @@ Nothing here stops the build. Each item says what stays unproven until it's done
 - **Try the tools that need your eyes or voice.** Screenshot and Capture Text need Screen Recording permission, Record Audio needs the microphone, and Color Picker needs a click on the screen. Their engines pass with stand-ins.
 - **Apple Developer account**, to sign and notarize a download other people can open. The steps are in `docs/releasing.md`.
 - **Say when to release.** The GitHub repo is public since 30 December 2026. There's no download yet.
-- **Decide about the provider logos.** Anthropic's guidelines ask for approval to use Claude's logo. Deleting its file in `Resources/Logos` brings back the plain sparkle.
+- **Claude's logo.** It stays in the app and the pictures. Anthropic's guidelines ask for approval to use it, and that's still open.
 
 ## Phase 2
 
