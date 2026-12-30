@@ -312,3 +312,11 @@ It was a drawing over four rows of text, and the drawing said 88% on every Mac. 
 
 ## Organize My Mac gives the room to the trees
 A card said "click anything above" until something was picked. It now appears once something is, and until then changing the plan takes one line. A tree draws all its rows up to 400 of them. A lazy list guesses the height of rows it hasn't drawn, and jumping to a picked one left a gap.
+
+## Home opens on this Mac, and connecting an AI changes something
+Someone connected Claude, opened the app again and saw nothing new. It wasn't a bug: every open page notices at once, and a check now holds that. But the only thing on Home that said anything about the Mac was hidden until "Show My Latest Files" was pressed, and nothing said what connecting was for.
+- "Your Mac" comes first on Home: space that could go, old projects, what's slowing it down and what starts at login. All of it is worked out on this Mac, so it carries no logo and needs no AI. It says when it last looked, when it's looking, and when there's nothing to do.
+- What needs no permission shows at once. Files and projects wait for one yes, because macOS asks about each folder. Before that, Home claims nothing about files.
+- One action for a connected AI: Look Over My Mac. What's sent is written beside the button: names, folders, sizes and dates, names of programs, and how full the disk is. Nothing goes before the press. The answer is a list of numbers from what was sent, so it can't name a file, a size or a tool of its own, and each suggestion only opens a page.
+- Connecting ends on a page that says it worked and starts what the person came for. The window holds that sheet, because the button that opened it is gone once something is connected. Settings lists what the AI can do now, and each line goes there.
+- Projects are lilac and startup programs blue now. Next to each other on Home, three of the four tools were orange.

@@ -5,12 +5,13 @@ import SwiftUI
 
 /// What an AI does in each place it's used, and exactly what it's sent there.
 enum AIUse: String, CaseIterable, Identifiable {
-    case ask, freeUp = "free-up-space", slow = "slow-mac", organize = "organize-mac", rules, document = "summarize"
+    case overview = "home", ask, freeUp = "free-up-space", slow = "slow-mac", organize = "organize-mac", rules, document = "summarize"
     var id: String { rawValue }
     var tool: Tool? { Tools.find(rawValue) }
-    var name: String { self == .document ? "Summarize and Ask a Document" : tool?.name ?? "Ask" }
+    var name: String { self == .document ? "Summarize and Ask a Document" : self == .overview ? "Look Over Your Mac" : tool?.name ?? "Ask" }
     var offer: String {
         switch self {
+        case .overview: "Have an AI look over your Mac"
         case .ask, .document: "Ask for harder things"
         case .freeUp: "Let an AI choose what could go"
         case .slow: "Let an AI explain what’s running"
@@ -20,6 +21,7 @@ enum AIUse: String, CaseIterable, Identifiable {
     }
     var note: String {
         switch self {
+        case .overview: "It suggests what’s most worth doing first. Every suggestion opens a page where you decide."
         case .ask, .document: "A connected AI follows longer requests in your own words."
         case .freeUp: "You see every pick, and nothing moves until you say so."
         case .slow: "It says what each program is for. You decide what to quit."
@@ -27,8 +29,27 @@ enum AIUse: String, CaseIterable, Identifiable {
         case .organize: "It works out which folders belong together. You see it all before anything moves."
         }
     }
+    /// Said right after connecting, where someone came from.
+    func now(_ name: String) -> String {
+        switch self {
+        case .overview: "\(name) can look over what was found on this Mac and suggest what to do first."
+        case .ask, .document: "Ask for what you want in your own words, and \(name) works out the steps."
+        case .freeUp: "\(name) can pick from the list of old files. Nothing moves until you say so."
+        case .slow: "\(name) can explain each program on the list. You decide what to quit."
+        case .rules: "Say what a rule should do in your own words, and \(name) turns it into one."
+        case .organize: "\(name) can suggest which folders belong together. You see it all before anything moves."
+        }
+    }
+    /// The button that starts it.
+    var go: String { self == .overview ? "Look Over My Mac" : "Start" }
+    /// Goes to where it's used. Nothing is sent by that.
+    @MainActor func open(_ model: AppModel) {
+        model.letChoose = false
+        if self == .overview { model.attached = []; model.go(.home); model.showTool(nil) } else { model.showTool(tool ?? Tools.find("ask")) }
+    }
     var sends: String {
         switch self {
+        case .overview: "Names, folders, sizes and dates of what was found, names of programs, and how full the disk is. Never what’s in a file."
         case .ask: "Your words, and the names, kinds and sizes of files you attach."
         case .freeUp: "Names, folders, sizes and dates of up to 200 files."
         case .slow: "Names, commands, projects and load of programs. Passwords and keys are taken out first."
@@ -90,9 +111,20 @@ private struct AITile: View {
     }
 }
 
+/// The provider's logo on a tile, ticked.
+private struct Connected: View {
+    let name: String
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
+        shape.fill(Theme.raised).overlay { shape.strokeBorder(Theme.edge) }.overlay { ProviderMark(name: name, size: 30) }.frame(width: 54, height: 54).shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+            .overlay(alignment: .bottomTrailing) { Image(systemName: "checkmark.circle.fill").font(.system(size: 20)).symbolRenderingMode(.palette).foregroundStyle(.white, .green).offset(x: 7, y: 7) }.accessibilityHidden(true)
+    }
+}
+
 /// The AI page in Settings.
 struct AISettings: View {
     @ObservedObject var ai = AIModel.shared
+    @ObservedObject private var model = AppModel.shared
     /// What gets sent, feature by feature, for whoever wants to read it.
     @State var open = false
     @Environment(\.accessibilityReduceMotion) private var still
@@ -100,7 +132,7 @@ struct AISettings: View {
         Form {
             Section { ProviderRows() } header: {
                 VStack(spacing: 10) {
-                    AITile()
+                    if let provider = ai.provider { Connected(name: provider.name) } else { AITile() }
                     VStack(spacing: 4) {
                         Text(ai.provider.map { "\($0.name) is connected" } ?? "Connect an AI").font(.system(size: 20, weight: .bold)).foregroundStyle(.primary)
                         Text(ai.provider == nil ? "\(AppInfo.name) works without one." : "You’ll see its logo wherever something is sent to it.")
@@ -108,21 +140,35 @@ struct AISettings: View {
                     }
                 }.frame(maxWidth: 400).frame(maxWidth: .infinity).padding(.top, 6).padding(.bottom, 12).accessibilityElement(children: .combine)
             } footer: { Text("You sign in on the provider’s own page. \(AppInfo.name) never sees your password or a key.").font(.system(size: 11.5)).foregroundStyle(.secondary) }
+            if let provider = ai.provider {
+                Section("What \(provider.name) can do now") {
+                    ForEach([AIUse.overview, .freeUp, .ask]) { use in
+                        Button { use.open(model) } label: {
+                            HStack(spacing: 12) {
+                                icon(use).frame(width: 26)
+                                VStack(alignment: .leading, spacing: 2) { Text(use == .ask ? "Ask in your own words" : use.name).fontWeight(.medium); Text(use.now(provider.name)).font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                                Spacer(minLength: 0); Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary)
+                            }.padding(.vertical, 2).contentShape(.rect)
+                        }.buttonStyle(.plain).accessibilityLabel(use == .ask ? "Ask in your own words" : use.name).accessibilityHint(use.now(provider.name))
+                    }
+                }
+            }
             Section {
                 // The whole line opens it. A disclosure group only answers to its small arrow.
                 Button { withAnimation(still ? nil : Theme.quick) { open.toggle() } } label: {
                     HStack { Text("What gets sent"); Spacer(); Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary).rotationEffect(.degrees(open ? 90 : 0)) }.contentShape(.rect)
                 }.buttonStyle(.plain).accessibilityLabel("What gets sent").accessibilityValue(open ? "Open" : "Closed")
                 if open {
-                    ForEach(AIUse.allCases) { use in fact(use.name, use.sends) { if let tool = use.tool { ToolIcon(tool, size: 26) } } }
+                    ForEach(AIUse.allCases) { use in fact(use.name, use.sends) { icon(use) } }
                     fact("Everything else", "Nothing. No other tool sends anything to a provider.") { Image(systemName: "lock.fill").font(.system(size: 14)).foregroundStyle(.secondary) }
                 }
             }
         }
-        .formStyle(.grouped).frame(width: 540, height: open ? 720 : 470)
+        .formStyle(.grouped).frame(width: 540, height: open ? 760 : ai.provider == nil ? 470 : 680)
         .task { if ai.stand == nil, Finders.fixture == nil { await ai.refresh() } }
     }
 
+    @ViewBuilder private func icon(_ use: AIUse) -> some View { if let tool = use.tool { ToolIcon(tool, size: 26) } else if use == .overview { Image(systemName: "macbook").font(.system(size: 18)).foregroundStyle(.secondary) } }
     private func fact(_ title: String, _ text: String, @ViewBuilder _ icon: () -> some View) -> some View {
         HStack(spacing: 12) {
             icon().frame(width: 26).accessibilityHidden(true)
@@ -131,12 +177,39 @@ struct AISettings: View {
     }
 }
 
-/// Connecting without leaving the page where it's wanted. It closes by itself once one is connected.
+/// Connecting without leaving the page where it's wanted. Once one is connected it says so, and what to do with it.
 struct ConnectSheet: View {
     let use: AIUse
+    /// Starts what the person came for.
+    var then: (@MainActor () -> Void)?
+    @State var isDone = false
     @ObservedObject private var ai = AIModel.shared
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
+        Group { if isDone, let provider = ai.provider { done(provider) } else { choose } }.padding(24).frame(width: 500)
+            .task { if ai.stand == nil, Finders.fixture == nil { await ai.refresh() } }
+            .onChange(of: ai.connections) { withAnimation(still ? nil : Theme.quick) { isDone = true } }
+    }
+    private func done(_ provider: AIProvider) -> some View {
+        VStack(spacing: 18) {
+            VStack(spacing: 12) {
+                Connected(name: provider.name)
+                VStack(spacing: 4) {
+                    Text("\(provider.name) is connected").font(.system(size: 20, weight: .bold))
+                    Text(use.now(provider.name)).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                }.accessibilityElement(children: .combine)
+            }
+            // Pressing the button below sends it, so it's said once more.
+            if then != nil { line("paperplane", "What it’s sent", use.sends).frame(maxWidth: .infinity, alignment: .leading) }
+            HStack {
+                Spacer()
+                if let then { Button("Not Now") { dismiss() }.keyboardShortcut(.cancelAction); Button(use.go) { dismiss(); then() }.main().keyboardShortcut(.defaultAction) }
+                else { Button("Done") { dismiss() }.main().keyboardShortcut(.defaultAction) }
+            }.controlSize(.large)
+        }
+    }
+    private var choose: some View {
         VStack(spacing: 18) {
             VStack(spacing: 10) {
                 AITile()
@@ -153,9 +226,7 @@ struct ConnectSheet: View {
                 line("lock", "Your sign-in", "You sign in on the provider’s own page. \(AppInfo.name) never sees your password or a key.")
             }.frame(maxWidth: .infinity, alignment: .leading)
             HStack { Text("You can change this in Settings.").font(.system(size: 11.5)).foregroundStyle(.secondary); Spacer(); Button("Not Now") { dismiss() }.keyboardShortcut(.cancelAction).controlSize(.large) }
-        }.padding(24).frame(width: 500)
-        .task { if ai.stand == nil, Finders.fixture == nil { await ai.refresh() } }
-        .onChange(of: ai.connections) { dismiss() }
+        }
     }
     private func line(_ symbol: String, _ title: String, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -174,7 +245,8 @@ struct ConnectAI: View {
     var sparkle = false
     /// The menu bar panel closes when anything else opens, so from there it goes to Settings instead.
     var inSettings = false
-    @State private var shown = false
+    /// Starts what the person came for, from the sheet that says one is connected.
+    var then: (@MainActor () -> Void)?
     @Environment(\.openSettings) private var openSettings
     @AppStorage("settingsPage", store: Kept.store) private var page = "general"
     var body: some View {
@@ -184,10 +256,10 @@ struct ConnectAI: View {
             case .main: button { label }.main()
             case .pill: button { label.font(.system(size: 13, weight: .medium)).padding(.horizontal, 14).frame(height: 32).background(Theme.well, in: .capsule).contentShape(.capsule) }.buttonStyle(.plain)
             }
-        }.sheet(isPresented: $shown) { ConnectSheet(use: use) }
+        }
     }
     private func button(@ViewBuilder _ label: () -> some View) -> some View {
-        Button { if inSettings { page = "ai"; NSApp.activate(); openSettings() } else { shown = true } } label: { label() }.help("Connect Claude, ChatGPT or Copilot")
+        Button { if inSettings { page = "ai"; NSApp.activate(); openSettings() } else { AIModel.shared.offer = .init(use: use, then: then) } } label: { label() }.help("Connect Claude, ChatGPT or Copilot")
     }
     private var label: some View { HStack(spacing: 6) { if sparkle { Spark(size: 13).accessibilityHidden(true) }; Text(title) } }
 }

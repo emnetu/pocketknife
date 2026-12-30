@@ -397,7 +397,6 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
     /// Organize My Mac on a made-up home folder, with a stand-in for the AI: see it, change it, say yes, take it back.
     private static func organize(_ window: NSWindow, _ root: URL, _ pictures: URL?) async {
         guard ProcessInfo.processInfo.environment["PK_ONLY"].map({ $0 == "organize-mac" }) ?? true else { return }
-        final class Heard: @unchecked Sendable { private let lock = NSLock(); private var list: [AIPrompt] = []; func add(_ p: AIPrompt) { lock.withLock { list.append(p) } }; var all: [AIPrompt] { lock.withLock { list } } }
         let ai = AIModel.shared, organize = OrganizeModel.shared, stand = ai.stand, heard = Heard()
         guard let home = try? PretendHome.use(root.appendingPathComponent("Organize", isDirectory: true)) else { check(false, "Organize My Mac: no pretend home folder"); return }
         defer { ai.stand = stand; ai.alone = false; PretendHome.putBack() }
@@ -425,7 +424,6 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
     /// Rules on a made-up home folder: a sentence, the card, a new file, the notice, Undo, a question, pause and delete.
     private static func rules(_ window: NSWindow, _ root: URL, _ pictures: URL?) async {
         guard ProcessInfo.processInfo.environment["PK_ONLY"].map({ $0 == "rules" }) ?? true else { return }
-        final class Heard: @unchecked Sendable { private let lock = NSLock(); private var list: [AIPrompt] = []; func add(_ p: AIPrompt) { lock.withLock { list.append(p) } }; var all: [AIPrompt] { lock.withLock { list } } }
         let ai = AIModel.shared, rules = RulesModel.shared, notice = RuleNotice.shared, stand = ai.stand, heard = Heard()
         guard let (home, bin) = try? await PretendRules.use(root.appendingPathComponent("Rules", isDirectory: true)) else { check(false, "Rules: no pretend home folder"); return }
         rules.tell = { notice.show($0) }; notice.lasts = 4; window.setContentSize(.init(width: 1060, height: 1100))
@@ -689,6 +687,43 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
             check(bottom >= 70, "Sidebar: the list stops above Settings and the free space, at \(Int(size.height)) (\(Int(bottom)))")
         }
     }
+    private final class Heard: @unchecked Sendable { private let lock = NSLock(); private var list: [AIPrompt] = []; func add(_ p: AIPrompt) { lock.withLock { list.append(p) } }; var all: [AIPrompt] { lock.withLock { list } } }
+    /// Connecting in Settings with other pages already open, the way a person does it. Every one of them has to notice, with nothing reopened.
+    private static func reaches(_ window: NSWindow) async {
+        let ai = AIModel.shared, plan = FreeUpPlan(target: .max, picked: Fixtures.picked, others: Fixtures.others, by: nil); CleanUp.shared.free.state = .ready(FreeUpModel.review(plan), ""); Fixtures.slow(.memory)
+        defer { SlowModel.shared.unstage(); CleanUp.shared.free.state = .idle; ai.disconnect() }
+        let settings = CheckWindow(contentRect: .init(x: 0, y: 0, width: 540, height: 760), styleMask: [.titled], backing: .buffered, defer: false); settings.isReleasedWhenClosed = false
+        settings.contentView = CheckHost(rootView: AnyView(AISettings())); settings.orderBack(nil); defer { settings.orderOut(nil) }
+        for (id, before, after) in [("", "Have an AI look over your Mac", "Let Claude look over your Mac"), ("free-up-space", "Let AI Choose…", "Let Claude Choose"), ("slow-mac", "Let AI Explain…", "Let Claude Explain"), ("organize-mac", "Connect AI for Better Suggestions…", "Suggest with Claude"), ("ask", "Connect AI…", ""), ("rules", "Connect AI to Say It Any Way You Like…", "")] {
+            await open(window, id); let name = id.isEmpty ? "Home" : id
+            let offers = await sees(window, before); await press(settings, "Use Claude")
+            let gone = await waitFor(4) { !words(window).contains { $0.contains(before) } }, shows = after.isEmpty ? true : await sees(window, after, seconds: 4)
+            check(offers && gone && shows, "Connecting in Settings reaches \(name) while it’s open")
+            await press(settings, "Disconnect"); let back = await sees(window, before, seconds: 4); check(back, "Disconnecting reaches \(name) while it’s open")
+        }
+        await press(settings, "Use Claude"); let next = await sees(settings, "What Claude can do now"); check(next, "Settings: says what Claude can do now")
+        await open(window, "rules"); let show = AppModel.shared.showTool; AppModel.shared.showTool = { AppModel.shared.openTool = $0 }; await press(settings, "Look Over Your Mac"); let there = await sees(window, "Let Claude look over your Mac"); check(there, "Settings: leads straight to it"); AppModel.shared.showTool = show
+    }
+    /// Home with made-up findings and a stand-in for the AI.
+    private static func home(_ window: NSWindow) async {
+        let ai = AIModel.shared, found = Findings.shared, model = AppModel.shared, heard = Heard(), stand = ai.stand; ai.stand = nil
+        defer { ai.stand = stand; found.unstage(); SlowModel.shared.unstage(); CleanUp.shared.free.state = .idle; CleanUp.shared.projects.state = .idle; CleanUp.shared.projects.list = .init(); CleanUp.shared.projects.settle(); model.openTool = nil }
+        // Without the folder it would look as if macOS had said no.
+        if let root = Finders.fixture { try? FileManager.default.createDirectory(at: root.appendingPathComponent("Desktop"), withIntermediateDirectories: true) }
+        Fixtures.findings(); model.go(.home); await open(window, "")
+        for text in ["could go, in 3 files", "Memory is running low", "5 old projects", "5 set to start at login"] { let seen = await sees(window, text); check(seen, "Home, with no AI: \(text)") }
+        check(!words(window).contains { $0.contains("by Claude") }, "Home, with no AI: nobody else gets the credit")
+        ai.stand = MockProvider { heard.add($0); return #"{"suggestions":[{"title":"Clear the biggest installer","why":"It can be downloaded again.","things":[0]},{"title":"Made up","why":"It isn’t there.","things":[999]}]}"# }
+        let says = await sees(window, AIUse.overview.sends); try? await Task.sleep(for: .milliseconds(600)); check(says && heard.all.isEmpty, "Look Over My Mac: says what’s sent, and sends nothing before the press")
+        await press(window, "Look Over My Mac"); let came = await sees(window, "Clear the biggest installer"), by = await sees(window, "Suggested by Claude")
+        check(came && by && !words(window).contains { $0.contains("Made up") }, "Look Over My Mac: suggestions come back, and only about what was found")
+        check(heard.all.count == 1 && heard.all[0].data.contains("harbour-shop") && !heard.all[0].data.contains(NSHomeDirectory()) && !heard.all[0].data.contains("command"), "Look Over My Mac: names went out, once, without the home folder’s name or a command line")
+        await press(window, "Clear the biggest installer"); let opened = await waitFor { model.openTool?.id == "free-up-space" }; check(opened, "Look Over My Mac: a suggestion opens its tool")
+        model.openTool = nil; ai.stand = MockProvider { _ in "Sure! Here are some ideas." }; found.forget(); await open(window, ""); await press(window, "Look Over My Mac"); let again = await sees(window, "Try Again"); check(again, "Look Over My Mac: an answer that makes no sense is said so, and can be tried again")
+        // Nothing found, and nothing allowed yet.
+        ai.stand = nil; found.forget(); CleanUp.shared.free.state = .nothing; CleanUp.shared.projects.list = .init(); CleanUp.shared.projects.settle(); Fixtures.slow(.calm); let calm = await sees(window, "Nothing big to clear"), idle = await sees(window, "Nothing is slowing your Mac down"); check(calm && idle, "Home: says so when nothing was found")
+        Recents.shared.access = .unasked; let asks = await sees(window, "Look Through My Files"), claims = words(window).contains { $0.contains("Nothing big to clear") }; check(asks && !claims, "Home: before it may look at files it asks, and claims nothing"); Recents.shared.access = .allowed
+    }
     /// Connecting an AI from the pages that use one. The providers' states are made up here, and nothing is signed in to.
     private static func connecting(_ window: NSWindow, _ pictures: URL?) async {
         guard ProcessInfo.processInfo.environment["PK_ONLY"].map({ $0 == "connect" }) ?? true, Finders.fixture != nil else { return }
@@ -698,8 +733,9 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         let there = await sees(window, "Settings"); check(there, "Settings is in the sidebar")
         for (id, button, title) in [("organize-mac", "Connect AI for Better Suggestions…", "Get better suggestions"), ("ask", "Connect AI…", "Ask for harder things"), ("free-up-space", "Let AI Choose…", "Let an AI choose")] {
             guard let use = AIUse(rawValue: id) else { continue }
+            // Before the page opens, or it starts a look of its own that ends after this.
+            if id == "free-up-space" { let plan = FreeUpPlan(target: .max, picked: Fixtures.picked, others: Fixtures.others, by: nil); CleanUp.shared.free.state = .ready(FreeUpModel.review(plan), "") }
             await open(window, id)
-            if id == "free-up-space" { let plan = FreeUpPlan(target: .max, picked: Fixtures.picked, others: Fixtures.others, by: nil); CleanUp.shared.free.state = .ready(FreeUpModel.review(plan), ""); _ = await sees(window, "Move to Trash") }
             guard await press(window, button) else { continue }
             let up = await waitFor { window.attachedSheet != nil }; guard up, let sheet = window.attachedSheet else { check(false, "Connect, \(id): a sheet opens"); continue }
             let says = await sees(sheet, title), sent = await sees(sheet, use.sends); check(says && sent, "Connect, \(id): says what it’s for and what it’s sent"); photo(sheet, "connect-\(id)", pictures)
@@ -707,6 +743,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         }
         await open(window, "organize-mac"); await press(window, "Connect AI for Better Suggestions…"); _ = await waitFor { window.attachedSheet != nil }
         if let sheet = window.attachedSheet { await press(sheet, "Use Claude") }
+        if let sheet = window.attachedSheet { let said = await sees(sheet, "Claude is connected"); check(said, "Connect: says it worked, and what’s possible now"); photo(sheet, "connect-done", pictures); await press(sheet, "Done") }
         let closed = await waitFor { window.attachedSheet == nil }, ready = await sees(window, "Suggest with Claude"); check(closed && ready && ai.provider?.id == "claude", "Connect: one press connects, and the page is ready to use it")
         // Something leaves the Mac only through a provider, so only that is ever marked.
         ai.stand = MockProvider { _ in "" }; Fixtures.slow(.memory); await open(window, "slow-mac"); let offered = await sees(window, "Let Claude Explain"), early = words(window).contains { $0.contains("by Claude") }; check(offered && !early, "Marks: Claude is offered, and gets no credit for what rules on this Mac picked")
@@ -715,6 +752,10 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         window.contentView = CheckHost(rootView: AnyView(AISettings())); let on = await sees(window, "Claude is connected"); check(on, "Settings: says who is connected")
         let folded = !words(window).contains { $0.contains("No other tool sends anything") }; await press(window, "What gets sent"); let told = await sees(window, "No other tool sends anything"); check(folded && told, "Settings: what gets sent is one line, and opens to say it all")
         await press(window, "Disconnect"); let off = await sees(window, "Connect an AI"); check(off && ai.provider == nil, "Settings: Disconnect disconnects")
+        // From Home the sheet leads straight into it.
+        Fixtures.findings(); AppModel.shared.go(.home); await open(window, ""); await press(window, "Connect AI…"); _ = await waitFor { window.attachedSheet != nil }
+        if let sheet = window.attachedSheet { await press(sheet, "Use Claude"); let offers = await sees(sheet, "Look Over My Mac"), sent = await sees(sheet, AIUse.overview.sends); check(offers && sent, "Connect, from Home: offers to start, and says what’s sent"); await press(sheet, "Not Now"); _ = await waitFor { window.attachedSheet == nil } } else { check(false, "Connect, from Home: a sheet opens") }
+        ai.disconnect(); await home(window); await reaches(window)
         AppModel.shared.openTool = nil
     }
 

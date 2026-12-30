@@ -24,9 +24,9 @@ struct HomeView: View {
                 Notice()
                 if !model.attached.isEmpty { InHand().id(model.attached) }
                 else {
+                    YourMac(found: .shared)
                     latest
                     if !steps.isEmpty { StepRow(steps: steps) }
-                    if recents.access == .allowed { ThisMac(recents: recents) }
                     if !results.isEmpty { shelf }
                     VStack(alignment: .leading, spacing: 12) {
                         Text(model.favourites.used ? "Tools you use" : "Good to start with").font(Theme.Text.heading)
@@ -58,7 +58,7 @@ struct HomeView: View {
                     if recents.items.count > 1 { LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) { ForEach(recents.items.dropFirst().prefix(4)) { Latest(item: $0, card: card($0)) } } }
                 }.fixedSize(horizontal: false, vertical: true)
             case .allowed: Invitation(title: "Drop anything here", note: "New screenshots and downloads will show up in this spot, ready to work on.")
-            case .unasked: Invitation(title: "Your newest screenshot, download and recording, ready to work on", note: "macOS will ask about your Desktop and Downloads. Nothing leaves this Mac.", button: "Show My Latest Files") { recents.allow() }
+            case .unasked: Invitation(title: "See your newest files, old projects and what could go", note: "macOS will ask about your folders. Looking happens on this Mac, and nothing leaves it.", button: "Look Through My Files") { Findings.shared.begin() }
             case .refused: Invitation(title: "Drop a file anywhere in this window", note: "Let \(AppInfo.name) see your Desktop and Downloads, and your latest files wait for you here.", button: "Open System Settings") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders")!) }
             }
         }
@@ -125,63 +125,6 @@ private struct Invitation: View {
             Spacer(minLength: 0)
         }.padding(.vertical, 26).padding(.horizontal, 32).card(20).onHover { over = $0 }
     }
-}
-
-/// Room worth getting back, when there is some. Nothing is said about small amounts.
-private struct ThisMac: View {
-    @ObservedObject var recents: Recents
-    @ObservedObject private var free = CleanUp.shared.free
-    private let much: Int64 = 1_000_000_000
-    var body: some View {
-        Group {
-            if case .ready(let review, _) = free.state { Found(review: review, much: much) }
-            else if recents.stale.size > much { Room(bytes: recents.stale.size, words: "in \(recents.stale.count.of("download")) from over 3 months ago", files: recents.biggest, tool: "free-up-space") }
-            else if recents.screenshots.size > much { Room(bytes: recents.screenshots.size, words: "in \(recents.screenshots.count.of("screenshot"))", files: [], tool: "screenshot-sweep") }
-        }.onAppear { free.startAgain() }
-    }
-    /// The number Clean Up opens with.
-    private struct Found: View {
-        @ObservedObject var review: Review
-        let much: Int64
-        var body: some View {
-            let sure = review.total > much
-            if sure || review.all > much {
-                Room(bytes: sure ? review.total : review.all, words: sure ? review.isAsSuggested ? "could go, in \(review.picked.count.of("file")) you can get back" : "picked, in \(review.picked.count.of("file"))" : "to look through, in \(review.count.of("old file"))",
-                     files: (sure ? review.picked : review.visible.flatMap(\.items).map(\.file)).sorted { $0.size > $1.size }.prefix(3).map(\.url), tool: "free-up-space")
-            }
-        }
-    }
-}
-private struct Room: View {
-    let bytes: Int64, words: String, files: [URL], tool: String
-    @ObservedObject private var ai = AIModel.shared
-    @EnvironmentObject var model: AppModel
-    @State private var over = false
-    @Environment(\.accessibilityReduceMotion) private var still
-    var body: some View {
-        let open = { model.letChoose = false; model.openTool = Tools.find(tool) }
-        HStack(spacing: 10) {
-            Button(action: open) {
-                HStack(spacing: 20) {
-                    if files.isEmpty { ToolScene(tool: Tools.find(tool)!, on: over).frame(width: 128, height: 80).background(Theme.pair(0xFFFFFF, 0x242427)).clipShape(.rect(cornerRadius: 11, style: .continuous)) }
-                    else {
-                        // The files themselves, biggest in front.
-                        ZStack { ForEach(Array(files.enumerated().reversed()), id: \.element) { i, url in Thumbnail(url: url, size: 60).frame(width: 64, height: 64).rotationEffect(.degrees([0.0, 9, -9][i] * (over ? 1.4 : 1))).offset(x: [0.0, 32, -32][i] * (over ? 1.12 : 1), y: i == 0 ? 0 : 5) } }.frame(width: 136, height: 80)
-                    }
-                    VStack(alignment: .leading, spacing: 1) { Amount(bytes: bytes, font: .system(size: 30, weight: .bold, design: .rounded)); Text(words).foregroundStyle(.secondary).lineLimit(1) }
-                    Spacer(minLength: 0)
-                }.contentShape(.rect)
-            }.buttonStyle(.plain).accessibilityElement(children: .combine)
-            // The amount comes from sizes and dates on this Mac. The sparkle is for the part an AI does: deciding what to remove.
-            // Apple's own model isn't offered here. Given a made-up list, it ticked a wedding film or a family backup most times it was asked.
-            if tool == "free-up-space" {
-                if let provider = ai.provider { Button { model.letChoose = true; model.openTool = Tools.find("free-up-space") } label: { pill("Let \(provider.name) Choose", provider) }.buttonStyle(.plain).help("Sends the names, folders, sizes and dates of up to 200 files to \(provider.name), and nothing inside them.") }
-                else { ConnectAI(title: "Let AI Choose…", use: .freeUp, look: .pill, sparkle: true) }
-            }
-            Button(action: open) { pill("See What Could Go") }.buttonStyle(.plain)
-        }.fixedSize(horizontal: false, vertical: true).padding(12).padding(.trailing, 6).card(over: over).onHover { over = $0 }.animation(still ? nil : Theme.quick, value: over)
-    }
-    private func pill(_ title: String, _ provider: AIProvider? = nil) -> some View { Group { if let provider { AILabel(title, provider) } else { Text(title) } }.font(.system(size: 13, weight: .medium)).padding(.horizontal, 14).frame(height: 32).background(Theme.well, in: .capsule).contentShape(.capsule) }
 }
 
 /// A picture, a page and a film folded together like the blades of a knife. They swing open under the pointer.

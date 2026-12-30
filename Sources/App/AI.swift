@@ -27,7 +27,10 @@ import SwiftUI
             for await (id, status) in group { statuses[id] = status }
         }
     }
-    /// Goes up each time one is connected, so whatever asked for it can close.
+    /// Someone asked to connect one from a page. The window shows the sheet, because the button that asked goes as soon as one is connected.
+    struct Offer: Identifiable { let id = UUID(); let use: AIUse; let then: (@MainActor () -> Void)? }
+    @Published var offer: Offer?
+    /// Goes up each time one is connected, so the sheet that asked for it can say so.
     @Published private(set) var connections = 0
     func use(_ provider: AIProvider) { chosen = provider.id; connections += 1 }
     func disconnect() { chosen = "" }

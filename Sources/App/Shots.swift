@@ -54,8 +54,19 @@ import SwiftUI
             NSApp.appearance = NSAppearance(named: appearance); window.appearance = NSApp.appearance; await settle(0.3)
             func take(_ name: String, _ set: () -> Void, wait: Double = 0.7) async { guard name.hasPrefix(only) else { return }; set(); await settle(wait); shoot(window, "\(name)-\(look)", folder) }
             await take("home", { Recents.shared.refresh(); model.go(.home) }, wait: 2)
-            // The pretend Mac's downloads are tiny, so the picture is given an ordinary Mac's.
-            if "home-room".hasPrefix(only) { let free = CleanUp.shared.free, plan = FreeUpPlan(target: .max, picked: Fixtures.picked, others: Fixtures.others, by: nil); free.state = .ready(FreeUpModel.review(plan), FreeUpModel.note(plan)); await take("home-room", { model.go(.home) }); AIModel.shared.stand = MockProvider { _ in "" }; await take("home-room-ai", { model.go(.activity); model.go(.home) }); AIModel.shared.stand = nil; free.state = .idle }
+            // The pretend Mac's own findings are tiny, and a real one's are private, so these are made up.
+            if "home-mac".hasPrefix(only) || only.hasPrefix("home-mac") {
+                let ai = AIModel.shared, found = Findings.shared, clean = CleanUp.shared, provider = MockProvider { _ in "" }
+                func set(_ change: @escaping () -> Void = {}) -> () -> Void { { model.go(.activity); Fixtures.findings(); change(); model.go(.home) } }
+                await take("home-mac", set()); await take("home-mac-ai", set { ai.stand = provider })
+                await take("home-mac-asking", set { found.stage(startup: Fixtures.startup, asking: "Claude") }); await take("home-mac-advice", set { found.stage(startup: Fixtures.startup, advice: Fixtures.advice) })
+                await take("home-mac-looking", set { clean.free.state = .looking; clean.projects.state = .looking(0, of: 0) })
+                let size = window.frame.size; window.setContentSize(.init(width: 860, height: 560)); await take("home-mac-small", set()); window.setFrame(.init(origin: window.frame.origin, size: size), display: true)
+                ai.stand = nil
+                await take("home-mac-calm", set { Fixtures.slow(.calm); clean.free.state = .nothing; clean.projects.list = .init(); clean.projects.settle(); found.stage(startup: []) })
+                await take("home-mac-first", set { Recents.shared.access = .unasked; clean.free.state = .idle; clean.projects.state = .idle })
+                Recents.shared.access = .allowed; found.unstage(); SlowModel.shared.unstage(); clean.free.state = .idle; clean.projects.state = .idle; clean.projects.list = .init(); clean.projects.settle()
+            }
             for (name, state) in [("home-first", Recents.Access.unasked), ("home-refused", .refused)] { await take(name, { model.go(.home); Recents.shared.access = state }) }
             Recents.shared.access = .allowed
             if only.hasPrefix("steps"), let root = Finders.fixture {
@@ -241,10 +252,10 @@ import SwiftUI
                 staged.frame = host.frame; staged.sizingOptions = []; staged.sceneBridgingOptions = [.toolbars, .title]; model.openTool = id.flatMap(Tools.find); let stage = Self.stage(staged); await settle(1.2); if stage.frame.height > 760 { print("\(name) grew the window to \(stage.frame.size)") }
                 shoot(stage, "\(name)-\(look)", folder); stage.orderOut(nil); model.openTool = nil
             }
-            for (name, view) in [("settings-general", AnyView(SettingsView())), ("settings-ai", AnyView(AISettings())), ("settings-ai-on", AnyView(AISettings())), ("settings-ai-open", AnyView(AISettings(open: true))), ("connect", AnyView(ConnectSheet(use: .freeUp))), ("connect-organize", AnyView(ConnectSheet(use: .organize))), ("confirm", Fixtures.confirm), ("confirm-only", Fixtures.confirmOnly), ("size-target", Fixtures.sizes)] where name.hasPrefix(only) {
+            for (name, view) in [("settings-general", AnyView(SettingsView())), ("settings-ai", AnyView(AISettings())), ("settings-ai-on", AnyView(AISettings())), ("settings-ai-open", AnyView(AISettings(open: true))), ("connect", AnyView(ConnectSheet(use: .freeUp))), ("connect-organize", AnyView(ConnectSheet(use: .organize))), ("connect-done", AnyView(ConnectSheet(use: .overview, then: {}, isDone: true))), ("confirm", Fixtures.confirm), ("confirm-only", Fixtures.confirmOnly), ("size-target", Fixtures.sizes)] where name.hasPrefix(only) {
                 let stood = AIModel.shared.stand; AIModel.shared.stand = Finders.fixture == nil ? MockProvider { _ in "" } : nil; AIModel.shared.statuses = ["claude": .signedIn(as: nil), "chatgpt": .signedOut, "copilot": .missing]
                 // With made-up files the choice is made up too, so these can show it both ways.
-                if Finders.fixture != nil { if name.hasPrefix("settings-ai-o") { AIModel.shared.use(Providers.all[0]) } else { AIModel.shared.disconnect() } }
+                if Finders.fixture != nil { if name.hasPrefix("settings-ai-o") || name == "connect-done" { AIModel.shared.use(Providers.all[0]) } else { AIModel.shared.disconnect() } }
                 let small = NSHostingView(rootView: view.environmentObject(model).environment(\.controlActiveState, .key)), box = Aside(contentRect: .init(origin: .zero, size: small.fittingSize), styleMask: [.titled, .closable], backing: .buffered, defer: false)
                 box.appearance = NSApp.appearance; box.contentView = small; box.title = name.hasPrefix("confirm") || name.hasPrefix("connect") || name == "size-target" ? "" : "Settings"; box.setFrameOrigin(.init(x: -4000, y: 100)); box.orderFrontRegardless(); await settle(0.8)
                 shoot(box, "\(name)-\(look)", folder); box.orderOut(nil); AIModel.shared.stand = stood
@@ -336,6 +347,18 @@ static let picked = [("Downloads/Installer 4.2.dmg", 8_400.0, 240.0, "An install
     static var confirmOnly: AnyView { let c = Cleanup(); c.ask(chosen.map(\.file), onlyCopies: Set(chosen.filter { !$0.sure }.map(\.id))); return AnyView(ConfirmRemoval(cleanup: c)) }
     static var confirm: AnyView { let c = Cleanup(); c.ask(picked.map(\.file)); return AnyView(ConfirmRemoval(cleanup: c)) }
 
+    /// A Mac with something of everything to do.
+    @MainActor static func findings() {
+        let clean = CleanUp.shared, plan = FreeUpPlan(target: .max, picked: picked, others: others, by: nil); slow(.memory)
+        clean.free.state = .ready(FreeUpModel.review(plan), FreeUpModel.note(plan)); clean.projects.list = oldProjects.list; clean.projects.settle(); clean.projects.state = .ready
+        Recents.shared.access = .allowed; Findings.shared.stage(startup: startup)
+    }
+    static let startup = ["com.example.updater", "com.example.sync", "com.example.player.helper", "com.example.printer", "com.example.notes"].map { MacThing(kind: .startup, name: $0) }
+    static var advice: MacAdvice {
+        let old = oldProjects.list.projects.prefix(3).map { MacThing($0) }, big = picked.sorted { $0.file.size > $1.file.size }.prefix(2).map { MacThing($0.file, note: $0.reason) }, left = SlowModel.shared.list.filter { $0.group == .leftover }.compactMap { MacThing($0) }
+        return .init(by: "Claude", suggestions: [.init(title: "Clear two installers you’ve already used", why: "Both can be downloaded again from their makers.", things: Array(big)), .init(title: "Archive three projects you’ve finished with", why: "Nobody has changed them in over nine months.", things: Array(old)),
+                                                  .init(title: "Quit what closed projects left running", why: "They’re using memory and nothing needs them.", things: left), .init(title: "Stop the updater from starting at login", why: "Its app can check for updates when you open it.", things: [startup[0]])])
+    }
     /// Made-up old projects: three to put away, one that just arrived and one that has to stay.
     static var oldProjects: ProjectsModel {
         func one(_ path: String, _ kind: Project.Kind, _ size: Int64, _ again: Int64, _ days: Double, hold: String? = nil, caution: String? = nil) -> OldProject {

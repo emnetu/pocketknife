@@ -62,6 +62,8 @@ import UniformTypeIdentifiers
     }
     func look(in folder: URL) {
         guard !isBusy else { return }
+        // From then on Home keeps the count.
+        if folder.standardizedFileURL == Findings.home.standardizedFileURL { Kept.store.set(true, forKey: "projectsLooked") }
         task?.cancel(); refresh(); outcome = nil; opened = nil; isShowingKept = false; state = .looking(0, of: 0)
         task = Task {
             do {

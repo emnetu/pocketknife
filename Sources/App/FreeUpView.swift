@@ -29,8 +29,6 @@ import SwiftUI
             catch { state = .failed(error.localizedDescription) }
         }
     }
-    /// Home shows the same number this opens with, but only looks once someone has looked here themselves.
-    func startAgain() { if case .idle = state, Kept.store.bool(forKey: "cleanUpLooked"), Recents.shared.access == .allowed { start() } }
     /// Only when someone asks for it.
     func choose(with provider: AIProvider, from review: Review) {
         let target = review.total > 0 ? review.total : review.all / 2

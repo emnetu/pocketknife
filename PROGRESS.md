@@ -187,4 +187,5 @@ All of them work on files they make themselves, in a folder that must not exist 
 - One archiving test, `aStopNeverEndsHalfWay`, failed once in two runs: it times its stops with a clock, and on a busy Mac every run can finish before its stop.
 - Never run two click-throughs at once. Both send files with the same names to the Trash, and macOS then gives the wrong place about one time in ten. Undo notices and leaves the file in the Trash.
 - If macOS ever moves a file to the Trash without saying where (0 of 1,800 tries), the result doesn't mention that file. `Remover.trash` and `Uninstaller.trash` should say so.
+- Your Mac on Home and Look Over My Mac were checked with made-up findings and a stand-in for the AI. Neither has been seen with a real Mac's files or a real provider's answer, and the startup count takes in programs macOS may not really start.
 - Not clicked by a test: the Services menu, the keyboard shortcut, drag and drop, and the sign-in buttons.
