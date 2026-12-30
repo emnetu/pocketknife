@@ -17,6 +17,7 @@ struct WindowView: View {
             case let tool? where tool.id == "ask": AskView()
             case let tool? where tool.id == "free-up-space": FreeUpView(tool: tool)
             case let tool? where tool.id == "screenshot-sweep": SweepView(tool: tool)
+            case let tool? where tool.engine == .panel || tool.panel != nil: DeveloperView(tool: tool)
             case let tool? where tool.engine == .text: TextToolView(tool: tool).id(tool.id)
             case let tool? where tool.engine == .mac: MacToolView(tool: tool).id(tool.id)
             case let tool? where tool.engine == .own: CaptureToolView(tool: tool).id(tool.id)

@@ -122,7 +122,7 @@ import Testing
         #expect(try one("lorem-ipsum")["Text"]!.components(separatedBy: "\n\n").count == 3)
     }
     @Test func everyTextToolRunsAndEmptyIsQuiet() throws {
-        for tool in Tools.ready where tool.engine == .text {
+        for tool in Tools.working where tool.engine == .text {
             let boxes = TextTools.boxes(tool.id), empty = try TextTools.run(tool.id, boxes.map { _ in "" }, tool.defaults)
             #expect(empty.isEmpty == !boxes.isEmpty, "\(tool.id)")
         }

@@ -9,7 +9,7 @@ public enum ToolCategory: String, CaseIterable, Codable, Sendable {
 public struct Tool: Identifiable, Sendable {
     public enum Place: Sendable { case finder, menuBar, window }
     public enum Status: Sendable { case ready, building }
-    public enum Engine: String, Sendable { case apple, ffmpeg, disk, ai, recorder, text, mac, language, own }
+    public enum Engine: String, Sendable { case apple, ffmpeg, disk, ai, recorder, text, mac, language, own, panel }
 
     public let id: String, name: String, summary: String
     public let category: ToolCategory
@@ -37,6 +37,8 @@ public struct Tool: Identifiable, Sendable {
     public var runsInQueue: Bool { (engine == .apple || engine == .ffmpeg) && !needsWords }
     /// It can't start until something has been typed, such as a password.
     public var needsWords: Bool { hasEditor || settings.contains { if case .words = $0.control { $0.initial == .text("") } else { false } } }
+    /// The tool this one is a tab of. The app shows, counts and browses the panel, and search still finds the tab.
+    public var panel: String? { category == .developer && engine != .panel ? "developer" : nil }
     /// It has an editor of its own in the window, such as Trim.
     public var hasEditor: Bool { settings.contains { $0.control == .edits } }
 
@@ -135,7 +137,6 @@ public enum Tools {
         tool("download-video", "Download Video", "From a link, onto your Mac", .video, [], .own, [.menuBar, .window], verb: "Download", .ready),
         tool("media-info", "Media Info", "Size, length and what's inside", .video, [.video, .audio, .image], .own, everywhere, verb: "Look", .ready),
         tool("web-to-pdf", "Web Page to PDF", "Keep a page as it looks today", .docs, [], .own, [.menuBar, .window], verb: "Save", .ready),
-        tool("coordinate-picker", "Coordinate Picker", "Where something is on screen, and how big", .developer, [], .own, [.menuBar, .window], verb: "Pick", .ready),
         tool("batch-rename", "Batch Rename", "New names for many files, seen before they change", .files, Set(FileKind.allCases), .disk, everywhere, verb: "Rename", .ready),
         tool("organize-downloads", "Organize Downloads", "Loose files into tidy folders", .files, [.folder], .disk, [.menuBar, .window], verb: "Look", .ready),
         tool("zip", "Zip", "One file, easy to send", .files, Set(FileKind.allCases).subtracting([.archive]), .apple, everywhere, joins: true, verb: "Zip", .ready),
@@ -152,6 +153,7 @@ public enum Tools {
         tool("text-to-speech", "Text to Speech", "Hear it, or save it as sound", .text, [.document, .pdf], .language, [.menuBar, .window], verb: "Read out", .ready),
         tool("word-counter", "Word Counter", "Words, sentences and time to read", .text, [.document, .pdf], .text, [.menuBar, .window], verb: "Count", .ready),
         tool("case-converter", "Case Converter", "Title, sentence, camel, snake and more", .text, [], .text, [.menuBar, .window], verb: "Convert", .ready),
+        tool("developer", "Developer", "JSON, hashes, tokens, patterns and more, side by side", .developer, Set(FileKind.allCases).subtracting([.folder]), .panel, [.menuBar, .window], verb: "Open", .ready),
         tool("json-formatter", "JSON Formatter", "Tidy it up, or find the mistake", .developer, [], .text, [.menuBar, .window],
              [choice("indent", "Indent", ["2": "2 spaces", "4": "4 spaces", "tab": "Tabs", "none": "One line"]), Setting("sort", "Sort names", .toggle, initial: .flag(false))], verb: "Format", .ready),
         tool("csv-json", "CSV and JSON", "Turn either into the other", .developer, [], .text, [.menuBar, .window], verb: "Convert", .ready),
@@ -167,6 +169,7 @@ public enum Tools {
         tool("diff-checker", "Diff Checker", "What changed between two texts", .developer, [], .text, [.menuBar, .window], verb: "Compare", .ready),
         tool("regex-tester", "Regex Tester", "Try a pattern on real text", .developer, [], .text, [.menuBar, .window],
              [Setting("case", "Ignore capitals", .toggle, initial: .flag(false)), Setting("lines", "^ and $ match each line", .toggle, initial: .flag(false))], verb: "Test", .ready),
+        tool("coordinate-picker", "Coordinate Picker", "Where something is on screen, and how big", .developer, [], .own, [.menuBar, .window], verb: "Pick", .ready),
         tool("clean-links", "Clean Links", "Remove tracking from web addresses", .developer, [], .text, [.menuBar, .window], verb: "Clean", .ready),
         tool("unicode-inspector", "Unicode Inspector", "Find hidden and odd characters", .developer, [], .text, [.menuBar, .window], verb: "Inspect", .ready),
         tool("lorem-ipsum", "Lorem Ipsum", "Filler text", .developer, [], .text, [.menuBar, .window],
@@ -190,9 +193,13 @@ public enum Tools {
         tool("reset-permissions", "Reset Permissions", "Make an app ask again", .mac, [], .mac, [.menuBar, .window], verb: "Reset", .ready),
     ]
 
-    public static let ready = all.filter { $0.status == .ready }
+    /// What the app shows and counts: finished tools, with a panel counted once however many tabs it has.
+    public static let ready = all.filter { $0.status == .ready && $0.panel == nil }
+    /// Everything finished that does a job itself, tabs included.
+    public static let working = all.filter { $0.status == .ready && $0.engine != .panel }
+    public static func tabs(of panel: String) -> [Tool] { working.filter { $0.panel == panel } }
     /// Only finished tools can be looked up, so an unfinished one can't be started by a menu or by the AI.
-    public static func find(_ id: String) -> Tool? { ready.first { $0.id == id } }
+    public static func find(_ id: String) -> Tool? { all.first { $0.id == id && $0.status == .ready } }
 
     /// The tool that turns this kind of file into other formats.
     public static func converter(for kind: FileKind) -> Tool? {

@@ -32,6 +32,14 @@ private func urls(_ names: String...) -> [URL] { names.map { URL(fileURLWithPath
         #expect(FileAction("convert:exe") == nil)
     }
 
+    @Test func developerToolsAreTabsOfOnePanel() {
+        let tabs = Tools.tabs(of: "developer")
+        #expect(tabs.count == 14 && tabs.allSatisfy { Tools.find($0.id) != nil })
+        #expect(Tools.ready.filter { $0.category == .developer }.map(\.id) == ["developer"])
+        #expect(Tools.working.count == Tools.ready.count - 1 + tabs.count)
+        #expect(!FileMenu(urls: urls("a.txt")).actions.contains { $0.action == "tool:developer" })
+    }
+
     @Test func settingsRefuseAnythingNotOffered() throws {
         let tool = try #require(Tools.find("convert-images"))
         #expect(try tool.checked(["format": .text("png")])["quality"] == .number(0.85))

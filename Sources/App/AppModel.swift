@@ -87,7 +87,9 @@ final class AppModel: ObservableObject {
 
     func search(_ text: String) -> [Tool] {
         let words = text.lowercased().split(separator: " ")
-        return tools.filter { tool in
+        // A tab is only worth showing when it's asked for by name.
+        let tabs = words.isEmpty ? [] : tools.filter { $0.engine == .panel }.flatMap { Tools.tabs(of: $0.id) }
+        return (tools + tabs).filter { tool in
             let hay = "\(tool.name) \(tool.summary) \(tool.category.title)".lowercased()
             return words.allSatisfy(hay.contains)
         }

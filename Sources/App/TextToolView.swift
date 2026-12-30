@@ -46,10 +46,12 @@ struct TextToolView: View {
         }
         .padding(Theme.Space.l).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onAppear {
-            text = boxes.map { _ in "" }
-            values = tool.defaults.merging(model.presets) { $1 }; model.presets = [:]
+            let draft = DeveloperView.drafts[tool.id]
+            text = draft?.text ?? boxes.map { _ in "" }; file = draft?.file
+            values = tool.defaults.merging(draft?.values ?? [:]) { $1 }.merging(model.presets) { $1 }; model.presets = [:]
             if let first = model.attached.first { open(first); model.attached = [] }
         }
+        .onDisappear { if tool.panel != nil, DeveloperView.isOpen { DeveloperView.drafts[tool.id] = .init(text: text, values: values, file: file) } }
         .onDrop(of: tool.accepts.isEmpty ? [] : [.fileURL], isTargeted: $targeted) { load($0) { if let first = $0.first { open(first) } } }
         .task(id: Work(text: text, values: values, file: file, round: round)) { await run() }
     }

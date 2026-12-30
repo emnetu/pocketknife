@@ -246,7 +246,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
     /// Everything that starts from the screen or the web. The screen is stood in for by a picture, and the web by a server on this Mac.
     /// The microphone and the colour loupe need a person, so only their screens are opened.
     private static func capture(_ window: NSWindow, _ root: URL, _ pictures: URL?) async {
-        let only = ProcessInfo.processInfo.environment["PK_ONLY"], tools = Tools.ready.filter { $0.engine == .own && (only == nil || only == $0.id) }
+        let only = ProcessInfo.processInfo.environment["PK_ONLY"], tools = Tools.working.filter { $0.engine == .own && (only == nil || only == $0.id) }
         guard !tools.isEmpty else { return }
         let site = root.appendingPathComponent("Site", isDirectory: true), words = site.appendingPathComponent("words.png"), clip = site.appendingPathComponent("Trip.mp4"), stand = root.appendingPathComponent("stand-in")
         try? FileManager.default.createDirectory(at: site, withIntermediateDirectories: true)
@@ -335,6 +335,28 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         check((try? FileManager.default.contentsOfDirectory(atPath: place.path).count) == 3, "Ask alone: nothing changed by asking")
     }
 
+    /// One panel, 14 tabs: opening it, moving about in it, and closing it.
+    private static func developer(_ window: NSWindow, _ note: URL, _ pictures: URL?) async {
+        guard ProcessInfo.processInfo.environment["PK_ONLY"].map({ $0 == "developer" }) ?? true else { return }
+        let model = AppModel.shared, kept = UserDefaults.standard.string(forKey: "developer.tab"), panel = Tools.find("developer")!
+        defer { if let kept { UserDefaults.standard.set(kept, forKey: "developer.tab") } else { UserDefaults.standard.removeObject(forKey: "developer.tab") } }
+        UserDefaults.standard.removeObject(forKey: "developer.tab")
+        await open(window, "developer", [])
+        check(Tools.tabs(of: "developer").count == 14 && Tools.tabs(of: "developer").allSatisfy { words(window).contains($0.name) }, "Developer: one panel with all 14 tabs")
+        check(model.search("").filter { $0.category == .developer }.map(\.id) == ["developer"], "Developer: one tile when browsing")
+        check(model.search("uuid").map(\.id) == ["uuid-generator"], "Developer: search finds a tab by name")
+        if let box = editors(window).first { window.makeFirstResponder(box); box.insertText("{\"kept\":1}", replacementRange: NSRange(location: 0, length: 0)) }
+        let typed = await sees(window, "\"kept\": 1"); photo(window, "developer", pictures)
+        await press(window, "UUID Generator"); let moved = await sees(window, "Make another")
+        await press(window, "JSON Formatter"); let back = await sees(window, "\"kept\": 1")
+        check(typed && moved && back, "Developer: changing tabs keeps what was typed. \(typed) \(moved) \(back)")
+        model.openTool = nil; try? await Task.sleep(for: .milliseconds(200))
+        check(DeveloperView.drafts.isEmpty, "Developer: closing it forgets what was typed")
+        model.attached = [note]; model.openTool = panel
+        let file = await sees(window, "Note.txt"), hash = await sees(window, "ba7816bf"); check(file && hash, "Developer: opened with a file, it shows the file's hash")
+        model.openTool = nil; model.attached = []
+    }
+
     /// Quiet suggestions, on a made-up Downloads folder. The person's own choices are put back afterwards.
     private static func suggestions(_ window: NSWindow, _ root: URL, _ pictures: URL?) async {
         guard ProcessInfo.processInfo.environment["PK_ONLY"].map({ $0 == "suggestions" }) ?? true else { return }
@@ -403,7 +425,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
             ("clean-links", ["https://example.com/?utm_source=a&b=1"], "https://example.com/?b=1"), ("unicode-inspector", ["a\u{200B}b"], "Zero Width Space"), ("word-counter", ["Three small words"], "Time to read"), ("case-converter", ["the big day"], "theBigDay"),
             ("qr-code", ["https://example.com"], "QR code"), ("uuid-generator", [], "UUID"), ("password-generator", [], "Excellent"), ("lorem-ipsum", [], "Lorem ipsum dolor"),
         ]
-        for tool in Tools.ready where tool.engine == .text && !samples.contains(where: { $0.id == tool.id }) { check(false, "\(tool.name) has no screen check") }
+        for tool in Tools.working where tool.engine == .text && !samples.contains(where: { $0.id == tool.id }) { check(false, "\(tool.name) has no screen check") }
         for sample in samples where ProcessInfo.processInfo.environment["PK_ONLY"] == nil {
             guard let tool = Tools.find(sample.id) else { check(false, "\(sample.id) is missing"); continue }
             model.attached = []; model.openTool = tool
@@ -417,6 +439,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
             check(ok, "Screen, \(tool.name)" + (ok ? "" : ": \(words(window).suffix(20))"))
             photo(window, sample.id, pictures)
         }
+        await developer(window, note, pictures)
         // A file handed over from Finder or the drop zone.
         for (id, shows) in [("hash-generator", "ba7816bf"), ("word-counter", "Time to read")] where ProcessInfo.processInfo.environment["PK_ONLY"] == nil {
             guard let tool = Tools.find(id) else { continue }

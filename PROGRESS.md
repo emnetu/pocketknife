@@ -32,7 +32,7 @@ Estimate at the start (29 December 2026, 6:20 PM): about three hours of working 
 | Contributing guide, packaging script, release steps, README text | Done. A fresh clone builds. `Scripts/package.sh` makes the disk image |
 | README screenshots and demo | Waits for the design |
 
-That covers every job on the list of 102, in 99 tools, because some do two or three of the jobs.
+That covers every job on the list of 102, in 86 tools. Some do two or three of the jobs, and the 14 developer tools are tabs of one Developer panel, as Thomas asked.
 
 What was checked for the 79 new tools:
 
@@ -99,7 +99,7 @@ Estimate at the start (29 December 2026): about two to three hours of working ti
 
 ### How to run the checks
 
-- `Scripts/test.sh`: 189 tests, side by side. Four are skipped unless asked for, because they use a real subscription, sign-in, Spotlight index or a lot of data. Each has been run and passed for Claude and Copilot.
+- `Scripts/test.sh`: 190 tests, side by side. Four are skipped unless asked for, because they use a real subscription, sign-in, Spotlight index or a lot of data. Each has been run and passed for Claude and Copilot.
 - `PK_FIXTURE=$PWD/build/Check build/Pocketknife.app/Contents/MacOS/Pocketknife --self-check`: the AI tools and recorder, start to finish. Add `--tools` for every conversion, or `--screens` for the tools with a screen of their own.
 - The same with `--click-through FOLDER`: the app clicks its own window and panel, and saves a picture of each step.
 

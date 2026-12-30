@@ -31,7 +31,7 @@ extension Tool {
         "uninstall-app": "xmark.app", "startup-items": "power", "presentation-mode": "play.display", "clean-keyboard": "keyboard", "dead-pixels": "square.grid.3x3.middle.filled", "display-control": "display", "mouse-fixes": "computermouse.fill",
         "hidden-settings": "switch.2", "damaged-app": "bandage.fill", "reset-permissions": "hand.raised.fill",
         // Developer
-        "json-formatter": "curlybraces", "csv-json": "tablecells", "base64": "arrow.left.arrow.right", "hash-generator": "number", "uuid-generator": "barcode", "password-generator": "key.fill",
+        "developer": "wrench.and.screwdriver", "json-formatter": "curlybraces", "csv-json": "tablecells", "base64": "arrow.left.arrow.right", "hash-generator": "number", "uuid-generator": "barcode", "password-generator": "key.fill",
         "timestamp-converter": "clock", "jwt-decoder": "ticket", "diff-checker": "plus.forwardslash.minus", "regex-tester": "asterisk", "clean-links": "link", "unicode-inspector": "character.textbox", "lorem-ipsum": "text.alignleft",
     ]
 }

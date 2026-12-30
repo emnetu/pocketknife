@@ -8,6 +8,6 @@ struct ReadmeTests {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let readme = try String(contentsOf: root.appendingPathComponent("README.md"), encoding: .utf8)
         #expect(readme.contains("\n\(Tools.ready.count) everyday tools"), "The app has \(Tools.ready.count)")
-        #expect(Tools.ready.filter { !readme.contains($0.name) }.map(\.name).isEmpty)
+        #expect((Tools.ready + Tools.working).filter { !readme.contains($0.name) }.map(\.name).isEmpty)
     }
 }

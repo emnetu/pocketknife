@@ -1,6 +1,6 @@
 # Pocketknife
 
-99 everyday tools for your Mac, in one free app. Convert a video, merge PDFs, cut out a background or clear out old files, from the menu bar or a right-click in Finder. The tools work on your Mac, and your files stay there.
+86 everyday tools for your Mac, in one free app. Convert a video, merge PDFs, cut out a background or clear out old files, from the menu bar or a right-click in Finder. The tools work on your Mac, and your files stay there.
 
 Native Swift, open source, no account, no analytics, no paid tier.
 
@@ -23,7 +23,7 @@ Native Swift, open source, no account, no analytics, no paid tier.
 | Text and speech | Ask a Document, Capture Text, Case Converter, Summarize, Text to Speech, Transcribe, Translate, Word Counter |
 | Files | Ask, Batch Rename, Find Duplicates, Free Up Space, Organize Downloads, QR Code, Screenshot Sweep, Storage Explorer, Unzip, Zip |
 | Mac | Battery Health, Clean Keyboard, Clipboard History, Dead Pixel Test, Disk Speed Test, Display Control, Eject All Disks, Fix “App Is Damaged”, Hidden Settings, Keep Awake, Login & Background Items, Mouse Fixes, Network Speed Test, Presentation Mode, Reset Permissions, Uninstall App, Wi-Fi Password & QR |
-| Developer | Base64, CSV and JSON, Clean Links, Coordinate Picker, Diff Checker, Hash Generator, JSON Formatter, JWT Decoder, Lorem Ipsum, Password Generator, Regex Tester, Timestamp Converter, UUID Generator, Unicode Inspector |
+| Developer | One panel with 14 tabs: Base64, CSV and JSON, Clean Links, Coordinate Picker, Diff Checker, Hash Generator, JSON Formatter, JWT Decoder, Lorem Ipsum, Password Generator, Regex Tester, Timestamp Converter, UUID Generator, Unicode Inspector |
 
 ## AI and privacy
 

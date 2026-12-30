@@ -140,3 +140,6 @@ Asked for a whole name, the model used the one that a sentence inside the file t
 
 ## Suggestions start off, and stay quiet
 The panel asks once. When on, it looks at Downloads and the Desktop at most every six hours, never in Low Power Mode, and shows two lines at most. Each can be hidden for a month. Notifications are a second switch, at most one a week and only for 1 GB or more.
+
+## The 14 developer tools are one panel with tabs
+Thomas asked for this. The panel counts as one tool, so the app has 86. Search still finds a tab by its own name and opens the panel there. What's typed is kept while moving between tabs and forgotten when the panel closes, because it can be a password or a token.
