@@ -66,8 +66,8 @@ private struct ScreenshotScreen: View {
     @StateObject private var run = Runner<URL?>()
     @State private var what = Shot.What.area
     @State private var wait = 0
-    @AppStorage("shot.shadow") private var shadow = true
-    @AppStorage("shot.copy") private var copies = true
+    @AppStorage("shot.shadow", store: Kept.store) private var shadow = true
+    @AppStorage("shot.copy", store: Kept.store) private var copies = true
     var body: some View {
         Rows {
             if ScreenPermission.isGiven {
@@ -115,7 +115,7 @@ private struct CaptureTextScreen: View {
 }
 
 private struct ColorScreen: View {
-    @AppStorage("colors.recent") private var stored = Data()
+    @AppStorage("colors.recent", store: Kept.store) private var stored = Data()
     @State private var now: Tint?
     private var recent: [Tint] { (try? JSONDecoder().decode([Tint].self, from: stored)) ?? [] }
     var body: some View {

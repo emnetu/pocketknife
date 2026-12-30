@@ -43,7 +43,7 @@ public struct HiddenSetting: Identifiable, Sendable {
     /// Tests hand in a domain of their own.
     private func place(_ test: String?) -> CFString { (test ?? domain) as CFString }
     public func isOn(in test: String? = nil) -> Bool { on.matches(CFPreferencesCopyValue(key as CFString, place(test), kCFPreferencesCurrentUser, kCFPreferencesAnyHost)) }
-    public func set(_ wanted: Bool, in test: String? = nil, memory: UserDefaults = .standard) throws {
+    public func set(_ wanted: Bool, in test: String? = nil, memory: UserDefaults = Kept.store) throws {
         guard wanted != isOn(in: test) else { return }
         let old = "hidden.before.\(id)", place = place(test)
         let value: CFPropertyList?

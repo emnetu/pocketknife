@@ -10,9 +10,10 @@ You need an Apple silicon Mac, macOS 15 or later, and Xcode 27 or later.
 Scripts/build-app.sh debug
 ```
 
-The app lands in `build/`. Two helpers are built separately, once each:
+The app lands in `build/`. Three helpers are built separately, once each:
 
 - `Scripts/build-ffmpeg.sh` for most video and sound tools. It downloads official source and checks it against saved checksums.
+- `Scripts/build-upscaler.sh` for Upscale Image. It fetches the bundled model and MLX's GPU programs, and checks both against saved checksums.
 - `Scripts/build-blood.sh` for the disk scanner. Skip it if you don't have [Blood](https://blood-lang.org): the app falls back to its Swift scanner.
 
 ## Check it
@@ -35,6 +36,7 @@ Leave out `--tools` for the AI and recorder checks, or use `--screens` for tools
 - `Sources/Core` does the work, with no interface.
 - `Sources/App` is the app, and `Sources/FinderExtension` is the right-click menu.
 - `Blood` is the disk scanner.
+- `Upscaler` runs the upscaling models. The list of models is `Sources/Core/Upscale/UpscaleModels.swift`.
 - `DECISIONS.md` says why things are the way they are. Add two or three lines when you make a real choice.
 
 ## Adding a tool

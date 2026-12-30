@@ -7,3 +7,5 @@ Vendor/ffmpeg/bin/
 .swiftpm/
 Blood/target/
 Vendor/blood/pkscan
+Vendor/upscaler/
+Upscaler/.build/

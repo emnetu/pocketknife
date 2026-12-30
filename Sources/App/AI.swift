@@ -9,7 +9,7 @@ import SwiftUI
     @Published var statuses: [String: AIStatus] = [:]
     @Published var signingIn: String?
     @Published var problems: [String: String] = [:]
-    @AppStorage("aiProvider") private var chosen = ""
+    @AppStorage("aiProvider", store: Kept.store) private var chosen = ""
     /// Previews and tests put a stand-in here.
     var stand: AIProvider?
 
@@ -114,7 +114,7 @@ struct AISettingsLink: View {
     var title = "Connect AI"
     var primary = true
     var sparkle = false
-    @AppStorage("settingsPage") private var page = "general"
+    @AppStorage("settingsPage", store: Kept.store) private var page = "general"
     var body: some View {
         SettingsLink { if sparkle { Label { Text(title) } icon: { Spark(size: 13).accessibilityHidden(true) } } else { Text(title) } }.main(primary)
             .simultaneousGesture(TapGesture().onEnded { page = "ai"; NSApp.activate() })

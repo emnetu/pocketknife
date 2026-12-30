@@ -1,8 +1,10 @@
 import Foundation
 
-/// The programs shipped inside the app: ffmpeg, ffprobe and pkscan.
+/// The programs shipped inside the app: ffmpeg, ffprobe, pkscan and pkupscale.
 public enum Helper {
     nonisolated(unsafe) public static var folder = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers")
+    /// The upscaler looks for its GPU programs beside itself, so it has its own folder, with the model that ships with the app.
+    nonisolated(unsafe) public static var upscaler = Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/Upscaler")
 
     public static func url(_ name: String) throws -> URL {
         let url = folder.appendingPathComponent(name)

@@ -10,9 +10,9 @@ info() { sed -n "s/.*static let $1 = \"\(.*\)\"/\1/p" Sources/Registry/AppInfo.s
 NAME="$(info name)"; VERSION="$(info version)"; APP="build/$NAME.app"; IMAGE="build/$NAME-$VERSION.dmg"
 
 # A download without its helpers would quietly do less than it says.
-for helper in Vendor/ffmpeg/bin/ffmpeg Vendor/ffmpeg/bin/ffprobe Vendor/blood/pkscan; do
-  [ -x "$helper" ] || { echo "Missing $helper. Run Scripts/build-ffmpeg.sh and Scripts/build-blood.sh first."; exit 1; }
-  if [ "$(strings "$helper" | grep -c "/Users/")" != 0 ]; then echo "$helper has a home folder's path inside. Build it again with Scripts/build-ffmpeg.sh."; exit 1; fi
+for helper in Vendor/ffmpeg/bin/ffmpeg Vendor/ffmpeg/bin/ffprobe Vendor/blood/pkscan Vendor/upscaler/pkupscale; do
+  [ -x "$helper" ] || { echo "Missing $helper. Run Scripts/build-ffmpeg.sh, Scripts/build-blood.sh and Scripts/build-upscaler.sh first."; exit 1; }
+  if [ "$(strings "$helper" | grep -c "/Users/")" != 0 ]; then echo "$helper has a home folder's path inside. Build it again with its script in Scripts."; exit 1; fi
 done
 Scripts/build-app.sh release
 

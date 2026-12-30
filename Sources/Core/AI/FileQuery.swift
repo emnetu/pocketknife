@@ -207,3 +207,13 @@ public enum Finders {
         #endif
     }()
 }
+
+/// Where the app remembers things. A check run gets a place of its own that goes when it ends, so it never touches the person's settings.
+public enum Kept {
+    nonisolated(unsafe) public static let store: UserDefaults = {
+        guard Finders.fixture != nil else { return .standard }
+        let name = "pk-checks-\(ProcessInfo.processInfo.processIdentifier)"
+        atexit { let name = "pk-checks-\(ProcessInfo.processInfo.processIdentifier)"; Kept.store.removePersistentDomain(forName: name); unlink(NSHomeDirectory() + "/Library/Preferences/\(name).plist") }
+        return UserDefaults(suiteName: name) ?? .standard
+    }()
+}

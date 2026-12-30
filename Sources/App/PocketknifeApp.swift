@@ -21,6 +21,7 @@ final class FloatingPanel: NSPanel {
     private var status: NSStatusItem?
     private var panel: FloatingPanel?
     private var window: NSWindow?
+    private var wasAsked = false
     #if DEBUG
     var mainWindow: NSWindow? { window }
     var menuPanel: NSPanel? { panel }
@@ -38,7 +39,7 @@ final class FloatingPanel: NSPanel {
     }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
-        Self.mark("will finish launching")
+        Self.mark("will finish launching"); _ = Self.written
         NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(opened(_:reply:)), forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL))
     }
 
@@ -93,10 +94,23 @@ final class FloatingPanel: NSPanel {
         #if DEBUG
         if let i = CommandLine.arguments.firstIndex(of: "--click-through") { Task { let code = await ClickThrough.run(self, to: CommandLine.arguments.dropFirst(i + 1).first); fflush(stdout); exit(code) }; return }
         #endif
-        if !model.welcomed { model.welcomed = true; showWindow(nil) }
+        // Opened by hand, it shows itself. Started at login, or by Finder with a job to do, it stays in the menu bar.
+        let atLogin = NSAppleEventManager.shared().currentAppleEvent?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
+        if !model.welcomed || !(atLogin || wasAsked) { model.welcomed = true; showWindow(nil) }
     }
 
-    func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool { showWindow(nil); return false }
+    func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if isReplaced, !hasVisibleWindows, case .ready = RecorderModel.shared.state, !model.queue.jobs.contains(where: \.isActive) { startNewer() } else { showWindow(nil) }
+        return false
+    }
+    /// It lives on in the menu bar, so without this a new version put in its place wouldn't show until the old one is quit.
+    private var isReplaced: Bool { Self.written.map { was in Self.stamp().map { $0 != was } ?? false } ?? false }
+    private static let written = stamp()
+    private static func stamp() -> Date? { Bundle.main.executablePath.flatMap { try? FileManager.default.attributesOfItem(atPath: $0)[.modificationDate] as? Date } }
+    private func startNewer() {
+        let how = NSWorkspace.OpenConfiguration(); how.createsNewApplicationInstance = true
+        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: how) { app, _ in Task { @MainActor in if app != nil { NSApp.terminate(nil) } else { self.showWindow(nil) } } }
+    }
     func applicationDidBecomeActive(_ notification: Notification) { model.checkFinder() }
 
     static var menuIcon: NSImage { AppIcon.menu }
@@ -185,6 +199,7 @@ final class FloatingPanel: NSPanel {
     private var fromFinder: Set<UUID> = []
 
     private func receive(_ action: String, _ paths: [String]) {
+        wasAsked = true
         let before = Set(model.queue.jobs.map(\.id))
         model.perform(action, on: paths)
         fromFinder.formUnion(Set(model.queue.jobs.map(\.id)).subtracting(before))

@@ -225,7 +225,7 @@ struct ToolView: View {
 }
 
 /// Lets a finished file be dragged straight out of the picture of it.
-private struct Carry: ViewModifier {
+struct Carry: ViewModifier {
     let url: URL?
     func body(content: Content) -> some View { if let url { content.onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() } } else { content } }
 }
@@ -279,7 +279,7 @@ private struct Forecast: View {
     }
 }
 
-private struct Head: View { let text: String; var body: some View { Text(text).font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary).monospacedDigit() } }
+struct Head: View { let text: String; var body: some View { Text(text).font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary).monospacedDigit() } }
 
 /// The number, after.
 private struct Got: View {
@@ -347,7 +347,7 @@ private struct FormatPicker: View {
 }
 
 /// One file of a batch, from start to finish on the same line.
-private struct BatchRow: View {
+struct BatchRow: View {
     let url: URL, entry: Rehearsals.Entry?
     let job: Job?
     /// Set when the file is left out for being in this format already. Calling it puts the file back in.

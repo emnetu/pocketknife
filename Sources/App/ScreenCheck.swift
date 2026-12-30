@@ -360,9 +360,9 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
     /// One panel, 14 tabs: opening it, moving about in it, and closing it.
     private static func developer(_ window: NSWindow, _ note: URL, _ pictures: URL?) async {
         guard ProcessInfo.processInfo.environment["PK_ONLY"].map({ $0 == "developer" }) ?? true else { return }
-        let model = AppModel.shared, kept = UserDefaults.standard.string(forKey: "developer.tab"), panel = Tools.find("developer")!
-        defer { if let kept { UserDefaults.standard.set(kept, forKey: "developer.tab") } else { UserDefaults.standard.removeObject(forKey: "developer.tab") } }
-        UserDefaults.standard.removeObject(forKey: "developer.tab")
+        let model = AppModel.shared, kept = Kept.store.string(forKey: "developer.tab"), panel = Tools.find("developer")!
+        defer { if let kept { Kept.store.set(kept, forKey: "developer.tab") } else { Kept.store.removeObject(forKey: "developer.tab") } }
+        Kept.store.removeObject(forKey: "developer.tab")
         await open(window, "developer", [])
         check(Tools.tabs(of: "developer").count == 14 && Tools.tabs(of: "developer").allSatisfy { words(window).contains($0.name) }, "Developer: one panel with all 14 tabs")
         check(model.search("").filter { $0.category == .developer }.map(\.id) == ["developer"], "Developer: one tile when browsing")
@@ -382,9 +382,9 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
     /// Quiet suggestions, on a made-up Downloads folder. The person's own choices are put back afterwards.
     private static func suggestions(_ window: NSWindow, _ root: URL, _ pictures: URL?) async {
         guard ProcessInfo.processInfo.environment["PK_ONLY"].map({ $0 == "suggestions" }) ?? true else { return }
-        let kept = UserDefaults.standard.dictionaryRepresentation().filter { $0.key.hasPrefix("suggest.") }, tips = SuggestionModel.shared, real = tips.folders, model = AppModel.shared, show = model.showTool
-        defer { for key in UserDefaults.standard.dictionaryRepresentation().keys where key.hasPrefix("suggest.") { UserDefaults.standard.removeObject(forKey: key) }; for (key, value) in kept { UserDefaults.standard.set(value, forKey: key) }; tips.folders = real; model.showTool = show }
-        for key in kept.keys { UserDefaults.standard.removeObject(forKey: key) }
+        let kept = Kept.store.dictionaryRepresentation().filter { $0.key.hasPrefix("suggest.") }, tips = SuggestionModel.shared, real = tips.folders, model = AppModel.shared, show = model.showTool
+        defer { for key in Kept.store.dictionaryRepresentation().keys where key.hasPrefix("suggest.") { Kept.store.removeObject(forKey: key) }; for (key, value) in kept { Kept.store.set(value, forKey: key) }; tips.folders = real; model.showTool = show }
+        for key in kept.keys { Kept.store.removeObject(forKey: key) }
         let down = root.appendingPathComponent("Downloads", isDirectory: true), desk = root.appendingPathComponent("Desktop", isDirectory: true)
         for folder in [down, desk] { try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
         for i in 1...45 { try? Data("\(i)".utf8).write(to: down.appendingPathComponent("Loose \(i).txt")) }

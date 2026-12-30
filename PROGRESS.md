@@ -13,7 +13,7 @@ Nothing here stops the build. Each item says what stays unproven until it's done
 - **Try the Mac tools that need you.** Clean Keyboard and the mouse wheel switch need Accessibility permission. Wi-Fi Password asks for an administrator's password. The rest of the list is under Phase 2.
 - **Try the tools that need your eyes or voice.** Screenshot and Capture Text need Screen Recording permission, Record Audio needs the microphone, and Color Picker needs a click on the screen. Their engines pass with stand-ins.
 - **Apple Developer account**, to sign and notarize a download other people can open. The steps are in `docs/releasing.md`.
-- **Say when to push.** The GitHub repo is already public, with only the first commit. Everything since is local.
+- **Say when to push, and later when to go public.** The GitHub repo is now private and holds only the first commit. Everything since is local.
 
 ## Phase 2
 
@@ -29,11 +29,13 @@ Estimate at the start (29 December 2026, 6:20 PM): about three hours of working 
 | Batch Rename, Organize Downloads | 2 built |
 | Screenshot, Capture Text, Color Picker, Coordinate Picker, Record Audio, Web Page to PDF, Download Video, Media Info | 8 built, with the gaps listed below |
 | Three more AI features: Ask with nothing connected, names from what's inside a file, quiet suggestions in the menu bar | Built, all on this Mac |
+| Upscale Image: three models, downloads, preview, and models added from a link | Built, see below |
 | New design joined up, each tool clicked through | Done, in light and dark |
 | Contributing guide, packaging script, release steps, README text | Done. A fresh clone builds. `Scripts/package.sh` makes the disk image |
-| README screenshots and demo | Next: the design is in |
+| README screenshots | Done in the new design, with made-up files and sample pictures drawn for this |
+| README demo, made with our own recorder | Waiting for one real recording |
 
-That covers every job on the list of 102, in 86 tools. Some do two or three of the jobs, and the 14 developer tools are tabs of one Developer panel, as Thomas asked.
+That covers every job on the list of 102, in 86 tools. Upscale Image was added later and makes 87. Some do two or three of the jobs, and the 14 developer tools are tabs of one Developer panel, as Thomas asked.
 
 What was checked for the 79 new tools:
 
@@ -50,6 +52,24 @@ What was checked for the 79 new tools:
 - Screenshot and Capture Text ran with a stand-in for macOS's screenshot program. Coordinate Picker ran without covering the screen. Record Audio and Color Picker were only opened.
 - Web Page to PDF and Download Video were tested against a small web server on this Mac, never on a real site.
 - Blur Faces was tested on drawn faces only, not on a photo of a person.
+
+### Upscale Image
+
+Measured on this M3 Pro with 18 GB, with other apps open. 4K is the median of three runs, from `Benchmark/upscale.py`. 8K is one run each. "8K" is 1920 x 1080 made into 7680 x 4320.
+
+| Model | 4K | Most memory held | 8K | Most memory held |
+| --- | --- | --- | --- | --- |
+| Fast | 3.2 s | 1.0 GB | 13 s | 2.2 GB |
+| True to original | 54.7 s | 7.3 GB | 219 s | 11.9 GB |
+| Most detail | 53.0 s | 6.1 GB | 232 s | 11.4 GB |
+
+- The 16 GB minimum was tested by locking away 2 GB of this Mac's 18. Both larger models still made 4K, in 57 and 55 seconds. No real 16 GB Mac has run them.
+- The largest results are turned down on a 16 GB Mac with a larger model, because they need nearly 12 GB.
+- Recommended for the larger two: an M3 Pro or faster. Slower Macs are told the time before the download, from the graphics power Apple publishes. Only this Mac was measured.
+- Tried on photos, two faces, text, code and a 720p screenshot. True to original and Most detail can change small letters: "Søn" became "San", and a shop sign turned to nonsense. Fast kept them, but made pale grey text darker. The app says to use Fast for text.
+- Models added from a link were read from ten real Hugging Face pages. One kind (RealPLKSR with DySample) was run and compared with the original program. An 8-bit SeedVR2 was recognised but not downloaded or run.
+
+A real download was run in the app on 30 December 2026, with Most detail from Hugging Face: started, cancelled at 50%, app quit and reopened, resumed to the end, checksums matched, one picture upscaled with that copy, then removed to the Trash. `--shots FOLDER real-get`, `real-resume` and `real-use` repeat it. True to original uses the same code, but its own download has not been run in the app.
 
 ## Phase 1
 
@@ -88,6 +108,7 @@ Estimate at the start (29 December 2026): about two to three hours of working ti
 | Extract Audio, Convert Audio | Pass | Pass | Opens | Format, length, cover art, title |
 | Convert Images | Pass | Pass | Converts, then Undo | Every format opens again |
 | Compress Images | Pass | Pass | Opens | Smaller, same pixels, profile and resolution kept |
+| Upscale Image | Pass | Pass | Opens | Size, colour, transparency and metadata, then looked at beside the original |
 | Remove Background | Pass | Pass | Opens | Clear corner, solid subject (a drawn mug, not a real photo) |
 | Merge PDFs, Images to PDF, PDF to Images | Pass | Pass | Opens | Page order, size and rotation |
 | Convert Documents, Word to PDF | Pass | Pass | Opens | Headings, lists, tables, font and size, looked at by eye |
@@ -100,11 +121,11 @@ Estimate at the start (29 December 2026): about two to three hours of working ti
 
 ### How to run the checks
 
-- `Scripts/test.sh`: 193 tests, side by side. Four are skipped unless asked for, because they use a real subscription, sign-in, Spotlight index or a lot of data. Each has been run and passed for Claude and Copilot.
+- `Scripts/test.sh`: 226 tests, side by side. Four are skipped unless asked for, because they use a real subscription, sign-in, Spotlight index or a lot of data. Each has been run and passed for Claude and Copilot.
 - `PK_FIXTURE=$PWD/build/Check build/Pocketknife.app/Contents/MacOS/Pocketknife --self-check`: the AI tools and recorder, start to finish. Add `--tools` for every conversion, or `--screens` for the tools with a screen of their own.
 - The same with `--click-through FOLDER`: the app clicks its own window and panel, and saves a picture of each step.
 
-All of them work on files they make themselves, in a folder that must not exist yet.
+All of them work on files they make themselves, in a folder that must not exist yet, and keep their settings apart from yours.
 
 ## Known problems
 

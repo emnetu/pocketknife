@@ -1,8 +1,10 @@
 # Pocketknife
 
-86 everyday tools for your Mac, in one free app. Convert a video, merge PDFs, cut out a background or clear out old files, from the menu bar or a right-click in Finder. The tools work on your Mac, and your files stay there.
+87 everyday tools for your Mac, in one free app. Convert a video, merge PDFs, cut out a background or clear out old files, from the menu bar or a right-click in Finder. The tools work on your Mac, and your files stay there.
 
 Built with Swift and Blood. Open source, no account, no analytics, no paid tier.
+
+![The Pocketknife window, with your latest files and what you can do with each one](docs/pictures/home.png)
 
 ## What it does
 
@@ -12,13 +14,22 @@ Built with Swift and Blood. Open source, no account, no analytics, no paid tier.
 - **Free up space.** Say how much you need. Pocketknife proposes files, you review the list, and only what you confirm goes to the Trash.
 - **AI that sets things up for you to approve.** It finds files, picks the right tool and proposes a cleanup. It never deletes, moves or renames anything itself.
 
+| | |
+| --- | --- |
+| ![Convert Images, with the size of each format before you save](docs/pictures/convert.png) | ![Clean Up, with the files picked for the Trash and why](docs/pictures/clean-up.png) |
+| ![The recording editor, with a zoom on a click and a camera bubble](docs/pictures/recorder.png) | ![Redact, with emails and phone numbers covered in a PDF](docs/pictures/redact.png) |
+
+The files in these pictures are made up.
+
 ## The tools
+
+![The Images section, with a picture for each tool](docs/pictures/images.png)
 
 | | |
 | --- | --- |
 | Video | Burn In Subtitles, Change Speed, Compress Video, Convert Video, Download Video, Extract Frames, Media Info, Merge Videos, Mute Video, Record Screen, Replace Audio, Resize & Rotate Video, Trim Video, Video to GIF |
 | Audio | Clean Up Audio, Convert Audio, Extract Audio, Record Audio, Trim Audio |
-| Images | Beautify Screenshot, Blur Faces, Color Picker, Compress Images, Convert Images, Mark Up, Remove Background, Remove Metadata, Resize Images, Rotate Images, Screenshot, Watermark |
+| Images | Beautify Screenshot, Blur Faces, Color Picker, Compress Images, Convert Images, Mark Up, Remove Background, Remove Metadata, Resize Images, Rotate Images, Screenshot, Upscale Image, Watermark |
 | Docs | Add Password, Compress PDF, Convert Documents, Crop PDF, Extract Text, Fill & Sign, Images to PDF, Make PDF Searchable, Merge PDFs, Organize PDF, PDF to Images, PDF to Word, PowerPoint & Excel to PDF, Redact, Remove Password, Scan Document, Split PDF, Web Page to PDF, Word to PDF |
 | Text and speech | Ask a Document, Capture Text, Case Converter, Summarize, Text to Speech, Transcribe, Translate, Word Counter |
 | Files | Ask, Batch Rename, Find Duplicates, Free Up Space, Organize Downloads, QR Code, Screenshot Sweep, Storage Explorer, Unzip, Zip |
@@ -33,7 +44,7 @@ On macOS 26 or later with Apple Intelligence, Ask, Summarize, Ask a Document and
 
 For harder requests you can connect Claude, ChatGPT or GitHub Copilot. Pocketknife uses the provider's own command-line tool, which you install and sign in to yourself. It never sees your password or token. By default a provider gets your words and details such as file names, sizes and dates, not what's inside your files. Summarize and Ask a Document send the document's text only if you pick a provider for that document. [What each provider gets](docs/providers.md)
 
-A few tools use the internet because that's their job: Web Page to PDF, Download Video and Network Speed Test. Translate may ask macOS to download a language once.
+A few tools use the internet because that's their job: Web Page to PDF, Download Video and Network Speed Test. Translate may ask macOS to download a language once. Upscale Image comes with one model, and fetches a larger one from Hugging Face only if you press Download. Your pictures are never sent anywhere.
 
 ## Install
 
@@ -44,10 +55,14 @@ Scripts/build-ffmpeg.sh
 ```
 
 ```bash
+Scripts/build-upscaler.sh
+```
+
+```bash
 Scripts/build-app.sh
 ```
 
-The app lands in `build/`. The first script builds the video helper from official source and takes a few minutes. If you have [Blood](https://blood-lang.org), `Scripts/build-blood.sh` adds a faster disk scanner. Without it the app uses its own Swift one.
+The app lands in `build/`. The first script builds the video helper from official source and takes a few minutes. The second builds the upscaler and fetches its bundled model. If you have [Blood](https://blood-lang.org), `Scripts/build-blood.sh` adds a faster disk scanner. Without it the app uses its own Swift one.
 
 To get the right-click menu, open the app and follow the card that offers to turn on the Finder extension.
 

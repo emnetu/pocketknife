@@ -127,6 +127,6 @@ struct SignaturePad: View {
     }
 
     static let key = "signature"
-    static func saved() -> [[Mark.Point]] { UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([[Mark.Point]].self, from: $0) } ?? [] }
-    static func save(_ strokes: [[Mark.Point]]) { if strokes.isEmpty { UserDefaults.standard.removeObject(forKey: key) } else { UserDefaults.standard.set(try? JSONEncoder().encode(strokes), forKey: key) } }
+    static func saved() -> [[Mark.Point]] { Kept.store.data(forKey: key).flatMap { try? JSONDecoder().decode([[Mark.Point]].self, from: $0) } ?? [] }
+    static func save(_ strokes: [[Mark.Point]]) { if strokes.isEmpty { Kept.store.removeObject(forKey: key) } else { Kept.store.set(try? JSONEncoder().encode(strokes), forKey: key) } }
 }

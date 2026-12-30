@@ -145,7 +145,7 @@ private struct Room: View {
     let bytes: Int64, words: String, files: [URL], tool: String
     @ObservedObject private var ai = AIModel.shared
     @EnvironmentObject var model: AppModel
-    @AppStorage("settingsPage") private var page = "general"
+    @AppStorage("settingsPage", store: Kept.store) private var page = "general"
     @State private var over = false
     @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
