@@ -27,6 +27,8 @@ public struct RuleDeed: Identifiable, Sendable {
 extension MoveRecord {
     /// The originals that went to the Trash.
     var replaced: [String] { lines.filter { $0.kind == .replaced }.compactMap(\.from) }
+    /// What it was done to, by path.
+    var sources: [String] { moves.map(\.from.path) + replaced }
     /// Where everything it touched is now, so it can be recognized once it's back.
     var whereabouts: [URL] { moves.map(\.to) + added + lines.filter { $0.kind == .trashed }.compactMap { $0.to.map { URL(fileURLWithPath: $0) } } }
 }

@@ -163,6 +163,12 @@ public actor RuleRunner {
     /// Puts everything back, and leaves it alone from then on.
     public func undo(_ deeds: [RuleDeed]) -> MoveRecord.Undone {
         var all = MoveRecord.Undone()
+        // What another rule did with the result since goes back too, or the first step couldn't be exact.
+        var deeds = deeds, places = Set(deeds.flatMap { $0.record.whereabouts.map(\.path) })
+        for later in self.deeds(200).reversed() where !later.isUndone && !deeds.contains(where: { $0.id == later.id }) {
+            guard deeds.contains(where: { $0.date <= later.date }), later.record.sources.contains(where: places.contains) else { continue }
+            deeds.append(later); places.formUnion(later.record.whereabouts.map(\.path))
+        }
         // The last one first, so each folder gets back the date it had before.
         for deed in deeds.sorted(by: { $0.date > $1.date }) where !deed.isUndone {
             for url in deed.record.whereabouts { if let mark = Arrival.mark(of: url) { book.touched[mark, default: .init()].isLeft = true } }

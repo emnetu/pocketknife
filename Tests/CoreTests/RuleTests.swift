@@ -302,7 +302,15 @@ struct RulesHome {
         let r = try await RulesHome(), other = RuleRunner(RulesHome.setup(r.f, r.home, r.bin, r.limits, r.box, 0)); await r.runner.start(); try await r.runner.keep(r.pdfs()); await other.start()
         #expect(await other.state.trouble?.contains("Another copy") == true); await #expect(throws: (any Error).self) { try await other.keep(r.tidy()) }
         await r.runner.stop(); let end = Date.now + 12; while await other.state.trouble != nil, .now < end { try await Task.sleep(for: .milliseconds(200)) }
-        #expect(await other.state.trouble == nil && other.state.rules.map(\.name) == ["PDFs"]); await other.stop()
+        let now = await other.state; #expect(now.trouble == nil && now.rules.map(\.name) == ["PDFs"]); await other.stop()
+    }
+
+    @Test func undoingTheFirstOfTwoStepsTakesBackBoth() async throws {
+        let r = try await RulesHome(); try await r.runner.keep(r.tidy()); try await r.runner.keep(r.convert())
+        _ = try r.f.image("Home/Downloads/b.heic", .heic); let before = everything(in: r.home)
+        await r.rounds(5); #expect(r.has("Pictures/b.jpg")); let deeds = await r.runner.deeds(); #expect(deeds.map(\.text) == ["b.jpg moved to Pictures", "b.heic became b.jpg"])
+        let back = await r.runner.undo([deeds[1]]); #expect(back.left.isEmpty && everything(in: r.home) == before); #expect(await r.runner.deeds().allSatisfy(\.isUndone))
+        await r.rounds(4); #expect(everything(in: r.home) == before)
     }
 
     // MARK: From a sentence
