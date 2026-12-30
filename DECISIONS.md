@@ -210,3 +210,18 @@ A field that takes "2.5 MB" as people write it, with quick choices under it. A m
 
 ## The click test moves the pointer first, and gets one try
 Test clicks on "Keep One of Each" and Undo were sometimes lost. Pressed the instant the page appeared, with no pointer near, our button lost 7 of 12, and so did a bare SwiftUI button in a window with none of our code. After a fifth of a second it lost none of 12, and none of 12 when the pointer moved onto it first, as a hand does. The test now does that, and the second try is gone.
+
+## Organize My Mac proposes with numbers, and the app decides what's allowed
+The provider gets a numbered list of names, places, sizes, dates and kinds, 260 lines at most, and answers with numbers. Every change is then checked on its own: nothing it wasn't sent, nothing into or out of a project, no names like "Misc", nothing across iCloud or disks. What fails is left out and shown under "left out". One bad line doesn't spoil the plan.
+
+## Some things are never in the plan at all
+Library, Applications, photo and music libraries, sync folders such as Dropbox, folders other programs look for by name, hidden files and links aren't in the list, so no answer can name them. The Desktop, Documents and the like stay put, but things in them can move. Projects and files keep their names. A folder holding hidden files, links or apps can move whole but is never emptied into another.
+
+## Every step is written down before it happens
+The move log says what is about to move, then moves it, so Undo works even if the app stops halfway. Undo checks that each thing is still the same one, puts it back, and restores the folder dates. Folders left empty go to the Trash. The log and the code that recognises a project are shared with other tools, and neither knows about the Organize screen.
+
+## Questions go to a provider only if one made the plan
+Someone who chose the rules on this Mac gets answers from what the app knows: size, kinds, date and the reason. Without AI, a note can only name folders to leave alone, and the screen says so rather than ignoring the rest.
+
+## Old paths are warned about, never rewritten
+Shell files, scripts, login items, links, Git worktrees, Python environments and editors' lists of recent folders are searched on this Mac for the old places. The app lists what it finds before and after. Changing someone's scripts for them could break more than it fixes.

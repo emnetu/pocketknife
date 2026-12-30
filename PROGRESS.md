@@ -35,7 +35,7 @@ Estimate at the start (29 December 2026, 6:20 PM): about three hours of working 
 | README screenshots | Done in the new design, with made-up files and sample pictures drawn for this |
 | README demo, made with our own recorder | Waiting for one real recording |
 
-That covers every job on the list of 102, in 86 tools. Upscale Image and Compress Audio were added later and make 88. Some do two or three of the jobs, and the 14 developer tools are tabs of one Developer panel, as Thomas asked.
+That covers every job on the list of 102, in 86 tools. Upscale Image, Compress Audio and Organize My Mac were added later and make 89. Some do two or three of the jobs, and the 14 developer tools are tabs of one Developer panel, as Thomas asked.
 
 What was checked for the 79 new tools:
 
@@ -53,6 +53,15 @@ What was checked for the 79 new tools:
 - Screenshot and Capture Text ran with a stand-in for macOS's screenshot program. Coordinate Picker ran without covering the screen. Record Audio and Color Picker were only opened.
 - Web Page to PDF and Download Video were tested against a small web server on this Mac, never on a real site.
 - Blur Faces was tested on drawn faces only, not on a photo of a person.
+
+### Organize My Mac
+
+- Tested only on made-up home folders, never on anyone's real files. 3,000 random plans, most of them nonsense, were carried out and undone: every project kept every file, nothing in a system or app folder changed, and Undo restored names, contents, dates and file numbers exactly.
+- One real answer from Claude on a made-up home folder took 29 seconds and gave ten sensible changes. ChatGPT and Copilot have not been tried with it.
+- A made-up home folder with 15,740 items was read in 1 second and planned in a tenth of one. Folders past the fifth level, and ones with over 800 things in them, move whole and aren't listed one by one.
+- `--self-check --screens` with `PK_ONLY=organize-mac` goes from the first press to Undo. `--shots FOLDER organize` takes the pictures.
+- `PK_LIVE_ORGANIZE=claude` and `PK_SCALE=1` repeat the real answer and the timing in `OrganizeTests`.
+- Not tried: iCloud Drive folders, an external disk, and macOS's own questions about the Desktop, Documents and Downloads on a first run.
 
 ### Upscale Image
 
