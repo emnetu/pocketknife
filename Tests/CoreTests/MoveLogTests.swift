@@ -12,7 +12,7 @@ func everything(in folder: URL) -> [String: String] {
         let kind = info.st_mode & S_IFMT
         let holds = kind == S_IFREG ? (try? Data(contentsOf: URL(fileURLWithPath: full))).map { SHA256.hash(data: $0).description } ?? "unreadable" : kind == S_IFLNK ? (try? FileManager.default.destinationOfSymbolicLink(atPath: full)) ?? "" : ""
         var names = [CChar](repeating: 0, count: 4_096); let length = listxattr(full, &names, names.count, XATTR_NOFOLLOW)
-        let marks = String(decoding: names.prefix(max(0, length)).map { UInt8(bitPattern: $0) }, as: UTF8.self).split(separator: "\0").filter { $0 != "com.apple.provenance" }.sorted().joined(separator: ",")
+        let marks = String(decoding: names.prefix(max(0, length)).map { UInt8(bitPattern: $0) }, as: UTF8.self).split(separator: "\0").filter { !["com.apple.provenance", "com.apple.macl"].contains($0) }.sorted().joined(separator: ",")
         all[path] = "\(info.st_ino) \(info.st_mode) \(info.st_mtimespec.tv_sec).\(info.st_mtimespec.tv_nsec) \(info.st_birthtimespec.tv_sec) \(kind == S_IFREG ? info.st_size : 0) \(marks) \(holds)"
     }
     return all
