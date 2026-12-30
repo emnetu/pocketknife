@@ -214,6 +214,7 @@ public enum Finding {
         "coordinate-picker": "coordinate position pixel measure ruler distance size screen point",
         "batch-rename": "rename bulk batch many name number multiple",
         "organize-downloads": "organize organise sort tidy clean download folder mess messy desktop",
+        "organize-mac": "organize organise structure restructure folder scattered messy home mac tidy project merge arrange rearrange hierarchy tree declutter",
         "transcribe": "transcribe transcript transcription speech text subtitle caption dictation voice memo meeting interview write srt",
         "summarize": "summarize summarise summary tldr short shorten article key point long",
         "ask-document": "ask question document pdf chat answer about contract",

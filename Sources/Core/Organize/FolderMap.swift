@@ -46,6 +46,14 @@ public struct FolderMap: Sendable {
     }
     func isInside(_ id: Int, _ folder: Int) -> Bool { var at: Int? = id; while let i = at { if i == folder { return true }; at = items[i].parent }; return false }
 
+    /// What's in a folder that isn't in the map on purpose, by name. Hidden files aren't worth a word.
+    public func leftAlone(in id: Int = 0) -> [String] { items[id].isWhole ? [] : items[id].fixed.filter { !$0.hasPrefix(".") } }
+    /// The names right inside something that moves whole, straight from the disk. Nothing in it is opened.
+    public func names(in id: Int, most: Int = 60) -> [String] {
+        let all = ((try? FileManager.default.contentsOfDirectory(atPath: items[id].url.path)) ?? []).filter { !$0.hasPrefix(".") }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        return all.count > most ? all.prefix(most) + ["and \(all.count - most) more"] : all
+    }
+
     static let standard: Set<String> = ["desktop", "documents", "downloads", "movies", "music", "pictures", "public", "sites"]
     /// Folders in the home folder that belong to an app or a sync service, which looks for them by name.
     static let apps: Set<String> = ["library", "applications", "public", "sites", "dropbox", "onedrive", "google drive", "box", "box sync", "creative cloud files", "icloud drive", "icloud drive (archive)", "nextcloud", "syncthing", "sync", "pcloud drive", "mega", "proton drive",

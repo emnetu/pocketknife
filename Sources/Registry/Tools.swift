@@ -142,6 +142,7 @@ public enum Tools {
         tool("web-to-pdf", "Web Page to PDF", "A page as it looks today", .docs, [], .own, [.menuBar, .window], verb: "Save", .ready),
         tool("batch-rename", "Batch Rename", "New names for many files", .files, Set(FileKind.allCases), .disk, everywhere, verb: "Rename", .ready),
         tool("organize-downloads", "Organize Downloads", "Loose files into tidy folders", .files, [.folder], .disk, [.menuBar, .window], verb: "Look", .ready),
+        tool("organize-mac", "Organize My Mac", "One clear home for every folder", .files, [.folder], .ai, [.menuBar, .window], verb: "Suggest", .ready),
         tool("zip", "Zip", "One file, easy to send", .files, Set(FileKind.allCases).subtracting([.archive]), .apple, everywhere, joins: true, verb: "Zip", .ready),
         tool("free-up-space", "Free Up Space", "Old files you won't miss", .files, [], .ai, [.menuBar, .window], verb: "Find Files", .ready),
         tool("screenshot-sweep", "Screenshot Sweep", "Clear out old screenshots", .files, [], .ai, [.menuBar, .window], verb: "Find Screenshots", .ready),

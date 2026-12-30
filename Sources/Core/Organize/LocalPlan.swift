@@ -15,6 +15,9 @@ public enum LocalPlan {
     /// "Tax-2023" and "tax 2023 " are the same name. "Tax 2023" and "Tax 2024" aren't.
     private static func key(_ name: String) -> String { PlanCheck.words(name).joined(separator: " ") }
 
+    /// Without AI, a note only counts when it names a folder to leave alone.
+    public static func understands(_ wish: String, on map: FolderMap) -> Bool { !PlanCheck.pinned(by: [wish], on: map).isEmpty }
+
     public static func make(for map: FolderMap, wishes: [String] = []) -> FolderPlan {
         var changes: [FolderChange] = [], folders: [NewFolder] = [], used = Set<Int>()
         let pinned = PlanCheck.pinned(by: wishes, on: map)
