@@ -95,7 +95,7 @@ struct NoticeView: View {
     }
     static func title(_ told: RulesModel.Told?) -> String {
         switch told {
-        case .did(let deeds): deeds.count == 1 ? deeds[0].text : "\(deeds.count.of("file")) handled by your rules"
+        case .did(let deeds): deeds.count == 1 ? deeds[0].text : "\(deeds.count.of("change")) by your rules"
         case .asks(let question): "Where does \(question.name) go?"
         case .trouble(let title, let why): "\(title). \(why)"
         case .back(let text): text

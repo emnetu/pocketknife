@@ -126,6 +126,9 @@ public actor RuleRunner {
             }
         case .tool(let id, let settings, _):
             guard let tool = Rule.usable.first(where: { $0.id == id }), (try? tool.checked(settings)) != nil else { throw Problem("That tool can’t run by itself.") }
+        case .name:
+            if let why = Writer.macProblem { throw Problem("Reading files to name them uses Apple’s model on this Mac. \(why)") }
+            for folder in rule.folders { if RuleHands.project(around: folder) != nil { throw Problem("“\(folder.lastPathComponent)” is part of a project. Names in a project matter to it, so rules don’t change them.") } }
         case .sort:
             var home = stat(); guard stat(setup.home.path, &home) == 0 else { throw Problem("Your home folder can’t be found.") }
             for folder in rule.folders { var info = stat(); if stat(folder.path, &info) == 0, info.st_dev != home.st_dev { throw Problem("“\(folder.lastPathComponent)” is on another disk. Rules only move things on the same one.") } }
@@ -211,10 +214,23 @@ public actor RuleRunner {
         }
         items.sort { $0.changed > $1.changed }
         let some = Array(items.prefix(rule.isFixed ? 500 : most)), provider = rule.isFixed ? nil : await setup.provider()
+        if rule.action == .name {
+            // Reading takes a second or two for each, so only the latest few are read. The rest aren't shown, because nobody looked.
+            var rows: [Rehearsed.Row] = [], read = 0, more = 0
+            for item in items {
+                try Task.checkCancellation()
+                if NameIdeas.says(item.url.stem) { if rows.count < most { rows.append(.init(item: item, outcome: .stays("Its name already says what it is."))) }; continue }
+                guard read < 10 else { more += 1; continue }
+                read += 1; let name = try await RuleHands.idea(for: item)
+                rows.append(.init(item: item, outcome: name.map { .renames(RuleHands.free(item.url.pathExtension.isEmpty ? $0 : "\($0).\(item.url.pathExtension)", isFolder: false, in: item.url.deletingLastPathComponent()).lastPathComponent) } ?? .stays("It isn’t clear what’s in it.")))
+            }
+            return Rehearsed(rows: rows.filter(\.acts) + rows.filter { !$0.acts }, more: more, by: nil)
+        }
         let outcomes: [Rehearsed.Outcome]
         switch rule.action {
         case .move(let to, _): outcomes = some.map { $0.url.deletingLastPathComponent().path == to.path ? .stays("") : .moves(to, "") }
         case .tool(let id, let settings, _): outcomes = some.map { _ in .becomes(settings["format"]?.text.flatMap(Format.init)?.fileExtension ?? Tools.find(id)?.name ?? "") }
+        case .name: outcomes = []
         case .sort:
             outcomes = some.isEmpty ? [] : try await RulePicker.pick(some, rule: rule, map: await map(), provider: provider).map { pick in
                 switch pick { case .into(let to, let why): .moves(to, why); case .stays(let why): .stays(why); case .unsure(let guesses, let why): .asks(guesses, why) }
@@ -231,6 +247,7 @@ public actor RuleRunner {
             guard let now = Arrival(row.item.url), now.mark == row.item.mark, now.size == row.item.size, now.changed == row.item.changed, setup.inUse().user(of: now.url) == nil else { continue }
             switch (row.outcome, rule.action) {
             case (.moves(let to, _), .move), (.moves(let to, _), .sort): done += await act(rule, now) { try self.hands.move(now, to: to, makes: rule.makes) }
+            case (.renames(let name), .name): done += await act(rule, now) { try self.hands.rename(now, to: (name as NSString).deletingPathExtension) }
             case (.becomes, .tool(let tool, let settings, let replaces)): done += await use(rule, tool, settings, replaces, now)
             default: continue
             }
@@ -312,12 +329,18 @@ public actor RuleRunner {
             for rule in mine where rule.isPaused && rule.trouble != nil { book.stuck[rule.id, default: []].append(item.url.path) }
             // Never something that belongs to macOS or an app, or that's locked.
             guard setup.limits.refusal(item.url.path, folders: true) == nil, !(item.isFolder && !Weight.of(item.url).libraries.isEmpty) else { settle(item); continue }
-            // A rule with one plain answer goes before one that has to judge. What it makes can still be judged after.
-            guard let rule = mine.first(where: { !$0.isPaused && $0.isFixed }) ?? mine.first(where: { !$0.isPaused }) else { settle(item); continue }
+            // Put back while it was waiting for its next rule.
+            if book.touched[item.mark]?.isLeft == true { settle(item); continue }
+            // Naming goes first, so what comes after sees the name it ends up with. Then rules with one plain answer, and last the ones that judge.
+            guard let rule = mine.first(where: { !$0.isPaused && $0.action == .name }) ?? mine.first(where: { !$0.isPaused && $0.isFixed }) ?? mine.first(where: { !$0.isPaused }) else { settle(item); continue }
             switch rule.action {
             case .move(let to, _): done += await act(rule, item) { try self.hands.move(item, to: to, makes: rule.makes) }
             case .tool(let id, let settings, let replaces): done += await use(rule, id, settings, replaces, item)
             case .sort: toJudge[rule.id, default: []].append(item)
+            case .name:
+                // Reading many takes a while, so each is told as it happens.
+                let named = await act(rule, item) { guard let name = try await RuleHands.idea(for: item) else { throw RuleHands.Nothing() }; return try self.hands.rename(item, to: name) }
+                if !named.isEmpty { onNews?(.did(named)); save() }
             }
         }
         for (id, items) in toJudge { done += await judge(id, items, now) }
@@ -332,12 +355,18 @@ public actor RuleRunner {
     private func act(_ rule: Rule, _ item: Arrival, _ work: @Sendable () async throws -> MoveRecord) async -> [RuleDeed] {
         do {
             let record = try await work()
-            after(record, item, by: rule.id); settle(item)
+            after(record, item, by: rule.id); settle(item); passOn(record.moves.last?.to ?? item.url, item)
             return [RuleDeed(record: record)]
-        } catch is RuleHands.Nothing { book.touched[item.mark, default: .init()].rules.insert(rule.id); settle(item) }
+        } catch is RuleHands.Nothing { book.touched[item.mark, default: .init()].rules.insert(rule.id); passOn(item.url, item) }
         catch is CancellationError { pending[item.url.path] = nil }
         catch { trip(rule.id, item, error.localizedDescription, for: error is RuleHands.Stuck); settle(item) }
         return []
+    }
+    /// The same file, still in the folder, may be for the next rule too. It's known to be whole, so it doesn't wait again.
+    private func passOn(_ url: URL, _ item: Arrival) {
+        settle(item)
+        guard url.deletingLastPathComponent().path == item.url.deletingLastPathComponent().path, let same = Arrival(url), same.mark == item.mark else { return }
+        pending[url.path] = Pending(item: same, print: same.fingerprint(), since: .distantPast)
     }
     private func after(_ record: MoveRecord, _ item: Arrival, by id: UUID) {
         // What a rule made counts as touched by it and by every rule before it, so two rules can't pass a file back and forth.
@@ -404,6 +433,8 @@ public struct Rehearsed: Sendable {
         case moves(URL, String), stays(String), asks([URL], String)
         /// The new ending, or the tool's name when there isn't one.
         case becomes(String)
+        /// The whole new name, ending included.
+        case renames(String)
     }
     public struct Row: Identifiable, Sendable {
         let item: Arrival
@@ -412,7 +443,7 @@ public struct Rehearsed: Sendable {
         public var url: URL { item.url }
         public var kind: String { RulePicker.kind(item) }
         /// Whether something would happen without asking.
-        public var acts: Bool { switch outcome { case .moves, .becomes: true; case .stays, .asks: false } }
+        public var acts: Bool { switch outcome { case .moves, .becomes, .renames: true; case .stays, .asks: false } }
     }
     public internal(set) var rows: [Row]
     /// How many there were beyond the ones looked at.

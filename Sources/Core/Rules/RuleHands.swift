@@ -11,10 +11,13 @@ public struct RuleDeed: Identifiable, Sendable {
     public var name: String { record.title }
     /// Where the result is, as far as this knows.
     public var result: URL? { record.moves.last?.to ?? record.added.first }
+    /// Whether only the name changed.
+    public var isRename: Bool { record.moves.last.map { $0.from.deletingLastPathComponent().path == $0.to.deletingLastPathComponent().path } ?? false }
     /// "lease.pdf moved to Documents"
     public var text: String {
         if let move = record.moves.last {
             let folder = move.to.deletingLastPathComponent().lastPathComponent, name = move.to.lastPathComponent
+            if isRename { return "\(self.name) is now \(name)" }
             return "\(self.name) moved to \(folder)" + (name == self.name ? "" : " as \(name)")
         }
         let made = record.added
@@ -50,6 +53,26 @@ struct RuleHands: Sendable {
             if !MoveLog.exists(folder) { try log.make(folder: folder) }
             try log.move(item.url, to: Self.free(item.name, isFolder: item.isFolder, in: folder))
         }
+    }
+
+    /// Reads the file here and gives it a name, unless its own already says something or what's in it isn't clear.
+    static func idea(for item: Arrival) async throws -> String? {
+        guard !NameIdeas.says(item.url.stem) else { return nil }
+        if let why = Writer.macProblem { throw Problem(why) }
+        do { return try await NameIdeas.name(for: item.url) } catch is CancellationError { throw CancellationError() } catch { return nil }
+    }
+    func rename(_ item: Arrival, to stem: String) throws -> MoveRecord {
+        let folder = item.url.deletingLastPathComponent(), ext = item.url.pathExtension
+        guard stem.caseInsensitiveCompare(item.url.stem) != .orderedSame else { throw Nothing() }
+        guard Self.project(around: folder) == nil else { throw Stuck(errorDescription: "“\(folder.lastPathComponent)” is part of a project now, and names in a project matter to it.") }
+        guard let now = Arrival(item.url), now.mark == item.mark, now.fingerprint() == item.fingerprint() else { throw Problem("It changed while it was being read.") }
+        return try logged(item) { log in try log.move(item.url, to: Self.free(ext.isEmpty ? stem : "\(stem).\(ext)", isFolder: false, in: folder)) }
+    }
+    /// The project a folder is, or is somewhere inside of.
+    static func project(around folder: URL) -> Project? {
+        var at = folder.resolvingSymlinksInPath()
+        for _ in 0..<12 where at.path.count > 1 && at.path != URL.homeDirectory.path { if let found = Projects.recognize(at) { return found }; at.deleteLastPathComponent() }
+        return nil
     }
 
     func run(_ tool: Tool, _ settings: SettingValues, on item: Arrival, replaces: Bool) async throws -> MoveRecord {

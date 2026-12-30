@@ -36,6 +36,7 @@ struct SettingsView: View {
                     }
                 }
             }
+            Section("New files") { NamingSwitch(rules: .shared) }
             Section("Menu bar") {
                 Picker("Shortcut", selection: $model.shortcut) { ForEach(Shortcut.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) } }
                     .onChange(of: model.shortcut) { HotKey.shared.register(Shortcut(rawValue: model.shortcut) ?? .none) }
@@ -43,7 +44,7 @@ struct SettingsView: View {
                 SuggestionSettings()
             }
         }
-        .formStyle(.grouped).frame(width: 520, height: 420)
+        .formStyle(.grouped).frame(width: 520, height: 500)
         .onAppear { model.checkFinder() }
     }
 }

@@ -127,6 +127,19 @@ import SwiftUI
         }
     }
 
+    // MARK: The one switch
+
+    /// Why files can't be read here, or nil when they can.
+    var namingProblem: String? { Writer.macProblem }
+    var naming: Rule? { let downloads = home.appendingPathComponent("Downloads").path; return state.rules.first { $0.action == .name && $0.folders.contains { $0.path == downloads } } }
+    /// Names new downloads by what's in them. It's an ordinary rule, made without a sentence. Off pauses it, and nothing that's there already is touched.
+    func nameDownloads(_ on: Bool) {
+        if let naming { if naming.isPaused == on { toggle(naming) }; return }
+        guard on, !isSaving else { return }
+        isSaving = true; note = nil; let runner = runner, rule = Rule(words: "name my downloads by what’s in them", name: "Name downloads", folders: [home.appendingPathComponent("Downloads", isDirectory: true)], action: .name)
+        Task { do { try await runner.keep(rule) } catch { note = error.localizedDescription }; isSaving = false; await refresh() }
+    }
+
     // MARK: Living with them
 
     func toggle(_ rule: Rule) { let runner = runner; Task { if rule.isPaused { await runner.resume(rule.id) } else { await runner.pause(rule.id) } } }
@@ -141,7 +154,7 @@ import SwiftUI
         Task {
             let back = await runner.undo(some); await refresh()
             if let left = back.left.first { note = "\((left.path as NSString).lastPathComponent): \(left.why)"; tell?(.trouble("Not everything could be put back", note ?? "")) }
-            else { tell?(.back(some.count == 1 ? "\(some[0].name) is back where it was" : "\(some.count.of("file")) are back where they were")) }
+            else { tell?(.back(some.count == 1 ? some[0].isRename ? "It’s called \(some[0].name) again" : "\(some[0].name) is back where it was" : "\(some.count.of("change")) taken back")) }
         }
     }
     func pick(_ verb: String, from: URL) -> URL? {
