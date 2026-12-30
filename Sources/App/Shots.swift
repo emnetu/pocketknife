@@ -86,7 +86,7 @@ import SwiftUI
                 rules.turnOn(); await settle(1); _ = try? PretendRules.drop("lease 2026.pdf", in: downloads); await settle(4.5); if let pane = notice.pane { shoot(pane, "rules-notice-\(look)", folder) }
                 _ = try? PretendRules.drop("scan0001.pdf", in: downloads); await settle(4.5); if let pane = notice.pane { shoot(pane, "rules-notice-asks-\(look)", folder) }
                 rules.sentence = "convert any HEIC I download to JPG"; AIModel.shared.stand = nil; AIModel.shared.alone = true; rules.write(); await settle(1.5); shoot(window, "rules-card-fixed-\(look)", folder); rules.turnOn(); await settle(1); _ = try? PretendRules.photo("IMG_1.heic", in: downloads); await settle(5)
-                AIModel.shared.alone = false; AIModel.shared.stand = PretendRules.provider(); shoot(window, "rules-list-\(look)", folder)
+                AIModel.shared.alone = false; AIModel.shared.stand = PretendRules.provider(); await settle(0.6); shoot(window, "rules-list-\(look)", folder)
                 let panel = NSHostingView(rootView: PanelView(queue: model.queue) { _ in }.environmentObject(model)); let stage = Aside(contentRect: .init(x: -4000, y: 0, width: 348, height: 600), styleMask: [.borderless], backing: .buffered, defer: false); stage.isReleasedWhenClosed = false; stage.isOpaque = false; stage.backgroundColor = .clear; stage.appearance = NSApp.appearance; stage.contentView = panel; stage.setContentSize(panel.fittingSize); stage.setFrameOrigin(.init(x: -4000, y: 0)); stage.orderFrontRegardless(); await settle(1); shoot(stage, "rules-panel-\(look)", folder); stage.orderOut(nil)
                 notice.hide(); rules.tell = nil; await rules.stop(); AIModel.shared.stand = nil; model.openTool = nil
             }
@@ -123,7 +123,8 @@ import SwiftUI
             await take("developer", { model.openTool = Tools.find("json-formatter") }, wait: 1)
             Fixtures.week(); await take("activity") { model.go(.activity) }; History.shared.clear()
             for state in Fixtures.Slow.allCases {
-                await take("slow-\(state.rawValue)", { Fixtures.slow(state); SlowModel.shared.showsList = state == .list || state == .explained; model.openTool = Tools.find("slow-mac") }, wait: 1)
+                await take("slow-\(state.rawValue)", { AIModel.shared.stand = state == .explained ? MockProvider { _ in "" } : nil; Fixtures.slow(state); SlowModel.shared.showsList = state == .list || state == .explained; model.openTool = Tools.find("slow-mac") }, wait: 1)
+                if state == .explained { await take("slow-explained-front", { SlowModel.shared.showsList = false }, wait: 1) }; AIModel.shared.stand = nil
             }
             model.openTool = nil; SlowModel.shared.unstage()
             await take("tool-empty") { model.openTool = Tools.find("compress-video") }
@@ -230,10 +231,12 @@ import SwiftUI
                 staged.frame = host.frame; staged.sizingOptions = []; staged.sceneBridgingOptions = [.toolbars, .title]; model.openTool = id.flatMap(Tools.find); let stage = Self.stage(staged); await settle(1.2); if stage.frame.height > 760 { print("\(name) grew the window to \(stage.frame.size)") }
                 shoot(stage, "\(name)-\(look)", folder); stage.orderOut(nil); model.openTool = nil
             }
-            for (name, view) in [("settings-general", AnyView(SettingsView())), ("settings-ai", AnyView(AISettings())), ("confirm", Fixtures.confirm), ("confirm-only", Fixtures.confirmOnly), ("size-target", Fixtures.sizes)] where name.hasPrefix(only) {
-                let stood = AIModel.shared.stand; AIModel.shared.stand = MockProvider { _ in "" }; AIModel.shared.statuses = ["claude": .signedIn(as: nil), "chatgpt": .signedOut, "copilot": .missing]
+            for (name, view) in [("settings-general", AnyView(SettingsView())), ("settings-ai", AnyView(AISettings())), ("settings-ai-on", AnyView(AISettings())), ("connect", AnyView(ConnectSheet(use: .freeUp))), ("connect-organize", AnyView(ConnectSheet(use: .organize))), ("confirm", Fixtures.confirm), ("confirm-only", Fixtures.confirmOnly), ("size-target", Fixtures.sizes)] where name.hasPrefix(only) {
+                let stood = AIModel.shared.stand; AIModel.shared.stand = Finders.fixture == nil ? MockProvider { _ in "" } : nil; AIModel.shared.statuses = ["claude": .signedIn(as: nil), "chatgpt": .signedOut, "copilot": .missing]
+                // With made-up files the choice is made up too, so these can show it both ways.
+                if Finders.fixture != nil { if name == "settings-ai-on" { AIModel.shared.use(Providers.all[0]) } else { AIModel.shared.disconnect() } }
                 let small = NSHostingView(rootView: view.environmentObject(model).environment(\.controlActiveState, .key)), box = Aside(contentRect: .init(origin: .zero, size: small.fittingSize), styleMask: [.titled, .closable], backing: .buffered, defer: false)
-                box.appearance = NSApp.appearance; box.contentView = small; box.title = name.hasPrefix("confirm") || name == "size-target" ? "" : "Settings"; box.setFrameOrigin(.init(x: -4000, y: 100)); box.orderFrontRegardless(); await settle(0.8)
+                box.appearance = NSApp.appearance; box.contentView = small; box.title = name.hasPrefix("confirm") || name.hasPrefix("connect") || name == "size-target" ? "" : "Settings"; box.setFrameOrigin(.init(x: -4000, y: 100)); box.orderFrontRegardless(); await settle(0.8)
                 shoot(box, "\(name)-\(look)", folder); box.orderOut(nil); AIModel.shared.stand = stood
             }
             if "editor".hasPrefix(only) || only.hasPrefix("editor"), let data = try? Data(contentsOf: folder.appendingPathComponent("home-\(look).png")), let picture = CIImage(data: data) {

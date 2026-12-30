@@ -40,7 +40,7 @@ struct OrganizeView: View {
     }
 
     private var welcome: some View {
-        Welcome(title: "One clear place for everything", note: "Scattered and doubled folders come together, and names you know stay. You see it all before anything moves.") { OrganizeScene() } controls: {
+        Welcome(title: "One clear place for everything", note: "Scattered and doubled folders come together. You see it all before anything moves.") { OrganizeScene() } controls: {
             VStack(spacing: 14) {
                 Menu {
                     Button("Home Folder") { organize.folder = nil }
@@ -48,13 +48,12 @@ struct OrganizeView: View {
                 } label: { Label(organize.isHome ? "Start in Home Folder" : "Start in \(organize.start.lastPathComponent)", systemImage: organize.isHome ? "house" : "folder") }
                     .fixedSize().help("System folders, apps and photo libraries are always left alone")
                 if let provider = ai.provider {
-                    Button { organize.look(with: provider) } label: { Label { Text("Suggest with \(provider.name)") } icon: { Image(systemName: "sparkles").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).accessibilityHidden(true) }.padding(.horizontal, 14) }.main().controlSize(.extraLarge).keyboardShortcut(.defaultAction)
-                    Text("Sends the names, folders, sizes, dates and kinds of up to 260 folders and files to \(provider.name). Nothing inside them.").font(Theme.Text.small).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).frame(maxWidth: 360)
-                    Button("Use Simple Rules on This Mac") { organize.look(with: nil) }.buttonStyle(.link)
+                    Button { organize.look(with: provider) } label: { AILabel("Suggest with \(provider.name)", provider, filled: true).padding(.horizontal, 14) }.main().controlSize(.extraLarge).keyboardShortcut(.defaultAction)
+                    HStack(spacing: 6) { ProviderMark(name: provider.name, size: 13); Text("Sends \(provider.name) names, sizes and dates. Never what’s inside.").font(Theme.Text.small).foregroundStyle(.secondary) }.help("The names, folders, sizes, dates and kinds of up to 260 folders and files")
+                    Button("Suggest Without AI") { organize.look(with: nil) }.buttonStyle(.link)
                 } else {
                     Button { organize.look(with: nil) } label: { Text("Suggest a Structure").padding(.horizontal, 20) }.main().controlSize(.extraLarge).keyboardShortcut(.defaultAction)
-                    Text("Simple rules on this Mac. Nothing is sent anywhere.").font(Theme.Text.small).foregroundStyle(.secondary)
-                    AISettingsLink(title: "Connect AI for Better Suggestions…", primary: false, sparkle: true)
+                    ConnectAI(title: "Connect AI for Better Suggestions…", use: .organize, sparkle: true)
                 }
                 if let last = organize.last {
                     HStack(spacing: 10) {
@@ -106,13 +105,13 @@ private struct OrganizePlan: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            if let by = plan.by { Spark(size: 14); Text("Suggested by \(by)").font(Theme.Text.heading) } else { Text("Suggested by rules on this Mac").font(Theme.Text.heading) }
+            if let by = plan.by { MadeBy(by, "Suggested", size: 14, strong: true) } else { Text("Suggested structure").font(Theme.Text.heading) }
             if let note = organize.note { Text(note).font(Theme.Text.small).foregroundStyle(Theme.quiet).lineLimit(2).help(note) }
             Spacer(minLength: 8)
             if !plan.refused.isEmpty { Button("\(plan.refused.count) left out") { showsRefused = true }.buttonStyle(.link).font(Theme.Text.small).help("Suggestions that didn’t pass the app’s checks").popover(isPresented: $showsRefused) { list("These didn’t pass the app’s own checks, so they aren’t in the plan.", plan.refused.map { r in (r.id.flatMap { map.holds($0) ? map[$0].name : nil } ?? "A new folder", r.why) }) } }
             if plan.by == nil {
-                if let ready = ai.provider { Button { organize.again(with: ready) } label: { Label { Text("Ask \(ready.name)") } icon: { Spark(size: 12).accessibilityHidden(true) } }.help("Sends the names, folders, sizes, dates and kinds of up to 260 folders and files to \(ready.name), and nothing inside them.") }
-                else { AISettingsLink(title: "Connect AI…", primary: false, sparkle: true) }
+                if let ready = ai.provider { Button { organize.again(with: ready) } label: { AILabel("Ask \(ready.name)", ready, size: 13) }.help("Sends the names, folders, sizes, dates and kinds of up to 260 folders and files to \(ready.name), and nothing inside them.") }
+                else { ConnectAI(title: "Connect AI…", use: .organize, sparkle: true) }
             }
         }.frame(minHeight: 24)
     }
@@ -160,7 +159,7 @@ private struct OrganizePlan: View {
                 HStack(spacing: 6) {
                     TextField("Ask about this", text: $question, prompt: Text("Ask about this")).textFieldStyle(.roundedBorder).focused($asking).onSubmit { ask(id) }.accessibilityLabel("Ask about this")
                     if organize.answering == id { ProgressView().controlSize(.small).frame(width: 40) }
-                    else { Button { ask(id) } label: { if provider != nil { Label { Text("Ask") } icon: { Spark(size: 11).accessibilityHidden(true) } } else { Text("Ask") } }.disabled(question.isEmpty).help(provider.map { "Sends the question, and the names, sizes and dates in and around this item, to \($0.name)" } ?? "Answered from what the app knows. Nothing is sent.") }
+                    else { Button { ask(id) } label: { if let provider { AILabel("Ask", provider, size: 12) } else { Text("Ask") } }.disabled(question.isEmpty).help(provider.map { "Sends the question, and the names, sizes and dates in and around this item, to \($0.name)" } ?? "Answered from what the app knows. Nothing is sent.") }
                 }
             } else {
                 Spacer(minLength: 0)
@@ -189,7 +188,7 @@ private struct OrganizePlan: View {
             }.scrollBounceBehavior(.basedOnSize)
             HStack(spacing: 6) {
                 TextField("Change the plan", text: $wish, prompt: Text(provider == nil ? "Keep my Desktop as it is" : "Such as “fewer folders”")).textFieldStyle(.roundedBorder).onSubmit(redo).accessibilityLabel("What to change")
-                Button(action: redo) { if provider != nil { Label { Text("Regenerate") } icon: { Spark(size: 11).accessibilityHidden(true) } } else { Text("Regenerate") } }.disabled(wish.isEmpty && organize.off.isEmpty)
+                Button(action: redo) { if let provider { AILabel("Regenerate", provider, size: 12) } else { Text("Regenerate") } }.disabled(wish.isEmpty && organize.off.isEmpty)
             }
         }.padding(10).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).card(12)
     }

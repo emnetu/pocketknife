@@ -169,7 +169,7 @@ struct ProjectsView: View {
         case .idle:
             VStack(spacing: 0) {
                 result
-                FolderPicker(title: "Put old projects away", note: "Finds whole projects you haven’t worked on for months. Each is packed into one file and leaves a small one behind, which brings it all back.") { ArchiveScene() } start: { projects.look(in: $0) }
+                FolderPicker(title: "Put old projects away", note: "Packs projects you haven’t touched in months into one file each. A small file stays behind to bring each one back.") { ArchiveScene() } start: { projects.look(in: $0) }
             }
         case .looking(let done, let all): Working(title: all == 0 ? "Looking for projects" : "Adding up their sizes", note: all == 0 ? nil : "\(done) of \(all)", part: all == 0 ? nil : Double(done) / Double(all)) { projects.stop() }
         case .failed(let why): Message(symbol: "exclamationmark.triangle", title: "That didn’t work", note: why, button: "Try Again") { projects.state = .idle }

@@ -88,7 +88,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
     private static func mac(_ window: NSWindow, _ root: URL, _ pictures: URL?) async {
         // Each screen opens and says what it should. Nothing here changes a setting of this Mac.
         let shows = ["slow-mac": "Processor, ", "battery-health": "Charge cycles", "network-speed": "Apple's servers", "disk-speed": "1 GB file", "keep-awake": "Keep the screen on too", "eject-disks": "ejected", "wifi-qr": "Get the Saved One", "clipboard-history": "Remember what I copy", "uninstall-app": "Choose an app", "presentation-mode": "Presenting", "clean-keyboard": "Turn the Keyboard Off",
-                     "dead-pixels": "Fills the screen", "startup-items": "Programs that start", "damaged-app": "marks apps from the internet", "reset-permissions": "asks again", "hidden-settings": "Show hidden files", "display-control": "Every size", "mouse-fixes": "The trackpad keeps"]
+                     "dead-pixels": "Fills the screen", "startup-items": "from your next login", "damaged-app": "marks apps from the internet", "reset-permissions": "ask again about an app", "hidden-settings": "Show hidden files", "display-control": "Every size", "mouse-fixes": "The trackpad keeps"]
         let only = ProcessInfo.processInfo.environment["PK_ONLY"]
         for tool in Tools.ready where tool.engine == .mac && (only == nil || tool.id == only) {
             guard let text = shows[tool.id] else { check(false, "\(tool.name) has no screen check"); continue }
@@ -150,11 +150,11 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         check(pids.count == 5, "Slow Mac: five made-up programs run"); func alive(_ s: String) -> Bool { pids[s].map { kill($0, 0) == 0 } ?? false }
         slow.unstage(); slow.rehearsal = .init(pids: Set(pids.values), later: 3 * 3600, open: [folder.appendingPathComponent("shop").path])
         window.contentView = CheckHost(rootView: AnyView(EmptyView())); await open(window, "slow-mac")
-        let found = await sees(window, "Quits 3 leftovers", seconds: 12); check(found, "Slow Mac: the three left over are ticked. \(slow.list.map { "\($0.name): \($0.group), \($0.reason)" })"); photo(window, "slow-mac-summary", pictures)
-        await press(window, "Review 5 processes"); let listed = await sees(window, "Running on purpose"); check(listed, "Slow Mac: Review shows everything in its groups"); photo(window, "slow-mac-list", pictures)
+        let found = await sees(window, "3 leftovers you can quit", seconds: 12); check(found, "Slow Mac: the three left over are ticked. \(slow.list.map { "\($0.name): \($0.group), \($0.reason)" })"); photo(window, "slow-mac-summary", pictures)
+        await press(window, "See All 5 Programs"); let listed = await sees(window, "Running on purpose"); check(listed, "Slow Mac: Review shows everything in its groups"); photo(window, "slow-mac-list", pictures)
         // Untick one, and it stays.
         let keep = slow.list.first { $0.root.pid == pids["notes-mcp.py"] }?.name ?? "?"; await press(window, "Quit \(keep)"); let two = await waitFor { slow.chosen.count == 2 }; check(two, "Slow Mac: unticking \(keep) keeps it")
-        await press(window, "Free Up"); let done = await sees(window, "Quit 2 processes", seconds: 15); check(done, "Slow Mac: says what was quit"); let forced = await sees(window, "had stopped answering"); check(forced, "Slow Mac: says what had to be forced"); photo(window, "slow-mac-done", pictures)
+        await press(window, "Free Up"); let done = await sees(window, "Quit 2 programs", seconds: 15); check(done, "Slow Mac: says what was quit"); let forced = await sees(window, "had stopped answering"); check(forced, "Slow Mac: says what had to be forced"); photo(window, "slow-mac-done", pictures)
         check(!alive("vite.py") && !alive("webpack.py"), "Slow Mac: both ticked leftovers are gone")
         check(alive("notes-mcp.py") && alive("webhook_listener.py") && alive("next.py"), "Slow Mac: the one kept, the webhook listener and the open project’s server still run")
         // What runs on purpose asks first, and only that one goes.
@@ -401,7 +401,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         defer { ai.stand = stand; ai.alone = false; PretendHome.putBack() }
         let before = PretendHome.everything(in: home); func there(_ path: String) -> Bool { FileManager.default.fileExists(atPath: home.appendingPathComponent(path).path) }
         ai.stand = PretendHome.provider { heard.add($0) }; window.setContentSize(.init(width: 860, height: 560)); defer { window.setContentSize(.init(width: 1060, height: 720)) }
-        await open(window, "organize-mac"); let opens = await sees(window, "Nothing inside them"); check(opens && heard.all.isEmpty && organize.map == nil, "Organize My Mac: opens without reading or sending anything, and says what it would send"); photo(window, "organize-mac", pictures)
+        await open(window, "organize-mac"); let opens = await sees(window, "Never what’s inside"); check(opens && heard.all.isEmpty && organize.map == nil, "Organize My Mac: opens without reading or sending anything, and says what it would send"); photo(window, "organize-mac", pictures)
         await press(window, "Suggest with Claude"); let shown = await sees(window, "Suggested by Claude", seconds: 15), count = organize.settled?.count ?? 0
         check(shown && count > 8 && PretendHome.everything(in: home) == before, "Organize My Mac: the plan is shown, \(count) moves, and nothing has moved yet"); photo(window, "organize-mac-plan", pictures)
         check(heard.all.first.map { !$0.data.contains(home.path) && !$0.data.contains("left-pad") && !$0.data.contains("com.example") } == true, "Organize My Mac: only names went out")
@@ -416,7 +416,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         await press(window, "Undo"); let back = await sees(window, "Everything is back where it was", seconds: 15); check(back && PretendHome.everything(in: home) == before, "Organize My Mac: Undo restores the original exactly")
         // With nothing connected.
         ai.stand = nil; ai.alone = true; let sent = heard.all.count
-        await open(window, "organize-mac"); organize.startOver(); await press(window, "Suggest a Structure"); let rules = await sees(window, "Suggested by rules on this Mac", seconds: 15)
+        await open(window, "organize-mac"); organize.startOver(); await press(window, "Suggest a Structure"); let rules = await sees(window, "Suggested structure", seconds: 15)
         check(rules && (organize.settled?.count ?? 0) > 4 && heard.all.count == sent && PretendHome.everything(in: home) == before, "Organize My Mac: works with nothing connected, and sends nothing"); photo(window, "organize-mac-rules", pictures)
     }
 
@@ -431,7 +431,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         let before = PretendHome.everything(in: home), downloads = home.appendingPathComponent("Downloads"); func there(_ path: String) -> Bool { FileManager.default.fileExists(atPath: home.appendingPathComponent(path).path) }
 
         ai.stand = PretendRules.provider { heard.add($0) }
-        await open(window, "rules"); let opens = await sees(window, "Never what’s in them"); check(opens && heard.all.isEmpty, "Rules: opens without sending anything, and says what it would send"); photo(window, "rules", pictures)
+        await open(window, "rules"); let opens = await sees(window, "never what’s in them"); check(opens && heard.all.isEmpty, "Rules: opens without sending anything, and says what it would send"); photo(window, "rules", pictures)
         rules.sentence = "Keep my Downloads tidy"; await press(window, "Make Rule"); let card = await sees(window, "Things right inside"), would = await sees(window, "Your other lease is there") || words(window).contains { $0.contains("It’s a picture from Lisbon") }
         check(card && would && rules.state.rules.isEmpty && PretendHome.everything(in: home) == before, "Rules: the card says what it watches and would do, and nothing is on or moved yet"); photo(window, "rules-card", pictures)
         check(!heard.all.isEmpty && heard.all.allSatisfy { !$0.data.contains(home.path) && !$0.data.contains("made up") }, "Rules: only names, kinds, sizes and dates went out")
@@ -485,7 +485,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         let place = root.appendingPathComponent("Papers", isDirectory: true); try? FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
         for name in ["Lease Reed.pdf", "Recipe.pdf", "Lease photo.png"] { try? Data(name.utf8).write(to: place.appendingPathComponent(name)) }
         ask.finder = FolderFinder(place)
-        await open(window, "ask", []); let says = await sees(window, "nothing is sent"); check(says, "Ask alone: says it stays on this Mac")
+        await open(window, "ask", []); let offers = await sees(window, "Connect AI…"), marked = words(window).contains { $0.contains("Claude") }; check(offers && !marked, "Ask alone: offers to connect one, and names nobody until then")
         func settled() async { for _ in 0..<150 { if case .working = ask.state { try? await Task.sleep(for: .milliseconds(100)) } else { return } } }
         ask.ask("where's my lease pdf?", files: []); await settled()
         if case .answer(.found(_, let files, let byName)) = ask.state { check(files.map(\.url.lastPathComponent) == ["Lease Reed.pdf"] && !byName, "Ask alone: finds the right file. \(files.map(\.url.lastPathComponent))") } else { check(false, "Ask alone: finds the right file. \(ask.state)") }
@@ -640,7 +640,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
             if ["summarize", "ask-document"].contains(tool.id), let why = Writer.macProblem { let said = await sees(window, why); check(said, "\(tool.name): says why it can't run here"); continue }
             switch tool.id {
             case "summarize":
-                await press(window, tool.verb); let ok = await sees(window, "Written by a model", seconds: 25); let rent = await sees(window, "9,400", seconds: 3); if !rent { print("     it said:", self.words(window).joined(separator: " | ").prefix(900)) }; check(ok && rent, "Summarize: a summary with the rent in it")
+                await press(window, tool.verb); let ok = await sees(window, "This can be wrong", seconds: 25); let rent = await sees(window, "9,400", seconds: 3); if !rent { print("     it said:", self.words(window).joined(separator: " | ").prefix(900)) }; check(ok && rent, "Summarize: a summary with the rent in it")
                 await press(window, "Save as Text"); _ = await sees(window, "Show in Finder"); check(fresh("Lease summary") != nil, "Summarize: saved as text")
             case "ask-document":
                 var left = window.contentView.map { [$0] } ?? [], field: NSTextField?
@@ -659,6 +659,34 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
             photo(window, tool.id, pictures)
         }
         check((try? String(contentsOf: lease, encoding: .utf8)) == words, "Language tools: the original is unchanged")
+    }
+
+    /// Connecting an AI from the pages that use one. The providers' states are made up here, and nothing is signed in to.
+    private static func connecting(_ window: NSWindow, _ pictures: URL?) async {
+        guard ProcessInfo.processInfo.environment["PK_ONLY"].map({ $0 == "connect" }) ?? true, Finders.fixture != nil else { return }
+        let ai = AIModel.shared, stand = ai.stand; ai.stand = nil; ai.disconnect()
+        ai.statuses = ["claude": .signedIn(as: nil), "chatgpt": .signedOut, "copilot": .missing]; defer { ai.disconnect(); ai.stand = stand; ai.statuses = [:] }
+        window.setContentSize(.init(width: 1060, height: 720)); await open(window, "organize-mac")
+        let there = await sees(window, "Settings"); check(there, "Settings is in the sidebar")
+        for (id, button, title) in [("organize-mac", "Connect AI for Better Suggestions…", "Get better suggestions"), ("ask", "Connect AI…", "Ask for harder things"), ("free-up-space", "Let AI Choose…", "Let an AI choose")] {
+            guard let use = AIUse(rawValue: id) else { continue }
+            await open(window, id)
+            if id == "free-up-space" { let plan = FreeUpPlan(target: .max, picked: Fixtures.picked, others: Fixtures.others, by: nil); CleanUp.shared.free.state = .ready(FreeUpModel.review(plan), ""); _ = await sees(window, "Move to Trash") }
+            guard await press(window, button) else { continue }
+            let up = await waitFor { window.attachedSheet != nil }; guard up, let sheet = window.attachedSheet else { check(false, "Connect, \(id): a sheet opens"); continue }
+            let says = await sees(sheet, title), sent = await sees(sheet, use.sends); check(says && sent, "Connect, \(id): says what it’s for and what it’s sent"); photo(sheet, "connect-\(id)", pictures)
+            await press(sheet, "Not Now"); let gone = await waitFor { window.attachedSheet == nil }; check(gone && ai.provider == nil, "Connect, \(id): Not Now connects nothing")
+        }
+        await open(window, "organize-mac"); await press(window, "Connect AI for Better Suggestions…"); _ = await waitFor { window.attachedSheet != nil }
+        if let sheet = window.attachedSheet { await press(sheet, "Use Claude") }
+        let closed = await waitFor { window.attachedSheet == nil }, ready = await sees(window, "Suggest with Claude"); check(closed && ready && ai.provider?.id == "claude", "Connect: one press connects, and the page is ready to use it")
+        // Something leaves the Mac only through a provider, so only that is ever marked.
+        ai.stand = MockProvider { _ in "" }; Fixtures.slow(.memory); await open(window, "slow-mac"); let offered = await sees(window, "Let Claude Explain"), early = words(window).contains { $0.contains("by Claude") }; check(offered && !early, "Marks: Claude is offered, and gets no credit for what rules on this Mac picked")
+        Fixtures.slow(.explained); let credited = await sees(window, "Reviewed by Claude"); check(credited, "Marks: what Claude sent back says so"); SlowModel.shared.unstage(); ai.stand = nil
+        for name in ["Claude", "ChatGPT", "GitHub Copilot"] { check(Logo.image(name, dark: false) != nil && Logo.image(name, dark: true) != nil, "Marks: \(name) has its logo, in light and dark") }
+        window.contentView = CheckHost(rootView: AnyView(AISettings())); let on = await sees(window, "Claude is connected"); check(on, "Settings: says who is connected")
+        await press(window, "Disconnect"); let off = await sees(window, "Connect an AI"); check(off && ai.provider == nil, "Settings: Disconnect disconnects")
+        AppModel.shared.openTool = nil
     }
 
     static func run(_ root: URL, pictures: URL?) async -> Int32 {
@@ -704,6 +732,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         await capture(window, root, pictures)
         await moves(window, root, pictures); await organize(window, root, pictures); await rules(window, root, pictures); await projects(window, root, pictures)
         await suggestions(window, root, pictures); await steps(window, root, pictures)
+        await connecting(window, pictures)
         await askAlone(window, root, pictures)
         await language(window, root, pictures)
         model.openTool = nil; window.close()

@@ -53,10 +53,10 @@ import SwiftUI
             return item.reason.hasPrefix("A screenshot") ? "Old screenshots" : kinds.contains(.video) ? "Videos" : item.file.path.contains("/Downloads/") ? "Old downloads" : "Not opened in a long time"
         }
         let titles = ["Suggested", "Installers", "Already unpacked", "Old downloads", "Videos", "Old screenshots", "Not opened in a long time"]
-        return Review(titles.map { title in .init(title: title, items: all.filter { kind($0) == title }.sorted { $0.file.size > $1.file.size }) }, removing: Set(plan.picked.map(\.id)), target: plan.target, recoverable: plan.by == nil)
+        return Review(titles.map { title in .init(title: title, items: all.filter { kind($0) == title }.sorted { $0.file.size > $1.file.size }) }, removing: Set(plan.picked.map(\.id)), target: plan.target, recoverable: plan.by == nil, by: plan.by)
     }
     static func note(_ plan: FreeUpPlan) -> String {
-        plan.picked.isEmpty ? "Nothing here can simply be downloaded again, so nothing is picked. Tick what you don’t need." : plan.by.map { "Picked by \($0). Nothing moves until you confirm the list." } ?? "Only things you can get back are picked, such as installers. Tick anything else you don’t need."
+        plan.picked.isEmpty ? "Nothing here can simply be downloaded again, so nothing is picked. Tick what you don’t need." : plan.by.map { _ in "Nothing moves until you confirm." } ?? "Only things you can get back are picked, such as installers. Tick anything else you don’t need."
     }
 }
 
@@ -74,12 +74,12 @@ struct FreeUpView: View {
         Group {
             switch free.state {
             case .idle:
-                Welcome(title: "See what could go", note: "Finds installers, old downloads and big files you’ve stopped opening. macOS may ask about a few folders first. It all happens on this Mac.") { SweepScene() } controls: {
+                Welcome(title: "See what could go", note: "Finds installers, old downloads and big files you’ve stopped opening. macOS may ask about a few folders first.") { SweepScene() } controls: {
                     Button { recents.allow(); free.start() } label: { Text("Take a Look").padding(.horizontal, 20) }.buttonStyle(.borderedProminent).controlSize(.extraLarge).keyboardShortcut(.defaultAction)
                 }
             case .looking: Working(title: "Looking through your files") { free.stop() }
             case .ready(let review, let note):
-                ReviewList(review: review, note: note, chosen: note.hasPrefix("Picked by"), also: also.items) { chooser(review) }.task { also.look() }
+                ReviewList(review: review, note: note, also: also.items) { chooser(review) }.task { also.look() }
                     .onChange(of: wanted, initial: true) { if wanted, let provider = ai.provider { free.choose(with: provider, from: review) }; wanted = false }
                     .toolbar { ToolbarItem { Button { free.start() } label: { Label("Look Again", systemImage: "arrow.clockwise") }.help("Look again") } }
             case .nothing:
@@ -98,9 +98,9 @@ struct FreeUpView: View {
     @ViewBuilder private func chooser(_ review: Review) -> some View {
         if let name = free.asking { HStack(spacing: 8) { ProgressView().controlSize(.small); Text("\(name) is choosing").foregroundStyle(.secondary); Button("Stop") { free.stop() } } }
         else if let provider = ai.provider {
-            Button { free.choose(with: provider, from: review) } label: { Label { Text("Let \(provider.name) Choose") } icon: { Spark(size: 13).accessibilityHidden(true) } }.controlSize(.extraLarge)
+            Button { free.choose(with: provider, from: review) } label: { AILabel("Let \(provider.name) Choose", provider) }.controlSize(.extraLarge)
                 .help("Sends the names, folders, sizes and dates of up to 200 files to \(provider.name), and nothing inside them.")
-        } else { AISettingsLink(title: "Let AI Choose…", primary: false, sparkle: true).controlSize(.extraLarge).help("Connect Claude, ChatGPT or Copilot first") }
+        } else { ConnectAI(title: "Let AI Choose…", use: .freeUp, sparkle: true).controlSize(.extraLarge) }
     }
 }
 

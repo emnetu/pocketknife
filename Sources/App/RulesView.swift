@@ -49,19 +49,20 @@ private struct SentenceBox: View {
             HStack(spacing: 8) {
                 TextField("What should happen to new files?", text: $rules.sentence).textFieldStyle(.plain).font(.system(size: 15)).onSubmit { rules.write() }.disabled(rules.reading != nil)
                 if rules.reading != nil { ProgressView().controlSize(.small); Button("Stop") { rules.cancel() } }
-                else { Button { rules.write() } label: { if ai.provider == nil { Text("Make Rule") } else { Label { Text("Make Rule") } icon: { Image(systemName: "sparkles").accessibilityHidden(true) } } }.main().disabled(rules.sentence.trimmingCharacters(in: .whitespaces).isEmpty) }
+                else { Button { rules.write() } label: { if let provider = ai.provider { AILabel("Make Rule", provider, filled: true) } else { Text("Make Rule") } }.main().disabled(rules.sentence.trimmingCharacters(in: .whitespaces).isEmpty) }
             }.padding(.leading, 14).padding(.trailing, 8).frame(height: 46).background(Theme.field, in: .rect(cornerRadius: 12, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.edge))
             if let note = rules.note { Text(note).font(Theme.Text.body).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true) }
-            Text(sends).font(Theme.Text.small).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: examples ? .center : .leading).multilineTextAlignment(examples ? .center : .leading).fixedSize(horizontal: false, vertical: true)
+            if let name = ai.provider?.name {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    ProviderMark(name: name, size: 13)
+                    Text("Sends your sentence and folder names to \(name). A rule that judges also sends the names, sizes and dates of files it watches, never what’s in them.").font(Theme.Text.small).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }.frame(maxWidth: examples ? 440 : .infinity, alignment: .leading)
+            }
             if examples {
                 VStack(spacing: 6) { ForEach(some, id: \.self) { text in Button(text) { rules.sentence = text; rules.write() }.buttonStyle(.link) } }.padding(.top, 4).disabled(rules.reading != nil)
-                if ai.provider == nil { AISettingsLink(title: "Connect AI to Say It Any Way You Like…", primary: false, sparkle: true) }
+                if ai.provider == nil { ConnectAI(title: "Connect AI to Say It Any Way You Like…", use: .rules, sparkle: true) }
             }
         }
-    }
-    private var sends: String {
-        guard let name = ai.provider?.name else { return "Read by plain rules on this Mac. Nothing is sent anywhere." }
-        return "Sends your sentence and the names of your folders to \(name). If the rule has to judge, the preview also sends the names, sizes, dates and kinds of up to 40 files it watches, and a few file names from each folder. Never what’s in them."
     }
 }
 
@@ -88,7 +89,7 @@ private struct RuleRow: View {
         HStack(alignment: .top, spacing: 12) {
             RuleIcon(rule: rule, size: 36).opacity(rule.isPaused ? 0.5 : 1)
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) { Text(rule.name).font(Theme.Text.strong); if !rule.isFixed, ai.provider != nil { Spark(size: 11) } }
+                HStack(spacing: 6) { Text(rule.name).font(Theme.Text.strong); if !rule.isFixed, let provider = ai.provider { ProviderMark(name: provider.name, size: 12).help("\(provider.name) decides where each file goes") } }
                 Text("\(rule.trigger). \(rule.does).").font(Theme.Text.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if let trouble = rule.trouble { Label("Paused itself. \(trouble)", systemImage: "exclamationmark.triangle.fill").font(Theme.Text.body).foregroundStyle(Theme.alert).fixedSize(horizontal: false, vertical: true) }
                 else if rule.isPaused { Text("Paused").font(Theme.Text.small).foregroundStyle(.secondary) }
@@ -158,7 +159,7 @@ private struct RuleCard: View {
                 part("Does") { does }
                 part("In your words") {
                     TextField("What should happen?", text: Binding { draft.words } set: { rules.draft?.words = $0 }, axis: .vertical).textFieldStyle(.roundedBorder).lineLimit(1...4).onSubmit { rules.write() }
-                    if draft.words != rule.words { Button { rules.write() } label: { Label { Text("Read Again") } icon: { if ai.provider != nil { Spark(size: 11).accessibilityHidden(true) } } }.disabled(rules.reading != nil).help(ai.provider.map { "Sends the sentence and the names of your folders to \($0.name)" } ?? "Read by plain rules on this Mac") }
+                    if draft.words != rule.words { Button { rules.write() } label: { if let provider = ai.provider { AILabel("Read Again", provider, size: 12) } else { Text("Read Again") } }.disabled(rules.reading != nil).help(ai.provider.map { "Sends the sentence and the names of your folders to \($0.name)" } ?? "") }
                 }
             }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
         }.scrollBounceBehavior(.basedOnSize).card()
@@ -177,9 +178,9 @@ private struct RuleCard: View {
             Text(rule.does).font(Theme.Text.body).fixedSize(horizontal: false, vertical: true)
             Text("Apple’s model on this Mac reads the file or looks at the picture. Nothing is sent. A name that already says what it is stays, and so does one where it isn’t clear.").font(Theme.Text.small).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         case .sort:
-            HStack(spacing: 6) { if ai.provider != nil { Spark() }; Text(rule.does).font(Theme.Text.body) }
+            HStack(spacing: 6) { if let provider = ai.provider { ProviderMark(name: provider.name) }; Text(rule.does).font(Theme.Text.body) }
             Text(ai.provider.map { "\($0.name) picks among the folders you have. It gets each new file’s name, folder, size, date and kind, your folder names and a few file names from each, never what’s in them. If it isn’t sure, the file stays and you’re asked once." }
-                ?? "Plain rules on this Mac pick among the folders you have, and ask about the rest. Nothing is sent.").font(Theme.Text.small).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                ?? "Picks among the folders you have, and asks about the rest.").font(Theme.Text.small).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
     private func add(_ url: URL) { rules.change { if !$0.folders.contains(where: { $0.path == url.path }) { $0.folders.append(url) } } }
@@ -190,15 +191,16 @@ private struct RuleCard: View {
     private var preview: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
-                if case .ready(let seen) = rules.preview, seen.by != nil { Spark() }
-                Text("What’s there now").font(Theme.Text.heading); Spacer()
+                Text("What’s there now").font(Theme.Text.heading)
+                if case .ready(let seen) = rules.preview, let by = seen.by { MadeBy(by, "Sorted") }
+                Spacer()
                 if case .ready(let seen) = rules.preview, !seen.rows.isEmpty { Text(sum(seen)).font(Theme.Text.small).foregroundStyle(.secondary) }
             }.padding(.horizontal, 16).padding(.vertical, 12)
             Divider()
             switch rules.preview {
             case .none:
                 VStack(spacing: 10) {
-                    Button { rules.rehearse() } label: { Label { Text("Preview") } icon: { if !rule.isFixed, ai.provider != nil { Spark(size: 12).accessibilityHidden(true) } } }
+                    Button { rules.rehearse() } label: { if !rule.isFixed, let provider = ai.provider { AILabel("Preview", provider) } else { Text("Preview") } }
                     if !rule.isFixed, let name = ai.provider?.name { Text("Sends the names, sizes, dates and kinds of up to 40 files in \(rule.places), your folder names and a few file names from each, to \(name).").font(Theme.Text.small).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 280) }
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             case .looking: VStack(spacing: 10) { ProgressView(); Text(!rule.isFixed ? ai.provider.map { "\($0.name) is looking" } ?? "Looking" : rule.action == .name ? "Reading them on this Mac" : "Looking").foregroundStyle(.secondary) }.frame(maxWidth: .infinity, maxHeight: .infinity)

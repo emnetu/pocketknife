@@ -116,7 +116,7 @@ struct Sidebar: View {
         }
         .listStyle(.sidebar)
         .modifier(SearchOnTop())
-        .safeAreaInset(edge: .bottom, spacing: 0) { DiskGauge() }
+        .safeAreaInset(edge: .bottom, spacing: 0) { VStack(spacing: 0) { SettingsRow(); DiskGauge() } }
     }
 
     private func item(_ place: Place, _ title: String, _ symbol: String, _ color: Color? = nil) -> some View {
@@ -161,13 +161,14 @@ struct ToolCard: View {
     var big = false
     var act: (() -> Void)?
     @EnvironmentObject var model: AppModel
+    @ObservedObject private var ai = AIModel.shared
     @State private var over = false
     var body: some View {
         Button { if let act { act() } else { model.openTool = tool } } label: {
             VStack(alignment: .leading, spacing: 0) {
                 ToolScene(tool: tool, look: look, on: over).frame(height: big ? 172 : 112).background(Theme.pair(0xFFFFFF, 0x242427))
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 5) { Text(tool.name).font(.system(size: big ? 16 : 13, weight: .semibold)).lineLimit(1); if tool.asksAI { Spark(size: big ? 14 : 11.5) } }
+                    HStack(spacing: 5) { Text(tool.name).font(.system(size: big ? 16 : 13, weight: .semibold)).lineLimit(1); if tool.asksAI, let provider = ai.provider { ProviderMark(name: provider.name, size: big ? 14 : 12).help("Uses \(provider.name)") } }
                     Text(why ?? tool.summary).font(.system(size: big ? 13 : 11.5)).foregroundStyle(why == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.accentColor)).lineLimit(1)
                 }.padding(.horizontal, big ? 16 : 12).padding(.vertical, big ? 13 : 10)
             }.frame(maxWidth: .infinity, alignment: .leading).clipShape(.rect(cornerRadius: 14, style: .continuous)).card(14, over: over).contentShape(.rect)

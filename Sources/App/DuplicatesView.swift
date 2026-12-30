@@ -76,7 +76,7 @@ struct DuplicatesView: View {
     var body: some View {
         Group {
             switch duplicates.state {
-            case .idle: FolderPicker(title: "Find exact copies", note: "Only files that match byte for byte count. App data, hidden files and files still in iCloud are left out.") { TwinScene() } start: { folder.wrappedValue = $0; duplicates.scan($0) }
+            case .idle: FolderPicker(title: "Find exact copies", note: "Only files that are exactly the same, byte for byte.") { TwinScene() } start: { folder.wrappedValue = $0; duplicates.scan($0) }
             case .scanning(let what): Working(title: what, note: "\(duplicates.totals.files.of("file")), \(duplicates.totals.disk.bytes)") { duplicates.stop() }
             case .failed(let why): Message(symbol: "exclamationmark.triangle", title: "That didn’t work", note: why, button: "Try Again") { duplicates.state = .idle }
             case .ready: results.toolbar { ToolbarItem { Button { folder.wrappedValue = nil; duplicates.state = .idle } label: { Label("Look Somewhere Else", systemImage: "folder") }.help("Look somewhere else") } }

@@ -108,7 +108,7 @@ private struct NetworkScreen: View {
     private func speed(_ v: Double) -> String { "\(v.formatted(.number.precision(.fractionLength(v < 10 ? 1 : 0)))) Mbps" }
     var body: some View {
         Rows {
-            Hint("Runs the test built into macOS, which talks to Apple's servers. It takes about 20 seconds and can use a few hundred megabytes.")
+            Hint("Uses Apple's servers. Takes about 20 seconds and can use a few hundred megabytes.")
             ProblemText(text: run.problem)
             if let v = run.value {
                 HStack(spacing: 14) { Figure(title: "Download", value: speed(v.down)); Figure(title: "Upload", value: speed(v.up)) }.isBare()
@@ -199,7 +199,7 @@ private struct WiFiScreen: View {
                 Toggle("Show", isOn: $shown)
                 Button("Get the Saved One") { let n = name; run.run { try await WiFi.password(for: n) } }.disabled(name.isEmpty || run.isBusy)
             }
-            Hint("macOS asks for an administrator's name and password before it hands over a saved one. Nothing here is stored or sent.")
+            Hint("macOS asks for an administrator's password before it hands over a saved one.")
             ProblemText(text: run.problem)
             if !name.isEmpty, let data = try? TextTools.qr(WiFi.code(name: name, password: password)), let image = NSImage(data: data) {
                 Image(nsImage: image).resizable().interpolation(.none).frame(width: 240, height: 240).padding(18).background(.white, in: .rect(cornerRadius: 18, style: .continuous)).shadow(color: .black.opacity(0.1), radius: 8, y: 3).draggable(Image(nsImage: image)).accessibilityLabel("Wi-Fi code for \(name)").frame(maxWidth: .infinity).isBare()
@@ -222,7 +222,7 @@ private struct ClipboardScreen: View {
         ToolPage(tool: tool) {
             Rows {
                 Toggle("Remember what I copy", isOn: Binding { history.isOn } set: { MacModel.shared.keepClipboard($0) })
-                Hint("Keeps the last 100 things in memory, and forgets them when Pocketknife quits. Passwords copied from a password manager are skipped when it marks them.")
+                Hint("Keeps the last 100 things you copy until Pocketknife quits. Passwords are skipped when your password manager marks them.")
             }
             if !history.items.isEmpty {
                 HStack { TextField("Search", text: $search).textFieldStyle(.roundedBorder).controlSize(.large).frame(maxWidth: 260); Spacer(); Button("Clear") { history.clear() } }
@@ -313,7 +313,7 @@ private struct CleanKeyboardScreen: View {
                 HStack(spacing: 4) { Text("It comes back in"); Text(timerInterval: Date.now...max(end, .now + 1), countsDown: true).monospacedDigit() }
                 Button("Done Cleaning") { mac.doneCleaning() }.main()
             } else {
-                Hint("Turns the keys off for two minutes so you can wipe them. The mouse or trackpad still works, and the power button always does.")
+                Hint("Turns the keys off for two minutes so you can wipe them. The mouse and the power button still work.")
                 Button("Turn the Keyboard Off") { refused = !mac.clean() }.main()
                 if refused { ProblemText(text: "macOS needs your permission first. Allow Pocketknife under Accessibility in Privacy & Security, then press the button again.") }
             }
@@ -324,7 +324,7 @@ private struct CleanKeyboardScreen: View {
 private struct PixelScreen: View {
     var body: some View {
         Rows {
-            Hint("Fills the screen with black, white, red, green and blue in turn. Look for a dot that doesn't match. Click for the next color, or press Esc to stop.")
+            Hint("Fills the screen with one color at a time. Look for a dot that doesn't match. Click for the next, or press Esc to stop.")
             Button("Start") { PixelTest.shared.start() }.main()
         }
     }
@@ -335,7 +335,7 @@ private struct StartupScreen: View {
     @State private var problem: String?
     var body: some View {
         Rows {
-            Hint("Programs that start by themselves. A change counts from the next time you log in. Apps that use macOS's newer way are listed in System Settings.")
+            Hint("Changes count from your next login. Some newer apps are listed in System Settings instead.")
             Button("Open Login Items Settings") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension")!) }.main(false)
             ProblemText(text: problem)
             if items?.isEmpty == true { Hint("There are none.") }
@@ -383,7 +383,7 @@ private struct PermissionsScreen: View {
     @State private var problem: String?
     var body: some View {
         Rows {
-            Hint("Makes macOS forget what you allowed an app to do, so it asks again. This often fixes an app that can't see the camera, the screen or a folder.")
+            Hint("Makes macOS ask again about an app. Often fixes one that can't see the camera, the screen or a folder.")
             AppPicker(app: $app)
             Pick("Forget", selection: $kind) { ForEach(Permissions.kinds, id: \.id) { Text($0.name).tag($0.id) } }
             Button("Reset") { asking = true }.main().disabled(app == nil)
