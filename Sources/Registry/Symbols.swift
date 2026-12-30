@@ -19,6 +19,11 @@ extension Tool {
         "crop-pdf": "crop", "scan-document": "doc.viewfinder", "lock-pdf": "lock.fill", "unlock-pdf": "lock.open.fill",
         // Files
         "storage-explorer": "internaldrive", "find-duplicates": "square.on.square", "free-up-space": "wand.and.sparkles", "ask": "sparkle.magnifyingglass",
-        "zip": "doc.zipper", "unzip": "shippingbox",
+        "zip": "doc.zipper", "unzip": "shippingbox", "qr-code": "qrcode",
+        // Text
+        "word-counter": "textformat.123", "case-converter": "textformat",
+        // Developer
+        "json-formatter": "curlybraces", "csv-json": "tablecells", "base64": "arrow.left.arrow.right", "hash-generator": "number", "uuid-generator": "barcode", "password-generator": "key.fill",
+        "timestamp-converter": "clock", "jwt-decoder": "ticket", "diff-checker": "plus.forwardslash.minus", "regex-tester": "asterisk", "clean-links": "link", "unicode-inspector": "character.textbox", "lorem-ipsum": "text.alignleft",
     ]
 }

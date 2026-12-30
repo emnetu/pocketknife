@@ -9,7 +9,7 @@ public enum ToolCategory: String, CaseIterable, Codable, Sendable {
 public struct Tool: Identifiable, Sendable {
     public enum Place: Sendable { case finder, menuBar, window }
     public enum Status: Sendable { case ready, building }
-    public enum Engine: String, Sendable { case apple, ffmpeg, disk, ai, recorder }
+    public enum Engine: String, Sendable { case apple, ffmpeg, disk, ai, recorder, text }
 
     public let id: String, name: String, summary: String
     public let category: ToolCategory
@@ -121,6 +121,28 @@ public enum Tools {
         tool("free-up-space", "Free Up Space", "Pick a target, review the list", .files, [], .ai, [.menuBar, .window], verb: "Find files", .ready),
         tool("screenshot-sweep", "Screenshot Sweep", "Clear out old screenshots", .files, [], .ai, [.menuBar, .window], verb: "Find screenshots", .ready),
         tool("ask", "Ask", "Say what you need", .files, [], .ai, [.menuBar, .window], verb: "Ask", .ready),
+        tool("qr-code", "QR Code", "For a link, a note or a number", .files, [], .text, [.menuBar, .window], verb: "Make", .ready),
+        tool("word-counter", "Word Counter", "Words, sentences and time to read", .text, [.document, .pdf], .text, [.menuBar, .window], verb: "Count", .ready),
+        tool("case-converter", "Case Converter", "Title, sentence, camel, snake and more", .text, [], .text, [.menuBar, .window], verb: "Convert", .ready),
+        tool("json-formatter", "JSON Formatter", "Tidy it up, or find the mistake", .developer, [], .text, [.menuBar, .window],
+             [choice("indent", "Indent", ["2": "2 spaces", "4": "4 spaces", "tab": "Tabs", "none": "One line"]), Setting("sort", "Sort names", .toggle, initial: .flag(false))], verb: "Format", .ready),
+        tool("csv-json", "CSV and JSON", "Turn either into the other", .developer, [], .text, [.menuBar, .window], verb: "Convert", .ready),
+        tool("base64", "Base64", "Encode or decode text", .developer, [], .text, [.menuBar, .window],
+             [choice("do", "Direction", ["encode": "Encode", "decode": "Decode"]), Setting("web", "Safe for web addresses", .toggle, initial: .flag(false))], verb: "Convert", .ready),
+        tool("hash-generator", "Hash Generator", "Check a file or text is unchanged", .developer, Set(FileKind.allCases).subtracting([.folder]), .text, [.menuBar, .window], verb: "Hash", .ready),
+        tool("uuid-generator", "UUID Generator", "New ids, random or in time order", .developer, [], .text, [.menuBar, .window],
+             [choice("kind", "Kind", ["4": "Random", "7": "In time order"]), Setting("count", "How many", .range(1...50, step: 1, unit: ""), initial: .number(1)), Setting("upper", "Capital letters", .toggle, initial: .flag(false))], verb: "Make", .ready),
+        tool("password-generator", "Password Generator", "Long, random and only yours", .developer, [], .text, [.menuBar, .window],
+             [Setting("length", "Length", .range(8...64, step: 1, unit: "characters"), initial: .number(20)), Setting("digits", "Numbers", .toggle, initial: .flag(true)), Setting("symbols", "Symbols", .toggle, initial: .flag(true)), Setting("clear", "Leave out look-alikes, such as l and 1", .toggle, initial: .flag(true))], verb: "Make", .ready),
+        tool("timestamp-converter", "Timestamp Converter", "Unix time to dates and back", .developer, [], .text, [.menuBar, .window], verb: "Convert", .ready),
+        tool("jwt-decoder", "JWT Decoder", "See what's inside a token", .developer, [], .text, [.menuBar, .window], verb: "Decode", .ready),
+        tool("diff-checker", "Diff Checker", "What changed between two texts", .developer, [], .text, [.menuBar, .window], verb: "Compare", .ready),
+        tool("regex-tester", "Regex Tester", "Try a pattern on real text", .developer, [], .text, [.menuBar, .window],
+             [Setting("case", "Ignore capitals", .toggle, initial: .flag(false)), Setting("lines", "^ and $ match each line", .toggle, initial: .flag(false))], verb: "Test", .ready),
+        tool("clean-links", "Clean Links", "Remove tracking from web addresses", .developer, [], .text, [.menuBar, .window], verb: "Clean", .ready),
+        tool("unicode-inspector", "Unicode Inspector", "Find hidden and odd characters", .developer, [], .text, [.menuBar, .window], verb: "Inspect", .ready),
+        tool("lorem-ipsum", "Lorem Ipsum", "Filler text", .developer, [], .text, [.menuBar, .window],
+             [choice("unit", "Make", ["paragraphs": "Paragraphs", "sentences": "Sentences", "words": "Words"]), Setting("count", "How many", .range(1...50, step: 1, unit: ""), initial: .number(3))], verb: "Make", .ready),
     ]
 
     public static let ready = all.filter { $0.status == .ready }

@@ -15,6 +15,7 @@ import Registry
     static func run() async -> Int32 {
         guard let root = Finders.fixture, !FileManager.default.fileExists(atPath: root.path) else { print("FAIL set PK_FIXTURE to a folder that doesn’t exist yet"); return 1 }
         defer { try? FileManager.default.removeItem(at: root) }
+        if let i = CommandLine.arguments.firstIndex(of: "--screens") { return await ScreenCheck.run(root, pictures: CommandLine.arguments.dropFirst(i + 1).first.map { URL(fileURLWithPath: $0) }) }
         make(root)
         if CommandLine.arguments.contains("--tools") { await tools(root); return failures == 0 ? 0 : 1 }
         await freeUp(root); await sweep(root); await ask(root); await record(root)
