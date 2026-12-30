@@ -72,19 +72,22 @@ private struct Row<Trailing: View>: View {
 /// A list of the apps on this Mac, or any app from a folder.
 private struct AppPicker: View {
     @Binding var app: InstalledApp?
+    /// Under the tool's name there's nothing else to choose, so it goes without its title.
+    var titled = true
     @State private var apps: [InstalledApp] = []
     var body: some View {
         HStack {
-            Pick("App", selection: $app) {
-                Text("Choose an app").tag(InstalledApp?.none)
-                if let app, !apps.contains(app) { Text(app.name).tag(InstalledApp?.some(app)) }
-                ForEach(apps) { Text($0.name).tag(InstalledApp?.some($0)) }
-            }
+            if titled { Pick("App", selection: $app) { options } } else { Picker("App", selection: $app) { options }.labelsHidden().fixedSize() }
             Button("Browse") {
                 let panel = NSOpenPanel(); panel.allowedContentTypes = [.application]; panel.directoryURL = URL(fileURLWithPath: "/Applications")
                 if panel.runModal() == .OK, let url = panel.url { app = InstalledApp(url) }
             }
         }.task { apps = await Task.detached { InstalledApp.all() }.value }
+    }
+    @ViewBuilder private var options: some View {
+        Text("Choose an app").tag(InstalledApp?.none)
+        if let app, !apps.contains(app) { Text(app.name).tag(InstalledApp?.some(app)) }
+        ForEach(apps) { Text($0.name).tag(InstalledApp?.some($0)) }
     }
 }
 
@@ -247,16 +250,19 @@ private struct UninstallScreen: View {
     @State private var problem: String?
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 14) {
-                if let app { Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path)).resizable().frame(width: 44, height: 44).accessibilityHidden(true) }
-                AppPicker(app: $app).controlSize(.large)
-                Spacer(minLength: 0)
-            }.padding(.horizontal, 24).padding(.vertical, 14)
+            if let app, review != nil {
+                HStack(spacing: 14) {
+                    Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path)).resizable().frame(width: 44, height: 44).accessibilityHidden(true)
+                    AppPicker(app: $app).controlSize(.large)
+                    Spacer(minLength: 0)
+                }.padding(.horizontal, 24).padding(.vertical, 14)
+            }
             ProblemText(text: problem).padding(.horizontal, 24)
             if let review { ReviewList(review: review, note: "The app and what it left in your Library. Look through the list first: some of it may be things you made.") }
             else { VStack(spacing: 20) {
                 ToolPlate(tool: Tools.find("uninstall-app")!)
-                Text("Choose an app. You’ll see the whole list before anything moves.").foregroundStyle(.secondary)
+                AppPicker(app: $app, titled: false).controlSize(.large).fixedSize()
+                Text("You’ll see the whole list before anything moves.").foregroundStyle(.secondary)
             }.frame(maxWidth: .infinity, maxHeight: .infinity) }
         }
         .onChange(of: app) { find() }

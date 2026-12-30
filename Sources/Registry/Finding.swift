@@ -51,7 +51,9 @@ public enum Finding {
             guard matched > 0 else { return nil }
             // A word no tool knows is let go only when the rest already say what to do, and to what.
             let fits = missed.isEmpty || (matched >= 2 && missed.count == 1 && !vocabulary.contains { closeness(missed[0], $0) >= 0.7 })
-            return (tool, score / Double(asked.count), fits, matched / Double(asked.count))
+            // Its whole name comes before tools that only share a word with it.
+            let named = words(tool.name) == asked ? 1.0 : 0
+            return (tool, score / Double(asked.count) + named, fits, matched / Double(asked.count))
         }.sorted { $0.score > $1.score }
     }
 
@@ -178,15 +180,15 @@ public enum Finding {
 
     private static let keywords: [String: String] = [
         "record-screen": "record screen capture demo tutorial screencast loom film walkthrough", "compress-video": "compress shrink smaller reduce email size big large heavy long upload send whatsapp discord handbrake",
-        "convert-video": "convert change format mov mp4 webm mkv avi", "video-to-gif": "gif loop animate animation meme make", "mute-video": "mute silent silence sound audio remove no off strip volume", "change-speed": "slow slower motion fast faster speed timelapse time lapse double",
+        "convert-video": "convert change format mov mp4 webm mkv avi", "video-to-gif": "gif loop animate animation meme make", "mute-video": "mute silent silence sound audio remove no off strip volume", "change-speed": "slow slower motion fast faster speed timelapse time lapse double lecture talk class",
         "resize-video": "resize crop rotate vertical portrait tall square landscape sideways turn aspect tiktok reel shorts instagram story 9 16", "merge-videos": "merge join combine clip stitch together concatenate append", "replace-audio": "replace add swap music sound song soundtrack voiceover background dub",
         "extract-frames": "frame still picture photo grab snapshot image", "burn-subtitles": "caption subtitle srt vtt add text translate",
         "extract-audio": "extract sound audio music rip save mp3 pull", "convert-audio": "convert change format mp3 m4a wav flac aac ogg song", "compress-audio": "compress shrink smaller reduce email size big large heavy long upload send sound song music podcast voice memo recording mp3 wav", "clean-audio": "clean noise background hiss hum denoise volume louder level normalise normalize voice podcast",
-        "convert-images": "convert change format heic jpg jpeg png webp tiff photo picture open iphone windows android compatible", "compress-images": "compress shrink smaller reduce big large heavy upload email send size photo picture optimise optimize lighter",
-        "remove-background": "remove background transparent cut cutout out subject erase delete isolate sticker", "upscale-image": "upscale enlarge enhance sharpen sharper bigger larger increase resolution quality blurry unblur pixelated 4k hd low small photo picture improve restore ai", "resize-images": "resize smaller shrink big large upload dimension pixel scale size photo picture thumbnail half", "rotate-images": "rotate turn sideway flip mirror upside down photo picture straighten",
+        "convert-images": "convert change format heic jpg jpeg png webp tiff photo picture open iphone windows android compatible", "compress-images": "screenshot compress shrink smaller reduce big large heavy upload email send size photo picture optimise optimize lighter",
+        "remove-background": "remove background transparent cut cutout out subject erase delete isolate sticker", "upscale-image": "upscale enlarge enhance sharpen sharper bigger larger increase resolution quality blurry unblur pixelated 4k hd low small photo picture improve restore ai", "resize-images": "screenshot resize smaller shrink big large upload dimension pixel scale size photo picture thumbnail half", "rotate-images": "rotate turn sideway flip mirror upside down photo picture straighten",
         "remove-metadata": "metadata exif location gps place camera date private privacy strip remove photo picture", "blur-faces": "blur face hide anonymise anonymize pixelate censor cover people person", "beautify-screenshot": "beautify screenshot nice pretty look mockup background frame shadow polish",
         "watermark": "watermark logo sign copyright stamp name protect", "screenshot-sweep": "screenshot delete old clear clean remove tidy sort organise organize desktop",
-        "merge-pdfs": "merge combine join pdf together append", "images-to-pdf": "photo picture image pdf combine jpg png", "pdf-to-images": "pdf image picture photo jpg png page export", "convert-documents": "convert document markdown html rtf word text docx txt",
+        "merge-pdfs": "merge combine join pdf together append scan single", "images-to-pdf": "photo picture image pdf combine jpg png", "pdf-to-images": "pdf image picture photo jpg png page export", "convert-documents": "convert document markdown html rtf word text docx txt",
         "word-to-pdf": "word docx doc pdf document export", "extract-text": "ocr text copy read words image photo picture scan grab recognise recognize extract", "compress-pdf": "compress shrink smaller reduce big large heavy email upload size pdf", "split-pdf": "split separate page divide extract pdf break",
         "searchable-pdf": "ocr searchable search select scan pdf text", "pdf-to-word": "pdf word edit docx editable change", "crop-pdf": "crop trim margin pdf cut", "scan-document": "scan scanner paper receipt document camera flatten", "lock-pdf": "lock password protect encrypt secure pdf",
         "unlock-pdf": "unlock remove password decrypt open pdf", "storage-explorer": "storage taking space big biggest large huge folder disk drive full usage what find daisydisk grandperspective eat eating hog", "find-duplicates": "duplicate find same twice copy copies double identical repeat photo picture delete remove", "free-up-space": "free taking space disk drive full clean clear storage delete remove junk room low old download installer unused mac slow",
@@ -217,13 +219,17 @@ public enum Finding {
         "ask-document": "ask question document pdf chat answer about contract",
         "translate": "translate translation language spanish french german english japanese chinese foreign letter",
         "text-to-speech": "read aloud speak speech voice listen text say narrate audiobook tts",
-        "keep-awake": "awake asleep laptop fall falling sleep sleeping caffeine caffeinate amphetamine stop prevent mac screen on turning", "clipboard-history": "clipboard history copied copy paste", "eject-disks": "eject unmount disk drive usb remove", "wifi-qr": "wifi password qr share network guest", "battery-health": "battery health cycle charge capacity dead worn", "network-speed": "network internet wifi speed test bandwidth download upload slow",
-        "disk-speed": "disk drive ssd speed test benchmark read write", "uninstall-app": "uninstall delete remove app application leftover rid", "startup-items": "startup login background boot launch start starting open automatically item stop disable app", "presentation-mode": "presentation present hide desktop icon meeting", "clean-keyboard": "clean wipe keyboard lock key", "dead-pixels": "dead stuck pixel screen test monitor",
+        "keep-awake": "awake asleep laptop fall falling sleep sleeping caffeine caffeinate amphetamine stop prevent mac screen on turning", "clipboard-history": "clipboard history copied copy paste earlier before did last", "eject-disks": "eject unmount disk drive usb remove", "wifi-qr": "wifi password qr share network guest", "battery-health": "battery health cycle charge capacity dead worn", "network-speed": "network internet wifi speed test bandwidth download upload slow",
+        "disk-speed": "disk drive ssd speed test benchmark read write", "uninstall-app": "uninstall delete remove app application leftover rid", "startup-items": "startup login background boot launch start starting open automatically item stop disable app", "presentation-mode": "presentation present hide desktop icon meeting", "clean-keyboard": "clean wipe keyboard lock key", "dead-pixels": "flicker dot spot dead stuck pixel screen test monitor",
         "display-control": "display monitor resolution screen scale size bigger smaller text", "mouse-fixes": "mouse scroll wheel direction pointer reverse", "hidden-settings": "hidden setting file show finder defaults tweak dock", "damaged-app": "damaged app open quarantine gatekeeper unidentified developer cant broken", "reset-permissions": "permission reset privacy camera microphone access",
     ]
     /// Things people ask for that nothing here does. Each needs a word from every group.
     private static let gaps: [(needs: [Set<String>], wanted: String, nearest: [String])] = [
         ([["crop"], ["photo", "picture", "image", "pic", "screenshot", "jpg", "png"]], "cropping pictures", ["resize-images"]),
+        ([["square"], ["photo", "picture", "image", "pic", "screenshot", "jpg", "png"]], "cropping pictures", ["resize-images"]),
+        ([["remove", "erase", "delete"], ["people", "person", "someone", "stranger", "object"]], "taking people or things out of a picture", ["remove-background"]),
+        ([["merge", "combine", "join"], ["word", "docx", "doc"]], "joining Word files", ["word-to-pdf", "merge-pdfs"]),
+        ([["edit"], ["spreadsheet", "excel", "xlsx", "sheet"]], "editing spreadsheets", ["csv-json"]),
         ([["brightness", "brighter", "dim", "dimmer", "night"], ["screen", "display", "monitor", "mac"]], "screen brightness", ["display-control"]),
         ([["gif"], ["big", "large", "smaller", "compress", "shrink", "size", "heavy", "reduce"]], "making a GIF smaller", ["video-to-gif"]),
         ([["video", "movie", "clip"], ["no", "lost", "missing", "without"], ["sound", "audio"], ["has", "have", "lost", "missing", "why"]], "bringing back lost sound", ["replace-audio", "media-info"]),

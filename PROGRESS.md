@@ -122,7 +122,7 @@ Estimate at the start (29 December 2026): about two to three hours of working ti
 
 ### How to run the checks
 
-- `Scripts/test.sh`: 226 tests, side by side. Four are skipped unless asked for, because they use a real subscription, sign-in, Spotlight index or a lot of data. Each has been run and passed for Claude and Copilot.
+- `Scripts/test.sh`: 231 tests, side by side. Four are skipped unless asked for, because they use a real subscription, sign-in, Spotlight index or a lot of data. Each has been run and passed for Claude and Copilot.
 - `PK_FIXTURE=$PWD/build/Check build/Pocketknife.app/Contents/MacOS/Pocketknife --self-check`: the AI tools and recorder, start to finish. Add `--tools` for every conversion, or `--screens` for the tools with a screen of their own.
 - The same with `--click-through FOLDER`: the app clicks its own window and panel, and saves a picture of each step.
 
@@ -135,4 +135,5 @@ All of them work on files they make themselves, in a folder that must not exist 
 - macOS took 2.5 to 4.5 seconds to say whether the Finder extension is on. That check runs in the background.
 - Word to PDF uses macOS's own reading of the file. Headers, footers and automatic page numbers don't come through, and table columns can be narrower than in Word.
 - Compress Images can't reduce the colours of a PNG with soft transparent edges, so those lose pixels sooner to reach a small size.
+- A click sent within a fifth of a second of a page appearing, before the pointer has moved, can be lost. SwiftUI's own buttons do the same. It was seen with made-up clicks only, never with a real mouse.
 - Not clicked by a test: the Services menu, the keyboard shortcut, drag and drop, and the sign-in buttons.

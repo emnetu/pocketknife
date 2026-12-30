@@ -41,12 +41,6 @@ import SwiftUI
     // MARK: Doing
 
     /// Clicks, and if nothing came of it, clicks once more and counts it. A click sent to a window that isn't in front is sometimes dropped.
-    static func click(_ window: NSWindow, _ label: String, last: Bool = false, until done: () -> Bool) async -> Bool {
-        guard await click(window, label, last: last) else { return false }
-        if await wait(1.2, done) { return true }
-        again += 1; print("     clicked “\(label)” a second time"); return await click(window, label, last: last)
-    }
-    private static var again = 0
     static func click(_ window: NSWindow, _ label: String, last: Bool = false) async -> Bool {
         var target: Thing?
         // Long pages only make what's near the screen, so it scrolls down to look for more.
@@ -76,6 +70,12 @@ import SwiftUI
         while let here = view, !(here is NSTableView) { view = here.superview }
         if let list = view as? NSTableView, list.convert(list.bounds, to: nil).minX < 30, list.bounds.width < 300 { list.selectRowIndexes([list.row(at: list.convert(spot, from: nil))], byExtendingSelection: false); await settle(150); return }
         func event(_ type: NSEvent.EventType) -> NSEvent? { NSEvent.mouseEvent(with: type, location: spot, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0) }
+        // The pointer moves onto it first, as a hand does. SwiftUI drops some presses sent within a fifth of a second of a page appearing with no pointer near, on a bare button of its own as often as on ours.
+        for step in 0..<6 {
+            if let move = NSEvent.mouseEvent(with: .mouseMoved, location: .init(x: spot.x - 40 + Double(step) * 8, y: spot.y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0) { window.sendEvent(move) }
+            await settle(16)
+        }
+        await settle(60)
         // Letting go is queued first, because some controls wait for it before they return.
         if let up = event(.leftMouseUp), let down = event(.leftMouseDown) { NSApp.postEvent(up, atStart: false); window.sendEvent(down) }
         await settle(150)
@@ -138,12 +138,12 @@ import SwiftUI
             guard await click(window, tool.category.title) else { continue }
             check(model.place == .category(tool.category), "Window: the sidebar shows \(tool.category.title)")
             if let only = ProcessInfo.processInfo.environment["PK_ONLY"], !only.split(separator: ",").contains(where: { $0 == tool.id }) { continue }
-            guard await click(window, tool.name, last: true, until: { model.openTool?.id == tool.id }) else { continue }
+            guard await click(window, tool.name, last: true) else { continue }
             check(model.openTool?.id == tool.id, "Window: clicking \(tool.name) opens it")
             photo(window, tool.id)
             // The Developer panel opens straight from the sidebar, so there is no page behind it to go back to.
             if tool.panel != nil || tool.id == "developer" { check(!things(window).contains { $0.label == "Back" && $0.role == "AXButton" }, "Window: \(tool.name) has no Back"); model.openTool = nil }
-            else if await click(window, "Back", until: { model.openTool == nil }) { let left = await wait(3) { model.openTool == nil }; check(left, "Window: Back from \(tool.name)") } else { model.openTool = nil }
+            else if await click(window, "Back") { let left = await wait(3) { model.openTool == nil }; check(left, "Window: Back from \(tool.name)") } else { model.openTool = nil }
         }
 
         // Change a setting, convert, and take it back.
@@ -152,7 +152,7 @@ import SwiftUI
         let made = { (try? FileManager.default.contentsOfDirectory(atPath: out.path)) ?? [] }
         check(await wait { made() == ["Harbour.heic"] }, "Window: Convert Images makes a HEIC. \(made())")
         photo(window, "converted")
-        _ = await click(window, "Undo", until: { made().isEmpty })
+        _ = await click(window, "Undo")
         check(await wait(4) { made().isEmpty }, "Window: Undo takes it back. \(made())")
 
         // Screenshots: look, keep one, remove the rest, undo.
@@ -160,7 +160,7 @@ import SwiftUI
         let desk = root.appendingPathComponent("Desktop"), before = (try? FileManager.default.contentsOfDirectory(atPath: desk.path).sorted()) ?? []
         check(await wait { sees(window, "Move to Trash") }, "Screenshot Sweep shows what it found"); await settle(500); photo(window, "sweep")
         let sweep = CleanUp.shared.sweep; check(!sweep.review.visible.isEmpty && sweep.review.picked.isEmpty, "Screenshot Sweep starts with nothing picked")
-        _ = await click(window, "Pick Old Ones", until: { !sweep.review.picked.isEmpty })
+        _ = await click(window, "Pick Old Ones")
         await remove(window, desk, before, "Screenshot Sweep")
 
         // Clean Up opens with what it found, and a tick changes the total.
@@ -168,8 +168,8 @@ import SwiftUI
             check(await wait { CleanUp.shared.tab == "free-up-space" && sees(window, "Move to Trash") }, "Clean Up opens with what it found"); photo(window, "clean-up")
             if case .ready(let review, _) = CleanUp.shared.free.state, let first = review.picked.first {
                 let total = review.total
-                _ = await click(window, "Remove \(first.url.lastPathComponent)", until: { review.total != total }); check(review.total == total - first.size, "Clean Up: unticking a file takes it off the total. \(total) less \(first.size) is \(review.total)")
-                _ = await click(window, "Remove \(first.url.lastPathComponent)", until: { review.total == total }); check(review.total == total, "Clean Up: ticking it puts it back. \(review.total)")
+                _ = await click(window, "Remove \(first.url.lastPathComponent)"); check(review.total == total - first.size, "Clean Up: unticking a file takes it off the total. \(total) less \(first.size) is \(review.total)")
+                _ = await click(window, "Remove \(first.url.lastPathComponent)"); check(review.total == total, "Clean Up: ticking it puts it back. \(review.total)")
             } else { check(false, "Clean Up: nothing was found") }
         }
 
@@ -178,7 +178,7 @@ import SwiftUI
         let downloads = twin.deletingLastPathComponent(), listed = (try? FileManager.default.contentsOfDirectory(atPath: downloads.path).sorted()) ?? []
         model.perform("tool:find-duplicates", on: [downloads.path]); await settle()
         check(await wait { sees(window, "Keep One of Each") }, "Find Duplicates finds the copy"); photo(window, "duplicates")
-        _ = await click(window, "Keep One of Each", until: { CleanUp.shared.copies.cleanup.isConfirming })
+        _ = await click(window, "Keep One of Each")
         await confirm(window, downloads, listed, "Find Duplicates")
 
         // Search opens over the page, understands plain words, and Return opens what it found.
@@ -196,12 +196,11 @@ import SwiftUI
         model.openTool = nil; model.attached = []
         let panel = offScreen(.init(width: 348, height: 560), .borderless, PanelView(queue: model.queue) { app.showWindow($0) }); await settle(500)
         photo(panel, "panel")
-        if await click(panel, "Compress Video", until: { model.openTool?.id == "compress-video" }) { check(model.openTool?.id == "compress-video", "Panel: clicking a tool opens it in the window") }
+        if await click(panel, "Compress Video") { check(model.openTool?.id == "compress-video", "Panel: clicking a tool opens it in the window") }
         model.attached = [photo1]; await settle(400); photo(panel, "panel-file")
         _ = await click(panel, "JPEG")
         let beside = photo1.deletingPathExtension().appendingPathExtension("jpg")
         check(await wait { FileManager.default.fileExists(atPath: beside.path) }, "Panel: a dropped picture converts beside the original")
-        print("     \(again) clicks needed a second try")
         return failures == 0 ? 0 : 1
     }
 
@@ -217,7 +216,7 @@ import SwiftUI
         photo(sheet, "confirm")
         _ = await click(sheet, "Move to Trash", last: true)
         check(await wait { now().count < before.count }, "\(name): files move after it"); await settle(400); photo(window, "trashed")
-        _ = await click(window, "Undo", until: { now() == before })
+        _ = await click(window, "Undo")
         check(await wait { now() == before }, "\(name): Undo brings them back")
     }
 }

@@ -74,7 +74,7 @@ struct TrimEditor: View {
         VStack(spacing: Theme.Space.m) {
             if let clip {
                 if clip.hasPicture { PlayerView(player: player).clipShape(.rect(cornerRadius: Theme.Radius.control)).frame(maxHeight: .infinity) }
-                VStack(spacing: 5) { strip(clip).frame(height: clip.hasPicture ? 64 : 150); times(clip) }
+                VStack(spacing: 5) { playhead(clip); strip(clip).frame(height: clip.hasPicture ? 64 : 150); times(clip) }
                 controls(clip)
                 if !clip.hasPicture { Spacer(minLength: 0) }
             } else if let problem { Text(problem).frame(maxHeight: .infinity) } else { ProgressView("Reading the file").frame(maxHeight: .infinity) }
@@ -138,6 +138,14 @@ struct TrimEditor: View {
         let low = i > 0 ? edits.keep[i - 1].end : 0, high = i + 1 < edits.keep.count ? edits.keep[i + 1].start : length
         if start { edits.keep[i].start = min(edits.keep[i].end - 0.1, max(low, time)) } else { edits.keep[i].end = max(edits.keep[i].start + 0.1, min(high, time)) }
         seek(start ? edits.keep[i].start : edits.keep[i].end)
+    }
+
+    /// The time at the white line, which is where the three buttons cut.
+    private func playhead(_ clip: Peek.Clip) -> some View {
+        GeometryReader { box in
+            Text(Self.clock(now)).font(.system(size: 12, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.ink).frame(width: 70)
+                .offset(x: min(box.size.width - 58, max(-12, now / clip.length * box.size.width - 35)))
+        }.frame(height: 15).accessibilityElement().accessibilityLabel("White line").accessibilityValue(Self.clock(now))
     }
 
     /// Under each part, where it starts and ends in the original.
@@ -212,6 +220,17 @@ struct MarkEditor: View {
     /// What's under each box, so the list shows it.
     @State private var under: [Mark.ID: Under] = [:]
     private struct Under: @unchecked Sendable { let frame: CGRect, image: CGImage }
+    /// How wide the page is drawn. Nil means it opens to be read: a page fills the width, a picture shows whole.
+    @State private var wide: Double?
+    @State private var room = CGSize.zero
+    @State private var scroll = ScrollPosition(edge: .top)
+    /// Where it's scrolled to. Held apart, so scrolling doesn't redraw the screen.
+    private final class Spot { var at = CGPoint.zero }
+    @State private var spot = Spot()
+    /// A mark to bring into view once its page is up.
+    @State private var aim: Mark.ID?
+    @State private var pinch: Double?
+    @Environment(\.colorScheme) private var scheme
 
     private var kinds: [(Mark.Kind, String, String)] {
         switch tool.id {
@@ -228,30 +247,71 @@ struct MarkEditor: View {
             HStack(alignment: .top, spacing: Theme.Space.m) {
             if let shown, shown.page == page {
                 let image = shown.image
-                ZStack {
+                let ratio = Double(image.width) / Double(max(1, image.height)), width = width(ratio)
+                ScrollView([.horizontal, .vertical]) {
+                  ZStack {
                     MarkCanvas(image: image, page: page, marks: Binding { edits.marks } set: { edits.marks = $0 }, selected: $selected, tool: kind, color: color, size: size, words: kind == .number ? "\(edits.marks.filter { $0.kind == .number }.count + 1)" : (words.isEmpty ? "Text" : words), signature: signature) { mark in
                         past.append(Array(edits.marks.dropLast()))
                         if mark.kind == .text { words = mark.text == "Text" ? "" : mark.text }
                         // Words are typed next, and a signature is usually nudged into place.
                         if [.text, .signature].contains(mark.kind) { kind = nil }
                     }
-                    if kind == nil, !fields.isEmpty { FieldLayer(ratio: Double(image.width) / Double(max(1, image.height)), page: page, fields: Binding { fields } set: { now in fields = now; edits.fields = now.map { .init($0.id, $0.value) } }) }
-                }.padding(6).recess()
+                    if kind == nil, !fields.isEmpty { FieldLayer(ratio: ratio, page: page, fields: Binding { fields } set: { now in fields = now; edits.fields = now.map { .init($0.id, $0.value) } }) }
+                  }.frame(width: width, height: width / ratio).frame(minWidth: room.width, minHeight: room.height)
+                }
+                .scrollPosition($scroll).scrollBounceBehavior(.basedOnSize, axes: [.horizontal, .vertical])
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { room = $0 }
+                .onScrollGeometryChange(for: CGPoint.self) { $0.contentOffset } action: { spot.at = $1 }
+                .simultaneousGesture(MagnifyGesture().onChanged { let from = pinch ?? width; pinch = from; zoom(to: from * $0.magnification, ratio) }.onEnded { _ in pinch = nil })
+                .clipShape(.rect(cornerRadius: Theme.Radius.control)).padding(6).recess()
             } else if let problem { Text(problem).frame(maxWidth: .infinity, maxHeight: .infinity) } else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
-            if tool.id == "redact", !covers.isEmpty { list.frame(width: 236) }
+            // Always there, so the page doesn't shrink under someone's hand when the first box lands.
+            if tool.id == "redact" { list.frame(width: 220) }
             }
-            if pages > 1 { pager }
+            pager
         }
         .task {
             if tool.id == "redact" { kind = .cover; color = 0 } else if tool.id == "mark-up" { kind = .arrow } else { color = 0x14213D }
             do { pages = try Peek.pages(file); if tool.id == "fill-sign" { fields = try FormField.all(in: file) } } catch { problem = error.localizedDescription }
         }
-        .task(id: page) {
-            let file = file, page = page
-            switch await Task.detached(operation: { Result { try Peek.page(page, of: file) } }).value { case .success(let made): if page == self.page { shown = (page, made) }; case .failure(let error): problem = error.localizedDescription }
+        .task(id: [page, sharp]) {
+            let file = file, page = page, sharp = Double(sharp)
+            switch await Task.detached(operation: { Result { try Peek.page(page, of: file, longest: sharp) } }).value { case .success(let made): if page == self.page, !Task.isCancelled { let new = shown?.page != page; shown = (page, made); if new { arrive() } }; case .failure(let error): problem = error.localizedDescription }
         }
         .onDisappear { AppModel.shared.notice = nil }
         .sheet(isPresented: $signing) { sign }
+    }
+
+    // MARK: Zoom
+
+    /// The width that shows everything at once, and the width it opens at.
+    private func whole(_ ratio: Double) -> Double { MarkCanvas.fit(ratio, in: room).width }
+    private func opening(_ ratio: Double) -> Double { FileKind(url: file) == .image ? whole(ratio) : max(1, room.width) }
+    private func width(_ ratio: Double) -> Double { wide ?? opening(ratio) }
+    private var ratio: Double? { shown.map { Double($0.image.width) / Double(max(1, $0.image.height)) } }
+    private func zoom(to new: Double, _ ratio: Double) {
+        let old = width(ratio), low = min(whole(ratio), opening(ratio)), now = min(max(room.width, low) * 4, max(low, new))
+        guard now != old else { return }
+        // What's in the middle stays in the middle.
+        let at = spot.at, k = now / old
+        wide = now
+        scroll.scrollTo(point: .init(x: max(0, (at.x + room.width / 2) * k - room.width / 2), y: max(0, (at.y + room.height / 2) * k - room.height / 2)))
+    }
+    /// Drawn again, sharper, as it gets bigger. Goes up in steps so a pinch doesn't redraw it every time.
+    private var sharp: Int {
+        guard let ratio else { return 1800 }
+        let long = width(ratio) * max(1, 1 / ratio) * 2
+        return [1800, 2800, 4400].first { Double($0) >= long } ?? 7000
+    }
+    private func arrive() {
+        if let aim, let mark = edits.marks.first(where: { $0.id == aim }) { show(mark) } else { scroll.scrollTo(edge: .top) }
+    }
+    /// Turns to a mark and brings it to the middle.
+    private func show(_ mark: Mark) {
+        guard shown?.page == mark.page, let ratio else { aim = mark.id; page = mark.page; return }
+        aim = nil
+        let w = width(ratio), h = w / ratio
+        scroll.scrollTo(point: .init(x: max(0, min(w - room.width, mark.frame.midX * w - room.width / 2)), y: max(0, min(h - room.height, mark.frame.midY * h - room.height / 2))))
     }
 
     // MARK: What's covered
@@ -260,8 +320,8 @@ struct MarkEditor: View {
     private var list: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 1) {
-                Text("\(covers.count) covered").font(Theme.Text.heading).foregroundStyle(Theme.ink).contentTransition(.numericText())
-                Text("Gone for good in the copy.").font(.system(size: 12)).foregroundStyle(Theme.quiet)
+                Text(covers.isEmpty ? "Nothing covered yet" : "\(covers.count) covered").font(Theme.Text.heading).foregroundStyle(Theme.ink).contentTransition(.numericText())
+                Text(covers.isEmpty ? "Drag over anything on the page, or have it look for you." : "Gone for good in the copy.").fixedSize(horizontal: false, vertical: true).font(.system(size: 12)).foregroundStyle(Theme.quiet)
             }.padding(14)
             Divider()
             ScrollView { LazyVStack(spacing: 0) { ForEach(covers) { row($0) } }.padding(6) }.scrollBounceBehavior(.basedOnSize)
@@ -269,9 +329,9 @@ struct MarkEditor: View {
     }
     private func row(_ mark: Mark) -> some View {
         HStack(spacing: 8) {
-            Button { page = mark.page; selected = mark.id } label: {
+            Button { selected = mark.id; show(mark) } label: {
                 VStack(alignment: .leading, spacing: 3) {
-                    Group { if let image = under[mark.id]?.image { Image(decorative: image, scale: 1).resizable().interpolation(.high).scaledToFit() } else { RoundedRectangle(cornerRadius: 3).fill(Theme.well) } }.frame(maxWidth: 170, alignment: .leading).frame(height: 18, alignment: .leading).clipShape(.rect(cornerRadius: 3))
+                    Group { if let image = under[mark.id]?.image { Image(decorative: image, scale: 1).resizable().interpolation(.high).scaledToFit() } else { RoundedRectangle(cornerRadius: 3).fill(Theme.well) } }.frame(maxWidth: 156, alignment: .leading).frame(height: 18, alignment: .leading).clipShape(.rect(cornerRadius: 3)).colorMultiply(scheme == .dark ? Color(white: 0.84) : .white)
                     Text("Page \(mark.page + 1)").font(.system(size: 11)).foregroundStyle(Theme.quiet)
                 }.frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
             }.buttonStyle(.plain).help("Show it on the page").accessibilityLabel("Box on page \(mark.page + 1)")
@@ -327,11 +387,20 @@ struct MarkEditor: View {
 
     private var pager: some View {
         HStack {
-            Button("Previous Page", systemImage: "chevron.left") { page -= 1 }.labelStyle(.iconOnly).disabled(page == 0).keyboardShortcut(.leftArrow, modifiers: .command)
-            Text("Page \(page + 1) of \(pages)").monospacedDigit()
-            Button("Next Page", systemImage: "chevron.right") { page += 1 }.labelStyle(.iconOnly).disabled(page + 1 >= pages).keyboardShortcut(.rightArrow, modifiers: .command)
-            let others = Set(edits.marks.map(\.page)).count
-            if others > 1 { Text("Changes on \(others) pages").foregroundStyle(Theme.quiet) }
+            if pages > 1 {
+                Button("Previous Page", systemImage: "chevron.left") { page -= 1 }.labelStyle(.iconOnly).disabled(page == 0).keyboardShortcut(.leftArrow, modifiers: .command)
+                Text("Page \(page + 1) of \(pages)").monospacedDigit()
+                Button("Next Page", systemImage: "chevron.right") { page += 1 }.labelStyle(.iconOnly).disabled(page + 1 >= pages).keyboardShortcut(.rightArrow, modifiers: .command)
+                let others = Set(edits.marks.map(\.page)).count
+                if others > 1 { Text("Changes on \(others) pages").foregroundStyle(Theme.quiet) }
+            }
+            Spacer()
+            if let ratio {
+                let now = width(ratio), all = whole(ratio), isWhole = abs(now - all) < 1
+                Button("Zoom Out", systemImage: "minus.magnifyingglass") { zoom(to: now / 1.25, ratio) }.labelStyle(.iconOnly).disabled(now <= min(all, opening(ratio)) + 0.5).keyboardShortcut("-", modifiers: .command).help("Zoom out (⌘−)")
+                Button("Zoom In", systemImage: "plus.magnifyingglass") { zoom(to: now * 1.25, ratio) }.labelStyle(.iconOnly).disabled(now >= room.width * 4 - 0.5).keyboardShortcut("=", modifiers: .command).help("Zoom in (⌘+)")
+                Button(isWhole ? "Fill Width" : "Whole \(FileKind(url: file) == .image ? "Picture" : "Page")") { wide = isWhole ? room.width : all; scroll.scrollTo(edge: .top) }.keyboardShortcut("0", modifiers: .command).help(isWhole ? "Make it as wide as the window (⌘0)" : "See all of it at once (⌘0)")
+            }
         }
     }
 
@@ -358,7 +427,7 @@ struct MarkEditor: View {
             case .success(let marks):
                 let new = marks.filter { m in !edits.marks.contains { $0.page == m.page && $0.frame == m.frame } }
                 AppModel.shared.notice = marks.isEmpty ? "Nothing like that was found. Check the pages yourself too." : "\(marks.count) found. Check each page before you save, because some can be missed."
-                if !new.isEmpty { past.append(edits.marks); edits.marks += new; if !marks.contains(where: { $0.page == page }) { page = new[0].page } }
+                if !new.isEmpty { past.append(edits.marks); edits.marks += new; if let first = new.first(where: { $0.page == page }) ?? new.first { show(first) } }
             case .failure(let error): AppModel.shared.notice = error.localizedDescription
             }
         }
