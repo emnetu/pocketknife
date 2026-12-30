@@ -221,8 +221,12 @@ It uses Apple's newer speech model from macOS 26 and the on-device recogniser be
 ## Renaming and tidying share one careful mover
 Files move in one step that refuses a taken name, swaps go through a spare name, and each file is checked to be the one that was shown. These two tools do change the names of originals, because that's the job. Contents never change, and Undo puts everything back.
 
-## Download Video doesn't come with yt-dlp
-Direct links to a video file work by themselves. For pages, the app uses yt-dlp if the person has installed it, with their own settings for it switched off. Rejected bundling it: it needs updating every few weeks, and it would put a site's rules on this app. The screen says to save only what you have permission to keep.
+## Download Video doesn't come with yt-dlp, but can fetch and update it
+Direct links to a video file work by themselves. For pages, the app uses yt-dlp, with people's own settings for it switched off. It still isn't in the app: it needs updating every few weeks, far more often than the app. A copy that was 15 months old failed on YouTube, with a message nobody should have to read. So when a site won't hand over a video, one button gets the newest yt-dlp and tries again.
+
+The button fetches the makers' official releases of yt-dlp and Deno from GitHub, checks each against the checksum published with it, and only then unpacks it into the app's own folder. The checksum catches a damaged file, not a break-in at the maker, which is the same trust yt-dlp's own updater has. Deno is there because yt-dlp now needs it for full YouTube support. Without it, "Only the sound" failed. From then on the app's copy is used first. A copy someone installed is never changed, because Homebrew or another tool looks after it. Rejected running `brew upgrade`: it can change other programs too, and many people don't have Homebrew.
+
+Nothing is fetched until the button is pressed. Videos that are copy-protected, private or need a sign-in are still refused, and the screen still says to save only what you have permission to keep.
 
 ## The three extra AI features all run on the Mac
 Ask with nothing connected, names suggested from what's inside a file, and quiet suggestions in the menu bar. All three save effort without sending anything or needing a sign-in. The first two need macOS 26 and Apple Intelligence, and say so. Suggestions use no AI at all. Rejected more features that need a provider, since those already have Ask and Free Up Space.
@@ -310,6 +314,11 @@ The readings look like Activity Monitor because they are the same readings, and 
 ## Login Items suggests only what there's proof for
 Something is suggested when its program is gone, when its app was last opened over 30 days ago, when macOS has no such date but nothing the app saves has changed for 90 days, or when an app that opens at every login wasn't in front on any of 14 days this app ran. macOS sets "last opened" at every login for apps that open by themselves, and loses all these dates when it builds its search index again, so a missing date is never a reason. For the last case the app remembers one day for each app that opens at login, on this Mac only.
 Whatever works unseen is never suggested: sync, backup, security, passwords, VPN, drivers and updaters go by name, and anything that listens on a port, talks to another computer or keeps the Mac awake goes by what it does. Updaters mend security holes, so they are suggested only once their app is gone. The price is that some things nobody needs aren't suggested.
+
+How far an app's own files can be trusted was measured on this Mac on 30 December 2026. For the 11 apps where macOS knew the last opening and the files could be read, the files were never more than 1.6 days behind it. So files that stayed still for months do mean an app wasn't opened. Files that changed prove nothing, since that also happens in the background, and they are never used that way.
+
+## With nothing unused, Login Items asks instead
+On a new Mac there's often no proof about anything, and an empty top looks broken. So the page then starts with up to three of the heaviest things that can go, as a question: "Do you need these at startup?" They pass the same safety rules as a suggestion. It never says they aren't used.
 
 ## Login Items shows what macOS really started
 A file in the startup folders doesn't mean it runs: System Settings can hold it back, and the old page showed those as on. What wasn't loaded at this login is now listed apart. Apps under "Open at Login" are there too. macOS has no current way to read or change that list, so an old one is used that still works and asks for no permission. An app taken off it is written down first, so it can be put back. What an app registered itself, and what runs for the whole Mac, is switched in System Settings. Processor use is the average since each one started, because that's what an item costs over a day.

@@ -11,6 +11,20 @@ import Testing
         }
     }
 
+    /// Is "saved nothing since" a fair sign of not being used? For every app on this Mac whose last opening macOS does know, its files must not look older than that. Prints counts only. PK_LOOK=1
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["PK_LOOK"] != nil)) func filesAgreeWithOpenings() async {
+        let running = await MainActor.run { Surroundings.running() }, now = Date.now
+        var known = 0, unread = 0, gaps: [Double] = [], silent = [30: 0, 60: 0, 90: 0], openGaps: [Double] = []
+        for app in InstalledApp.all() {
+            var item = StartupItem(label: app.bundleID, program: app.url.path, file: app.url, reach: .you, startsAtLogin: true, isOn: true); item.source = .openAtLogin
+            var f = StartupFacts(now: now, item: item); f.look(running: running)
+            guard let saved = f.changed else { unread += 1; continue }
+            if f.isOpen { openGaps.append(now.timeIntervalSince(saved) / 86_400) }
+            if let opened = f.opened { known += 1; gaps.append(max(0, opened.timeIntervalSince(saved)) / 86_400) }
+            else { for d in silent.keys where now.timeIntervalSince(saved) > Double(d) * 86_400 { silent[d]! += 1 } }
+        }
+        print("COUNT known \(known), files unreadable or none \(unread), days files lag behind the opening: \(gaps.sorted().map { ($0 * 10).rounded() / 10 }), open now, days since a save: \(openGaps.sorted().map { ($0 * 10).rounded() / 10 }), no date and silent for more than: \(silent)")
+    }
     static let printed = "gui/501 = {\n\ttype = login\n\n\tservices = {\n\t\t       0      0 \tcom.example.b\n\t\t     812      - \tcom.example.c\n\t\t     764      - \tapplication.com.example.app.1.2\n\t}\n\n\tdisabled services = {\n\t\t\"com.example.a\" => disabled\n\t\t\"com.example.b\" => enabled\n\t\t\"com.example.old\" => true\n\t}\n}\n"
     @Test func whatMacOSHasLoadedIsRead() {
         let state = LaunchState(Self.printed)
@@ -123,5 +137,24 @@ import Testing
         try make("Preferences/\(id).plist", old - 50); #expect(StartupFacts.lastSaved(id, "Harbour", in: f.folder) == old)
         try make("Application Support/Harbour/b", old + 90); #expect(StartupFacts.lastSaved(id, "Harbour", in: f.folder) == old + 90)
         try make("Containers/\(id)/c", old); #expect(StartupFacts.lastSaved(id, "Harbour", in: f.folder) == nil)
+    }
+    @Test func withNothingUnusedTheHeaviestSafeOnesAreAChoice() {
+        let open = item("com.example.harbour", program: "/Applications/Harbour.app/Contents/MacOS/Harbour", source: .openAtLogin)
+        func choice(_ i: StartupItem, _ change: (inout StartupFacts) -> Void = { _ in }) -> Bool { facts(i, opened: 0.1) { $0.isOpen = true; $0.hasWindows = true; $0.programs = [self.program()]; change(&$0) }.judge().isChoice }
+        #expect(choice(open)); #expect(choice(open) { $0.programs = []; $0.isOpen = false }); #expect(choice(item())); #expect(!choice(item()) { $0.programs = [] })
+        #expect(!choice(open) { $0.programs[0].ports = [80] }); #expect(!choice(open) { $0.isAwake = true }); #expect(!choice(open) { $0.appName = nil }); #expect(!choice(item("com.getdropbox.agent")))
+        #expect(choice(open) { $0.programs[0].reachesOut = true }); #expect(!choice(open) { $0.programs[0].reachesOut = true; $0.hasWindows = false })
+        var system = item(); system = StartupItem(label: system.label, program: system.program, file: system.file, reach: .system, startsAtLogin: true, isOn: true); #expect(!choice(system))
+        func use(_ n: String, _ m: Int64?, choice: Bool = true, advice: String? = nil) -> StartupUse { var u = StartupUse(item: item(n), name: n, advice: advice, memory: m); u.isChoice = choice; return u }
+        let list = [use("a", 1), use("closed", nil), use("b", 9), use("sync", 99, choice: false), use("c", 5)]
+        #expect(StartupReport(list).choices(by: .memory).map(\.name) == ["b", "c", "a"]); #expect(StartupReport(Array(list.prefix(2))).choices(by: .memory).map(\.name) == ["a", "closed"])
+        // A real reason goes first, and then nothing else is put forward.
+        #expect(StartupReport(list + [use("old", 2, advice: "why")]).choices(by: .memory).isEmpty)
+    }
+    /// Counts for this Mac, without a single name. PK_LOOK=1
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["PK_LOOK"] != nil)) func counts() async {
+        let r = await StartupReport.look(), on = r.unused + r.kept, lead = r.choices(by: .memory)
+        print("COUNT items \(r.all.count), starting by themselves \(on.count), running \(on.filter(\.isRunning).count), unused \(r.unused.count), leading \(lead.count) (running \(lead.filter(\.isRunning).count)), not put forward \(on.count - lead.count - r.unused.count), off \(r.off.count), not started \(r.notStarted.count)")
+        for u in on { print("PRIVATE \(u.name) | \(u.isChoice) | \(u.note)") }
     }
 }

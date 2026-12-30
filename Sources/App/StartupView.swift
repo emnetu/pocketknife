@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import Registry
 import SwiftUI
 
 /// What starts by itself: first what nobody seems to use, then the rest with the heaviest on top.
@@ -21,22 +22,25 @@ struct StartupView: View {
     }
 
     private func page(_ report: StartupReport) -> some View {
-        VStack(alignment: .leading, spacing: 22) {
+        let choices = report.choices(by: model.order), leading = choices.isEmpty ? StartupReport.sort(report.unused, by: model.order) : choices
+        let rest = report.kept.filter { one in !choices.contains { $0.id == one.id } }
+        return VStack(alignment: .leading, spacing: 22) {
             VStack(spacing: 6) {
                 Text(report.headline).font(.system(size: 28, weight: .bold)).fixedSize(horizontal: false, vertical: true)
                 Text(report.detail).font(.system(size: 15)).foregroundStyle(.secondary)
             }.multilineTextAlignment(.center).frame(maxWidth: .infinity)
             if let problem = model.problem { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.alert).fixedSize(horizontal: false, vertical: true) }
             if let last = model.last { result(last.use, last.on) }
-            if !report.unused.isEmpty { card(StartupReport.sort(report.unused, by: model.order), advised: true) }
-            if !report.kept.isEmpty {
+            if !leading.isEmpty { card(leading, advised: true) }
+            if report.isLearning, !(report.unused + report.kept).isEmpty { Text("Suggestions get better once \(AppInfo.name) has seen two weeks of use.").font(.system(size: 12)).foregroundStyle(.secondary).frame(maxWidth: .infinity) }
+            if !rest.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Text(report.unused.isEmpty ? "Starts by itself" : "Everything else").font(Theme.Text.heading)
+                        Text(leading.isEmpty ? "Starts by itself" : "Everything else").font(Theme.Text.heading)
                         Spacer()
                         Picker("Sort by", selection: $model.order) { ForEach(StartupReport.Order.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).fixedSize()
                     }.padding(.horizontal, 4)
-                    card(StartupReport.sort(report.kept, by: model.order))
+                    card(StartupReport.sort(rest, by: model.order))
                 }
             }
             if !report.off.isEmpty {
@@ -115,12 +119,12 @@ private struct StartupIcon: View {
 }
 
 extension StartupReport {
-    var headline: String { unused.isEmpty && kept.isEmpty ? "Nothing starts by itself" : unused.isEmpty ? "Nothing stands out to turn off" : unused.count == 1 ? "1 you don’t seem to use" : "\(unused.count) you don’t seem to use" }
+    var headline: String { unused.isEmpty && kept.isEmpty ? "Nothing starts by itself" : unused.isEmpty && !choices(by: .memory).isEmpty ? "Do you need \(choices(by: .memory).count == 1 ? "this" : "these") at startup?" : unused.isEmpty ? "Nothing stands out to turn off" : unused.count == 1 ? "1 you don’t seem to use" : "\(unused.count) you don’t seem to use" }
     /// How many start, and what the running ones use together.
     var detail: String {
         let on = unused + kept, running = on.filter(\.isRunning), memory = running.reduce(0) { $0 + ($1.memory ?? 0) }
         guard !on.isEmpty else { return "What you add later shows up here." }
-        return "\(on.count.of("program")) \(on.count == 1 ? "starts" : "start") by \(on.count == 1 ? "itself" : "themselves")" + (running.isEmpty ? "." : ", using \(memory.bytes) right now.")
+        return "\(on.count.of("program")) \(on.count == 1 ? "starts" : "start") by \(on.count == 1 ? "itself" : "themselves")" + (running.isEmpty ? "." : ", using \(memory.bytes) right now.") + (choices(by: .memory).isEmpty ? "" : "\nThe heaviest you can turn off come first. It’s your choice.")
     }
 }
 extension StartupUse {

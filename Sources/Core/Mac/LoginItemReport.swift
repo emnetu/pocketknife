@@ -16,6 +16,8 @@ public struct StartupUse: Identifiable, Equatable, Sendable {
     public var state: State
     /// Why it can be turned off. Nil whenever there's any doubt.
     public var advice: String?
+    /// Nothing speaks against turning it off, so it can be put forward as a choice. It says nothing about whether it's used.
+    public var isChoice = false
     /// What it is, or what's known about its use.
     public var note: String
     /// Nil while it isn't running.
@@ -30,7 +32,11 @@ public struct StartupUse: Identifiable, Equatable, Sendable {
 public struct StartupReport: Equatable, Sendable {
     public enum Order: String, CaseIterable, Sendable { case memory = "Memory", processor = "Processor" }
     public var all: [StartupUse]
-    public init(_ all: [StartupUse]) { self.all = all }
+    /// The app hasn't been around long enough to know which apps get looked at.
+    public var isLearning = false
+    public init(_ all: [StartupUse], isLearning: Bool = false) { self.all = all; self.isLearning = isLearning }
+    /// While nothing can fairly be called unused: the heaviest that can be turned off, to choose from. Apps that open at login and are closed again come after the running ones.
+    public func choices(by order: Order) -> [StartupUse] { unused.isEmpty ? Array(Self.sort(kept.filter(\.isChoice), by: order).prefix(3)) : [] }
     /// What starts by itself and nobody seems to use.
     public var unused: [StartupUse] { all.filter { $0.state == .on && $0.advice != nil } }
     /// Everything else that starts by itself.
@@ -60,7 +66,7 @@ public struct StartupReport: Equatable, Sendable {
                 var use = facts.judge()
                 if item.reach == .system, let pid = item.pid, let e = whole[pid] { use.memory = e.memory; use.processor = e.age > 0 ? e.cpu / e.age : nil; use.isEstimate = true }
                 return use
-            })
+            }, isLearning: fronts.watchedDays < StartupFacts.quiet)
         }.value
     }
 
@@ -120,7 +126,7 @@ struct StartupFacts {
             let age = now.timeIntervalSince(programs.map(\.key.started).min() ?? now)
             if age >= 10 { use.processor = programs.reduce(0) { $0 + $1.cpu } / age }
         }
-        use.advice = advice
+        use.advice = advice; use.isChoice = isChoice
         use.note = wasTurnedOn && item.isLoaded != true ? "Starts again at your next login." : note
         return use
     }
@@ -146,16 +152,28 @@ struct StartupFacts {
     private var isItself: Bool { item.source == .openAtLogin || appName == name }
     private var gone: String { isAppGone && !isItself ? "\(appName ?? "Its app") isn’t on this Mac any more, so this has nothing to do." : "What it starts isn’t on this Mac any more." }
 
+    /// Nothing depends on it, as far as can be seen.
+    private var isHarmless: Bool {
+        // Works without being seen, so not seeing it used says nothing.
+        guard purpose == nil, !isAwake, programs.allSatisfy({ $0.ports.isEmpty && !$0.isPartial }) else { return false }
+        // It runs, but macOS won't show an ordinary app what it's doing.
+        guard item.pid == nil || !programs.isEmpty else { return false }
+        // One that only runs when another program asks for it costs nothing until then.
+        return (item.startsAtLogin || item.every != nil) && appName != nil
+    }
+    /// Safe to put forward, and worth it: it's running, or it's an app that opens at every login for nothing.
+    private var isChoice: Bool {
+        guard item.isOn, item.isLoaded != false, item.canSwitch, !isApple, !isOurs, !isGone, isHarmless else { return false }
+        // Without a window nobody can tell whether it's busy talking to another computer.
+        if !hasWindows, programs.contains(where: \.reachesOut) { return false }
+        return !programs.isEmpty || item.source == .openAtLogin
+    }
+
     /// The one reason it can go, when there is a clear one.
     var advice: String? {
         guard item.isOn, item.isLoaded != false, !isApple, !isOurs else { return nil }
         if isGone { return gone }
-        // Works without being seen, so not seeing it used says nothing.
-        guard purpose == nil, !isAwake, programs.allSatisfy({ $0.ports.isEmpty && !$0.isPartial }) else { return nil }
-        // It runs, but macOS won't show an ordinary app what it's doing.
-        guard item.pid == nil || !programs.isEmpty else { return nil }
-        // One that only runs when another program asks for it costs nothing until then.
-        guard item.startsAtLogin || item.every != nil, let appName else { return nil }
+        guard isHarmless, let appName else { return nil }
         // Nobody opens a helper by hand, so when that last happened says nothing about it.
         guard !(isUnseen && isItself) else { return nil }
         if item.source == .openAtLogin, isOpen, hasWindows, let quietDays, quietDays >= Self.quiet { return "Opens at every login, but you haven’t looked at it on any of the \(quietDays) days \(AppInfo.name) has watched." }
@@ -180,7 +198,7 @@ struct StartupFacts {
         if isItself {
             if isOpen { return hasWindows ? "Open now." : "Works in the menu bar or in the background." }
             // The date of an app that opens by itself is that of the last login.
-            return still.map { "It \($0)." } ?? "Not open right now."
+            return still.map { "It \($0)." } ?? (item.source == .openAtLogin ? "Opens at login, but isn’t open now." : "Not open right now.")
         }
         if isOpen { return "Part of \(appName), which is open now." }
         if let opened { return "Part of \(appName), which you last opened \(Self.ago(now.timeIntervalSince(opened)))." }
@@ -279,6 +297,8 @@ public struct FrontLog: Codable, Equatable, Sendable {
         last = last.filter { ids.contains($0.key) }; for id in ids where last[id] == nil { last[id] = today }
     }
     public mutating func front(_ id: String, now: Date = .now) { if last[id] != nil { last[id] = Self.day(now) } }
+    /// Days this app has been running at all.
+    public var watchedDays: Int { days.count }
     /// Days this app was running since that one was last in front. Nil when it isn't followed.
     public func quietDays(_ id: String) -> Int? { last[id].map { seen in days.filter { $0 > seen }.count } }
 }
