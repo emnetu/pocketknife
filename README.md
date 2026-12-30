@@ -10,6 +10,7 @@
 - **Free up space.** Review what could go. Only what you confirm moves to the Trash.
 - **Record your screen.** Clicks get smooth zooms, on a clean background.
 - **Tidy your folders.** See the plan before anything moves, and undo it if you don't like it.
+- **Use it from Claude, Codex or Cursor.** Ask there to "blur the faces in this photo", and Pocketknife does it on your Mac.
 - **Set a rule once.** Type "convert any HEIC I download to JPG" and it keeps going.
 
 [See every tool](docs/tools.md)
@@ -20,21 +21,22 @@
 
 ## Install
 
-There's no download yet, so you build it yourself. You need an Apple silicon Mac, macOS 15 or later, Xcode 27 or later, and `pkg-config` (`brew install pkgconf`).
+There's no download yet, so you build it from source in Xcode. You need an Apple silicon Mac, macOS 15 or later, and Xcode 27 or later.
 
-```bash
-git clone https://github.com/emnetu/pocketknife.git && cd pocketknife
-```
+1. Get the code:
 
-```bash
-Scripts/build-ffmpeg.sh && Scripts/build-upscaler.sh && Scripts/build-app.sh
-```
+   ```bash
+   git clone https://github.com/emnetu/pocketknife.git
+   ```
 
-Then open `build/Pocketknife.app` and follow the card that turns on the Finder menu. [More about building](CONTRIBUTING.md)
+2. Open `Pocketknife.xcodeproj` in Xcode and choose Product, then Build. The first build also makes the video and upscaling helpers, so it takes several minutes.
+3. Open `Pocketknife.app` in the `build` folder, and follow the card that turns on the Finder menu.
+
+An app you built yourself opens without a warning from macOS. [More about building](CONTRIBUTING.md)
 
 ## AI and privacy
 
-No account, no analytics, and AI is optional. If you connect Claude, ChatGPT or GitHub Copilot, it gets your words and details such as file names, sizes and dates. It gets a document's text only if you choose that for the document. A rule that sorts with AI sends details of new files as they arrive, until you pause it. AI proposes, and you decide.
+No account, no analytics, and AI is optional. If you connect Claude, ChatGPT or GitHub Copilot, it gets your words and details such as file names, sizes and dates. It gets a document's text only if you choose that for the document. A rule that sorts with AI sends details of new files as they arrive, until you pause it. If you use the tools from an AI app, results such as extracted text go to that app. AI proposes, and you decide.
 
 [What leaves your Mac, and when](docs/privacy.md)
 

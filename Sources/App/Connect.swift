@@ -127,8 +127,11 @@ struct AISettings: View {
     @ObservedObject private var model = AppModel.shared
     /// What gets sent, feature by feature, for whoever wants to read it.
     @State var open = false
+    /// The page about the other way round, where AI apps use this one.
+    @State var showsApps = false
     @Environment(\.accessibilityReduceMotion) private var still
-    var body: some View {
+    var body: some View { if showsApps { AIAppsPage { showsApps = false } } else { providers } }
+    private var providers: some View {
         Form {
             Section { ProviderRows() } header: {
                 VStack(spacing: 10) {
@@ -163,8 +166,17 @@ struct AISettings: View {
                     fact("Everything else", "Nothing. No other tool sends anything to a provider.") { Image(systemName: "lock.fill").font(.system(size: 14)).foregroundStyle(.secondary) }
                 }
             }
+            Section {
+                Button { showsApps = true } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "powerplug").font(.system(size: 16)).foregroundStyle(.secondary).frame(width: 26)
+                        VStack(alignment: .leading, spacing: 2) { Text("Connect to AI apps").fontWeight(.medium); Text("Use \(AppInfo.name)’s tools from Claude, Codex or Cursor.").font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                        Spacer(minLength: 0); Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary)
+                    }.padding(.vertical, 2).contentShape(.rect)
+                }.buttonStyle(.plain).accessibilityLabel("Connect to AI apps").accessibilityHint("Use \(AppInfo.name)’s tools from Claude, Codex or Cursor")
+            }
         }
-        .formStyle(.grouped).frame(width: 540, height: open ? 760 : ai.provider == nil ? 470 : 680)
+        .formStyle(.grouped).frame(width: 540, height: open ? 760 : ai.provider == nil ? 550 : 750)
         .task { if ai.stand == nil, Finders.fixture == nil { await ai.refresh() } }
     }
 

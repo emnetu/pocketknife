@@ -26,6 +26,7 @@ struct PanelView: View {
                     AnswerView(ask: ask, compact: true)
                     Notice()
                 } else {
+                    PlanCards(compact: true) { open(nil); PlansModel.shared.review($0) }
                     SlowCard { SlowModel.shared.showsList = true; open(Tools.find("slow-mac")) }
                     RulesInPanel { open(Tools.find("rules")) }
                     if model.attached.isEmpty, let item = recents.items.first, recents.access == .allowed { Newest(item: item, step: steps.first { $0.files.contains(item.url) }, open: open) }

@@ -2,6 +2,24 @@
 
 Newest first. Each entry: what was chosen, what was rejected, and why.
 
+## Releases aren't notarized
+Notarizing needs a paid Apple Developer membership, and this is a free open-source project. So a downloaded copy gets a warning from macOS the first time. The README says why, gives both ways past it for this one app, and links to the source. It never suggests turning Gatekeeper off, which would drop the check for every other app too. The cost: a new version has a new signature, so macOS can ask for permissions again after an update.
+
+## An Xcode project with nothing in it but the build script
+People expect to open a project and press Build. `Pocketknife.xcodeproj` has one target, which runs `Scripts/build.sh`, so there's still one way to build and no list of files to keep in step. An app built on the same Mac opens without a warning. Building the video helper no longer needs Homebrew: FFmpeg only wanted `pkg-config` to find four libraries the script had just built, so the script answers for it.
+
+## Other AI apps can use the tools, through a small program of its own
+Thomas wanted "blur the faces in this photo" to work from Claude, Codex or Cursor. The AI app starts `pocketknife-mcp`, which sits inside the app, and talks to it over a pipe. There's no port, no account and nothing running in the background. Rejected a switch on the main app, because one mistake there would open a second copy with someone's real rules. It understands both the current form of the protocol and the older one with a handshake, since apps use both.
+
+## Nineteen tools for AI apps, not ninety-two
+An AI can already change case or read JSON, and every tool in the list costs it attention. So only work on pictures, video, sound and PDFs is there, with duplicates and storage. Names and settings come from the registry. Converting is one tool for every kind of file. Clipboard History, passwords, permissions, and anything that quits, renames or changes a setting are left out altogether. Text comes back to the AI app, or goes into a file and stays out of the answer.
+
+## An AI app can only suggest a cleanup
+A suggestion is a list in a folder. Nothing on disk means "approved": the yes is a press on the button under the list, and it lives in the open app only. It covers the files that list showed, which the app looked up itself. An AI app's claim that a file is a copy counts once the app has compared both, byte for byte. Without a proven copy a file starts unticked. Return doesn't press the button. This holds against anything sent through the server. It can't hold back an AI that has its own access to the disk or the mouse, because that one doesn't need Pocketknife to delete a file.
+
+## Connecting changes one entry in the other app's settings
+Claude Code and Codex have a command for this, so that's used. For Claude Desktop and Cursor the entry is put into the text of the settings file, and every other byte stays. Rejected reading and rewriting the file, which would shuffle someone's own layout. The old file is copied first. If the file can't be read, or something else has our name, nothing is changed and the page says why.
+
 ## Naming files by what's in them happens on this Mac, whoever is connected
 Thomas wanted downloads to be called what they are. Names from Apple's own model were good enough on made-up papers and stock photos, so what's in a file is never sent, and there's no setting to send it. The new name is a name like any other, so a rule that judges may send it later. It needs macOS 26 with Apple Intelligence, and macOS 27 for photos without words. Without those the switch is off and says why.
 
@@ -188,8 +206,8 @@ The helper turns off access-time updates and iCloud downloads for its own proces
 ## FFmpeg is our own LGPL build
 FFmpeg 9.0.3 with LAME, libwebp, Opus and libvpx, no GPL parts and no networking. Rejected Homebrew's build (GPL, and people would need Homebrew) and prebuilt downloads (mostly GPL). H.264 and HEVC come from Apple's encoders instead of x264 and x265.
 
-## Swift package and a build script, no Xcode project
-`swift build` compiles everything and `Scripts/build-app.sh` assembles the bundle. Rejected a checked-in Xcode project (noisy to review) and XcodeGen (one more thing to install). `Package.swift` still opens in Xcode.
+## Swift package and a build script
+`swift build` compiles everything and `Scripts/build-app.sh` assembles the bundle. Rejected a full Xcode project that lists every file (noisy to review) and XcodeGen (one more thing to install). `Package.swift` still opens in Xcode.
 
 ## Local builds use a plain ad-hoc signature
 macOS ties permissions to the signature, so it may ask again after a rebuild. A looser signature that would keep them was rejected because it would also let any app with the same identifier inherit them.

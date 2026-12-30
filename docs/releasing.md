@@ -1,26 +1,15 @@
 # Making a release
 
-## Once
-
-1. Join the [Apple Developer Program](https://developer.apple.com/programs/). It's paid, by the year.
-2. In Xcode, open Settings, then Accounts, sign in, choose Manage Certificates and add a **Developer ID Application** certificate.
-3. Find its full name with `security find-identity -v -p codesigning`.
-4. Make an app-specific password at [account.apple.com](https://account.apple.com), then save it in the keychain. It asks for the password, so nothing ends up in a file:
-
-   ```bash
-   xcrun notarytool store-credentials pocketknife --apple-id YOUR_APPLE_ID --team-id YOUR_TEAM_ID
-   ```
-
-## Each time
+Releases aren't notarized. That needs a paid Apple Developer membership, and this is a free open-source project. The README tells people how to get past the warning, and how to build it themselves instead.
 
 1. Change `version` in `Sources/Registry/AppInfo.swift`.
 2. Run `Scripts/test.sh`, then the checks inside the app listed in [CONTRIBUTING.md](../CONTRIBUTING.md).
-3. Build, sign, notarize and pack it:
+3. Build it and pack it:
 
    ```bash
-   SIGN_IDENTITY="Developer ID Application: YOUR NAME (TEAMID)" NOTARY_PROFILE=pocketknife Scripts/package.sh
+   Scripts/package.sh
    ```
 
-4. Copy the disk image to another Mac or another user account. Open it, turn on the Finder extension, and convert one file.
+4. Download the disk image in a browser on another Mac or another user account, so macOS treats it like anyone's download. Follow both ways past the warning in the README, turn on the Finder extension, and convert one video and one picture.
 5. Tag the commit, make a GitHub release, and attach the disk image and its `.sha256` file.
 6. Attach the source archives from `.build/ffmpeg/src` too. The app ships FFmpeg and LAME under the LGPL, which asks that their source is offered alongside.

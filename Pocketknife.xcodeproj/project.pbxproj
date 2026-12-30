@@ -1,0 +1,101 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+		A10000000000000000000001 = {
+			isa = PBXProject;
+			attributes = {
+				LastUpgradeCheck = 2700;
+			};
+			buildConfigurationList = A10000000000000000000003;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = A10000000000000000000002;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A10000000000000000000006,
+			);
+		};
+		A10000000000000000000002 = {
+			isa = PBXGroup;
+			children = (
+				A1000000000000000000000A,
+				A1000000000000000000000B,
+				A1000000000000000000000C,
+			);
+			sourceTree = "<group>";
+		};
+		A10000000000000000000003 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000000000000000000004,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A10000000000000000000004 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		A10000000000000000000006 = {
+			isa = PBXLegacyTarget;
+			buildArgumentsString = "";
+			buildConfigurationList = A10000000000000000000007;
+			buildPhases = (
+			);
+			buildToolPath = "$(PROJECT_DIR)/Scripts/build.sh";
+			buildWorkingDirectory = "$(PROJECT_DIR)";
+			dependencies = (
+			);
+			name = Pocketknife;
+			passBuildSettingsInEnvironment = 0;
+			productName = Pocketknife;
+		};
+		A10000000000000000000007 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000000000000000000008,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A10000000000000000000008 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = Pocketknife;
+			};
+			name = Release;
+		};
+		A1000000000000000000000A = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder;
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		A1000000000000000000000B = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder;
+			path = Scripts;
+			sourceTree = "<group>";
+		};
+		A1000000000000000000000C = {
+			isa = PBXFileReference;
+			lastKnownFileType = net.daringfireball.markdown;
+			path = README.md;
+			sourceTree = "<group>";
+		};
+	};
+	rootObject = A10000000000000000000001;
+}

@@ -13,8 +13,6 @@ JOBS="$(sysctl -n hw.ncpu)"
 export MACOSX_DEPLOYMENT_TARGET=15.0
 export CFLAGS="-O2 -arch arm64 -mmacosx-version-min=15.0" LDFLAGS="-arch arm64 -mmacosx-version-min=15.0"
 
-command -v pkg-config > /dev/null || { echo "This needs pkg-config, which macOS doesn't have. With Homebrew: brew install pkgconf"; exit 1; }
-
 FFMPEG=9.0.3 LAME=3.100 WEBP=1.6.0 OPUS=1.5.2 VPX=1.16.0
 mkdir -p "$SRC" "$PREFIX" "$OUT/bin"
 SUMS="$ROOT/Scripts/ffmpeg-sources.sha256"
@@ -60,9 +58,24 @@ for lib in lame webp opus vpx; do ( "build_$lib" ) > "$WORK/$lib.log" 2>&1 & pid
 for p in "${pids[@]}"; do wait "${p%%:*}" || { echo "failed: ${p##*:}"; tail -20 "$WORK/${p##*:}.log"; exit 1; }; done
 fi
 
+# FFmpeg asks pkg-config where the four libraries are. macOS doesn't have it, and the answer is always the folder above.
+cat > "$WORK/pkg-config" <<'ASK'
+#!/bin/bash
+here="$(cd "$(dirname "$0")" && pwd)/prefix"
+libs() { case "$1" in opus) echo -lopus -lm ;; vpx) echo -lvpx -lm ;; libwebp) echo -lwebp -lsharpyuv -lm ;; libwebpmux) echo -lwebpmux -lwebp -lsharpyuv -lm ;; esac; }
+for a in "$@"; do a="${a%% *}"; case "$a" in
+  --version) echo 1.0; exit ;;
+  --exists|--cflags|--libs|--variable=includedir) want="$a" ;;
+  opus|vpx|libwebp|libwebpmux) lib="$a" ;;
+esac; done
+[ -n "${lib:-}" ] && [ -f "$here/lib/pkgconfig/$lib.pc" ] || exit 1
+case "${want:-}" in --cflags) echo "-I$here/include -I$here/include/opus" ;; --libs) echo "-L$here/lib $(libs "$lib")" ;; --variable*) echo "$here/include" ;; esac
+ASK
+chmod +x "$WORK/pkg-config"
+
 unpack "ffmpeg-$FFMPEG.tar.xz" ffmpeg; cd "$WORK/ffmpeg"
-PKG_CONFIG_LIBDIR="$PREFIX/lib/pkgconfig" ./configure \
-  --prefix="$WORK/install" --pkg-config-flags=--static \
+./configure \
+  --prefix="$WORK/install" --pkg-config="$WORK/pkg-config" \
   --extra-cflags="-I$PREFIX/include $CFLAGS" --extra-ldflags="-L$PREFIX/lib $LDFLAGS" --extra-libs=-liconv \
   --disable-autodetect --disable-shared --enable-static --disable-debug --disable-doc --disable-ffplay --disable-network \
   --enable-videotoolbox --enable-audiotoolbox --enable-zlib --enable-bzlib --enable-iconv \

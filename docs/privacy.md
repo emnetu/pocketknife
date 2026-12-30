@@ -24,6 +24,14 @@ AI never deletes, moves or renames anything itself. It proposes, and the app act
 
 [Exactly what each feature sends, and how each sign-in works](providers.md)
 
+## Using Pocketknife from an AI app
+
+In Settings, AI, Connect to AI apps, you can let Claude, Claude Code, Codex or Cursor use some of the tools. This is off until you press Connect.
+
+- **Your files are worked on here.** The AI app starts a small program inside Pocketknife on your Mac. It opens no network port, and originals are never changed.
+- **Results go to the AI app.** That includes text from a document, words from a recording, and names and places of files. The app may send them to its provider.
+- **Cleanups wait for you.** An AI app can only suggest files for the Trash. Nothing moves until you press the button in Pocketknife, and it can't press it through these tools. An AI app that you let control your screen or delete files by itself can do that with or without Pocketknife.
+
 ## Tools that use the internet
 
 - **Web Page to PDF** opens the page you give it.
