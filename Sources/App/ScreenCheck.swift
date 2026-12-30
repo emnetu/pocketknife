@@ -214,6 +214,18 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
                 // Over the second line, by hand.
                 await drag(window, .init(x: r.minX + r.width * 0.1, y: r.minY + r.height * 0.85), .init(x: r.minX + r.width * 0.6, y: r.minY + r.height * 0.79)); photo(window, "redact", pictures)
                 if let out = await saved(window, "redact") { let words = PDFDocument(url: out)?.string ?? "Seagull99"; check(!words.contains("Seagull") && words.contains("The end"), "Redact: the words are gone from the copy") }
+                for _ in 0..<3 { await press(window, "Zoom In") }; try? await Task.sleep(for: .milliseconds(400))
+                let far = await place(window, "Page 2") ?? r; check(far.width > r.width * 1.8, "Redact: zooms in. \(Int(r.width)) to \(Int(far.width))")
+                // Its place in the list brings it into view, however far in.
+                await press(window, "Box on page 2"); try? await Task.sleep(for: .milliseconds(400)); photo(window, "redact-near", pictures)
+                if let now = await place(window, "Page 2") {
+                    let middle = CGPoint(x: now.minX + now.width * 0.35, y: now.minY + now.height * 0.82), area = CGRect(origin: .zero, size: window.frame.size)
+                    check(area.insetBy(dx: 240, dy: 120).contains(middle), "Redact: the list brings a box into view. \(middle)")
+                    // Drawn while zoomed in, it still lands where the mouse was.
+                    await drag(window, .init(x: middle.x - 40, y: middle.y - 90), .init(x: middle.x + 60, y: middle.y - 130)); let two = await sees(window, "2 covered"); check(two, "Redact: a box drawn while zoomed in counts"); photo(window, "redact-near-two", pictures)
+                }
+                await press(window, "Whole Page"); try? await Task.sleep(for: .milliseconds(400))
+                let all = await place(window, "Page 2") ?? .infinite; check(all.height < window.frame.height && all.height > 300, "Redact: shows the whole page. \(Int(all.height))"); photo(window, "redact-whole", pictures)
             }
         }
         if wants("organize-pdf") { await open(window, "organize-pdf", [paper]) }
