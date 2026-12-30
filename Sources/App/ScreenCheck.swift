@@ -704,6 +704,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         Fixtures.slow(.explained); let credited = await sees(window, "Claude says: "); check(credited, "Marks: what Claude sent back says so"); SlowModel.shared.unstage(); ai.stand = nil
         for name in ["Claude", "ChatGPT", "GitHub Copilot"] { check(Logo.image(name, dark: false) != nil && Logo.image(name, dark: true) != nil, "Marks: \(name) has its logo, in light and dark") }
         window.contentView = CheckHost(rootView: AnyView(AISettings())); let on = await sees(window, "Claude is connected"); check(on, "Settings: says who is connected")
+        let folded = !words(window).contains { $0.contains("No other tool sends anything") }; await press(window, "What gets sent"); let told = await sees(window, "No other tool sends anything"); check(folded && told, "Settings: what gets sent is one line, and opens to say it all")
         await press(window, "Disconnect"); let off = await sees(window, "Connect an AI"); check(off && ai.provider == nil, "Settings: Disconnect disconnects")
         AppModel.shared.openTool = nil
     }

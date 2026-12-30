@@ -304,4 +304,4 @@ The readings look like Activity Monitor because they are the same readings, and 
 It was a drawing over four rows of text, and the drawing said 88% on every Mac. The figure is now the page, with macOS's own verdict beside it, then charge cycles against what the battery is made for, and the charge now. Temperature is gone, since there's nothing to do about it.
 
 ## Organize My Mac gives the room to the trees
-A card said "click anything above" until something was picked. It now appears once something is, and until then changing the plan takes one line.
+A card said "click anything above" until something was picked. It now appears once something is, and until then changing the plan takes one line. A tree draws all its rows up to 400 of them. A lazy list guesses the height of rows it hasn't drawn, and jumping to a picked one left a gap.

@@ -109,8 +109,8 @@ struct AISettings: View {
             } footer: { Text("You sign in on the provider’s own page. \(AppInfo.name) never sees your password or a key.").font(.system(size: 11.5)).foregroundStyle(.secondary) }
             Section {
                 DisclosureGroup("What gets sent", isExpanded: $open) {
-                ForEach(AIUse.allCases) { use in fact(use.name, use.sends) { if let tool = use.tool { ToolIcon(tool, size: 26) } } }
-                fact("Everything else", "Nothing. No other tool sends anything to a provider.") { Image(systemName: "lock.fill").font(.system(size: 14)).foregroundStyle(.secondary) }
+                    ForEach(AIUse.allCases) { use in fact(use.name, use.sends) { if let tool = use.tool { ToolIcon(tool, size: 26) } } }
+                    fact("Everything else", "Nothing. No other tool sends anything to a provider.") { Image(systemName: "lock.fill").font(.system(size: 14)).foregroundStyle(.secondary) }
                 }
             }
         }
