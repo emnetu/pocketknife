@@ -4,6 +4,8 @@
 
 Built with Swift and Blood. Open source, no account, no analytics, no paid tier.
 
+![The Pocketknife window, with your latest files and what you can do with each one](docs/pictures/home.png)
+
 ## What it does
 
 - **Right-click in Finder.** Select files, pick a tool, and the result lands next to the original. Originals are never changed.
@@ -12,7 +14,16 @@ Built with Swift and Blood. Open source, no account, no analytics, no paid tier.
 - **Free up space.** Say how much you need. Pocketknife proposes files, you review the list, and only what you confirm goes to the Trash.
 - **AI that sets things up for you to approve.** It finds files, picks the right tool and proposes a cleanup. It never deletes, moves or renames anything itself.
 
+| | |
+| --- | --- |
+| ![Convert Images, with the size of each format before you save](docs/pictures/convert.png) | ![Clean Up, with the files picked for the Trash and why](docs/pictures/clean-up.png) |
+| ![The recording editor, with a zoom on a click and a camera bubble](docs/pictures/recorder.png) | ![Redact, with emails and phone numbers covered in a PDF](docs/pictures/redact.png) |
+
+The files in these pictures are made up.
+
 ## The tools
+
+![The Images section, with a picture for each tool](docs/pictures/images.png)
 
 | | |
 | --- | --- |

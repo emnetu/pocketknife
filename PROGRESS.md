@@ -13,7 +13,7 @@ Nothing here stops the build. Each item says what stays unproven until it's done
 - **Try the Mac tools that need you.** Clean Keyboard and the mouse wheel switch need Accessibility permission. Wi-Fi Password asks for an administrator's password. The rest of the list is under Phase 2.
 - **Try the tools that need your eyes or voice.** Screenshot and Capture Text need Screen Recording permission, Record Audio needs the microphone, and Color Picker needs a click on the screen. Their engines pass with stand-ins.
 - **Apple Developer account**, to sign and notarize a download other people can open. The steps are in `docs/releasing.md`.
-- **Say when to push.** The GitHub repo is already public, with only the first commit. Everything since is local.
+- **Say when to push, and later when to go public.** The GitHub repo is now private and holds only the first commit. Everything since is local.
 
 ## Phase 2
 
@@ -32,7 +32,8 @@ Estimate at the start (29 December 2026, 6:20 PM): about three hours of working 
 | Upscale Image: three models, downloads, preview, and models added from a link | Built, see below |
 | New design joined up, each tool clicked through | Done, in light and dark |
 | Contributing guide, packaging script, release steps, README text | Done. A fresh clone builds. `Scripts/package.sh` makes the disk image |
-| README screenshots and demo | Next: the design is in |
+| README screenshots | Done in the new design, with made-up files and sample pictures drawn for this |
+| README demo, made with our own recorder | Waiting for one real recording |
 
 That covers every job on the list of 102, in 86 tools. Upscale Image was added later and makes 87. Some do two or three of the jobs, and the 14 developer tools are tabs of one Developer panel, as Thomas asked.
 
@@ -120,11 +121,11 @@ Estimate at the start (29 December 2026): about two to three hours of working ti
 
 ### How to run the checks
 
-- `Scripts/test.sh`: 193 tests, side by side. Four are skipped unless asked for, because they use a real subscription, sign-in, Spotlight index or a lot of data. Each has been run and passed for Claude and Copilot.
+- `Scripts/test.sh`: 226 tests, side by side. Four are skipped unless asked for, because they use a real subscription, sign-in, Spotlight index or a lot of data. Each has been run and passed for Claude and Copilot.
 - `PK_FIXTURE=$PWD/build/Check build/Pocketknife.app/Contents/MacOS/Pocketknife --self-check`: the AI tools and recorder, start to finish. Add `--tools` for every conversion, or `--screens` for the tools with a screen of their own.
 - The same with `--click-through FOLDER`: the app clicks its own window and panel, and saves a picture of each step.
 
-All of them work on files they make themselves, in a folder that must not exist yet.
+All of them work on files they make themselves, in a folder that must not exist yet, and keep their settings apart from yours.
 
 ## Known problems
 
