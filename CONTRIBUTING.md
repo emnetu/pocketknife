@@ -30,6 +30,8 @@ PK_FIXTURE="$PWD/build/Check" build/Pocketknife.app/Contents/MacOS/Pocketknife -
 
 Leave out `--tools` for the AI and recorder checks, or use `--screens` for tools with a screen of their own.
 
+If a change shows in the README pictures, `Scripts/readme-pictures.sh` takes them again on a made-up Mac. Look at each one before you commit it.
+
 ## Where things are
 
 - `Sources/Registry` lists every tool once: its name, the files it takes, its settings and where it shows up. The Finder menu, menu bar, window, search and the AI's list of tools all come from it.
