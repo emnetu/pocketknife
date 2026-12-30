@@ -34,24 +34,21 @@ struct Kandinsky: Upscaler {
         for i in 0..<blocks {
             if i == Self.bridge { x = x + w.linear("bridge", x.asType(.bfloat16)).asType(.float32) + w["bridge_bias"] }
             let b = "visual_transformer_blocks.\(i)", m = w["\(b).visual_modulation_table"][t].asType(.float32).reshaped(6, 1, 1, -1)
-            var y = (MLXFast.layerNorm(x, eps: 1e-5) * (m[1] + 1) + m[0]).asType(.bfloat16)
-            x = x + m[2] * attend("\(b).self_attention", y, turn, near).asType(.float32) + w["\(b).xattn_bias_table"][t]
-            y = (MLXFast.layerNorm(x, eps: 1e-5) * (m[4] + 1) + m[3]).asType(.bfloat16)
-            x = x + m[5] * w.linear("\(b).feed_forward.out_layer", gelu(w.linear("\(b).feed_forward.in_layer", y))).asType(.float32)
+            var y = Fused.modulateMore(MLXFast.layerNorm(x, eps: 1e-5), m[1], m[0])
+            x = Fused.add(x, attend("\(b).self_attention", y, turn, near), m[2]) + w["\(b).xattn_bias_table"][t]
+            y = Fused.modulateMore(MLXFast.layerNorm(x, eps: 1e-5), m[4], m[3])
+            x = Fused.add(x, w.linear("\(b).feed_forward.out_layer", Fused.gelu(w.linear("\(b).feed_forward.in_layer", y))), m[5])
             eval(x); each()
         }
         let s = w.linear("out_layer.modulation.out_layer", silu(w["time_embed_table"][t].asType(.float32))).reshaped(2, 1, 1, -1)
         let y = w.linear("out_layer.out_layer", (MLXFast.layerNorm(x, eps: 1e-5) * (s[1] + 1) + s[0]).asType(.bfloat16))
         return y.reshaped(1, h, wide, c, 2, 2).transposed(0, 1, 4, 2, 5, 3).reshaped(1, lh, lw, c).asType(.float32)
     }
-    private func gelu(_ x: MLXArray) -> MLXArray { x * (1 + erf(x * Float(0.5).squareRoot())) * 0.5 }
 
     private func attend(_ n: String, _ x: MLXArray, _ turn: (MLXArray, MLXArray), _ near: Neighbourhood) -> MLXArray {
         let count = x.dim(1), qkv = w.linear("\(n).qkv", x).split(parts: 3, axis: -1).map { $0.reshaped(1, count, -1, Self.head) }
         func ready(_ a: MLXArray, _ norm: String) -> MLXArray {
-            let a = MLXFast.rmsNorm(a.asType(.float32), weight: w["\(n).\(norm).weight"].asType(.float32), eps: .ulpOfOne)
-            let pairs = a.reshaped(1, count, -1, Self.head / 2, 2), even = pairs[.ellipsis, 0], odd = pairs[.ellipsis, 1]
-            return stacked([even * turn.0 - odd * turn.1, even * turn.1 + odd * turn.0], axis: -1).reshaped(1, count, -1, Self.head).asType(.bfloat16)
+            Fused.turn(a, cos: turn.0, sin: turn.1, weights: w["\(n).\(norm).weight"])
         }
         return w.linear("\(n).out_layer", near.attend(ready(qkv[0], "query_norm"), ready(qkv[1], "key_norm"), qkv[2]))
     }

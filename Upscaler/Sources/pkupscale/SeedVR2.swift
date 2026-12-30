@@ -71,14 +71,14 @@ struct SeedVR2: Upscaler {
             }
             func feed(_ who: String, _ x: MLXArray) -> MLXArray {
                 let m = w.has("\(b).mlp.all.proj_in.weight") ? "\(b).mlp.all" : "\(b).mlp.\(who)"
-                return w.linear("\(m).proj_out", silu(w.linear("\(m).proj_in_gate", x)) * w.linear("\(m).proj_in", x))
+                return w.linear("\(m).proj_out", Fused.gated(w.linear("\(m).proj_in_gate", x), w.linear("\(m).proj_in", x)))
             }
             func norm(_ x: MLXArray) -> MLXArray { MLXFast.rmsNorm(x, eps: 1e-5) }
             let v = params("vid"), s = last ? nil : params("txt")
-            let (dx, dt) = attend("\(b).attn", norm(x) * v[1] + v[0], s.map { norm(t) * $0[1] + $0[0] } ?? norm(t), windows[i % 2])
-            x = x + dx * v[2]
+            let (dx, dt) = attend("\(b).attn", Fused.modulate(norm(x), v[1], v[0]), s.map { norm(t) * $0[1] + $0[0] } ?? norm(t), windows[i % 2])
+            x = Fused.add(x, dx, v[2])
             if let s { t = t + dt * s[2] }
-            x = x + feed("vid", norm(x) * v[4] + v[3]) * v[5]
+            x = Fused.add(x, feed("vid", Fused.modulate(norm(x), v[4], v[3])), v[5])
             if let s { t = t + feed("txt", norm(t) * s[4] + s[3]) * s[5] }
             eval(x, t); each()
         }
@@ -99,10 +99,7 @@ struct SeedVR2: Upscaler {
             for from in stride(from: 0, to: g.count, by: 27) {
                 let some = from..<min(from + 27, g.count), places = g.places[some], count = places.dim(1)
                 func joined(_ i: Int) -> MLXArray { concatenated([take(v[i], places, axis: 0), broadcast(t[i], to: [some.count, words, Self.heads, Self.head])], axis: 1) }
-                func turned(_ x: MLXArray) -> MLXArray {
-                    let p = x.asType(.float32).reshaped(some.count, count + words, Self.heads, 64, 2), a = p[.ellipsis, 0], b = p[.ellipsis, 1]
-                    return stacked([a * g.cos - b * g.sin, b * g.cos + a * g.sin], axis: -1).reshaped(x.shape).asType(x.dtype)
-                }
+                func turned(_ x: MLXArray) -> MLXArray { Fused.turn(x, cos: g.cos, sin: g.sin) }
                 let y = MLXFast.scaledDotProductAttention(queries: turned(joined(0)).transposed(0, 2, 1, 3), keys: turned(joined(1)).transposed(0, 2, 1, 3), values: joined(2).transposed(0, 2, 1, 3), scale: pow(Float(Self.head), -0.5), mask: .none)
                     .transposed(0, 2, 1, 3).reshaped(some.count, count + words, -1)
                 seen.append(y[0..., 0..<count].reshaped(some.count * count, -1))
