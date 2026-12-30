@@ -48,7 +48,7 @@ struct OrganizeView: View {
                 } label: { Label(organize.isHome ? "Start in Home Folder" : "Start in \(organize.start.lastPathComponent)", systemImage: organize.isHome ? "house" : "folder") }
                     .fixedSize().help("System folders, apps and photo libraries are always left alone")
                 if let provider = ai.provider {
-                    Button { organize.look(with: provider) } label: { AILabel("Suggest with \(provider.name)", provider, filled: true).padding(.horizontal, 14) }.main().controlSize(.extraLarge).keyboardShortcut(.defaultAction)
+                    Button { organize.look(with: provider) } label: { Text("Suggest with \(provider.name)").padding(.horizontal, 14) }.main().controlSize(.extraLarge).keyboardShortcut(.defaultAction)
                     HStack(spacing: 6) { ProviderMark(name: provider.name, size: 13); Text("Sends \(provider.name) names, sizes and dates. Never what’s inside.").font(Theme.Text.small).foregroundStyle(.secondary) }.help("The names, folders, sizes, dates and kinds of up to 260 folders and files")
                     Button("Suggest Without AI") { organize.look(with: nil) }.buttonStyle(.link)
                 } else {

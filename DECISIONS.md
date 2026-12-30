@@ -294,8 +294,14 @@ Thomas looked for Settings in the window and there was no sign of it, only Comma
 
 ## A provider's logo means something leaves this Mac
 Thomas wanted AI features to look like AI features, with the logo of the connected provider where that could be tasteful, and then narrowed it: only for a connected provider, because that's when data leaves the machine. So Claude's, ChatGPT's or GitHub's logo sits on each button that sends something, and on what came back ("Picked by Claude"). The sparkle only offers to connect one. Nothing else is marked: rules in the app and Apple's model run here, and saying so on every page was noise. What's Slowing My Mac shows no logo until its button has been pressed, since rules do the first pick.
-On a filled blue button it's a white sparkle, because no logo may be recoloured. Copilot is shown by GitHub's own mark, since GitHub retired the separate Copilot logo in 2025.
+A filled blue button has no symbol, because no logo may be recoloured and a sparkle there would stand for two things. Its words name the provider, and the logo stands in the line under it. Rules work with nobody pressing anything, so each one a provider decided carries its logo in the notice, the panel and the list. The name is saved when it decides, so it stays right if another provider is connected later. Copilot is shown by GitHub's own mark, since GitHub retired the separate Copilot logo in 2025.
 The files are the owners' own, unaltered, in `Resources/Logos`, with their sources. Taking one out brings back the sparkle and the name. Read on 30 December 2026: GitHub lists showing an integration as a permitted use. OpenAI allows its logos where they directly relate to its services, less prominent than your own, under its terms. Anthropic's guidelines ask for approval beforehand, so that has to be settled before the app is public.
 
 ## What's Slowing My Mac leads with what to do
-The readings look like Activity Monitor because they are the same readings, and the advice was one grey line under a button. The advice now has a card: what you can quit, what each one uses, and the button. "Processes" became "programs".
+The readings look like Activity Monitor because they are the same readings, and the advice was one grey line under a button. The advice now has a card: what you can quit, what each one uses, and the button. "Processes" became "programs". Each leftover also says why it can go, from what the app knows. Once a provider has reviewed them, its finding stands there in one sentence, for as long as the same things are still ticked.
+
+## Battery Health leads with the real figure
+It was a drawing over four rows of text, and the drawing said 88% on every Mac. The figure is now the page, with macOS's own verdict beside it, then charge cycles against what the battery is made for, and the charge now. Temperature is gone, since there's nothing to do about it.
+
+## Organize My Mac gives the room to the trees
+A card said "click anything above" until something was picked. It now appears once something is, and until then changing the plan takes one line.
