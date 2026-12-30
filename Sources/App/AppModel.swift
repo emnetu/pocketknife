@@ -22,6 +22,9 @@ final class AppModel: ObservableObject {
     @Published var finderEnabled: Bool?
     private var checkingFinder = false
 
+    /// Brings the window forward on a tool. The app delegate fills this in.
+    var showTool: (Tool?) -> Void = { _ in }
+
     @AppStorage("resultsFolder") var resultsFolder = ""
     @AppStorage("imageQuality") var imageQuality = 0.85
     @AppStorage("welcomed") var welcomed = false
@@ -65,7 +68,7 @@ final class AppModel: ObservableObject {
             for file in files { run(tool, [file], settings, to: destination) }
         case .tool(let id):
             guard let tool = Tools.find(id) else { return }
-            run(tool, files, to: destination)
+            if tool.runsInQueue { run(tool, files, to: destination) } else { attached = files; showTool(tool) }
         case .ask, .open:
             attached = files
             openTool = nil

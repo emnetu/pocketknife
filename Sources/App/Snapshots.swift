@@ -11,6 +11,7 @@ import SwiftUI
         let photo = NSImage(size: .init(width: 40, height: 30), flipped: false) { NSColor.systemTeal.setFill(); $0.fill(); return true }
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("Beach day.png")
         try? photo.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }?.write(to: file)
+        let disk = DiskSnapshots()
         for (name, look) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             func shoot(_ screen: String, _ size: NSSize?, _ view: some View) { save(view.environmentObject(model), size, look, folder.appendingPathComponent("\(screen)-\(name).png")) }
             model.finderEnabled = false; model.tools = Tools.ready
@@ -26,6 +27,9 @@ import SwiftUI
                 shoot("tool-\(id)", .init(width: 900, height: 560), ToolView(tool: tool, queue: model.queue).background(Theme.foam))
             }
             shoot("tool-files", .init(width: 900, height: 560), ToolView(tool: Tools.find("convert-images")!, queue: model.queue, files: [file]).background(Theme.foam))
+            for (id, view) in [("storage-explorer", AnyView(disk.storage)), ("find-duplicates", AnyView(disk.duplicates)), ("confirm", AnyView(disk.confirm)), ("trashed", AnyView(disk.trashed))] {
+                shoot(id, .init(width: id == "confirm" ? 480 : 900, height: id == "confirm" ? 440 : id == "trashed" ? 160 : 620), view.background(Theme.foam))
+            }
             shoot("settings", nil, SettingsView())
         }
         AppIcon.write(to: folder.appendingPathComponent("icon.png"))
@@ -77,5 +81,33 @@ struct AppIcon: View {
         renderer.scale = 2
         guard let image = renderer.cgImage else { return }
         try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: url)
+    }
+}
+
+/// Runs the real disk screens on a small folder made for the picture.
+@MainActor private struct DiskSnapshots {
+    let storage: AnyView, duplicates: AnyView, confirm: AnyView, trashed: AnyView
+    init() {
+        // Beside the built app, since the disk tools rightly refuse files outside the home folder.
+        let root = Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("Sample")
+        func put(_ path: String, _ megabytes: Double, _ seed: UInt8) {
+            let url = root.appendingPathComponent(path)
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? Data((0..<Int(megabytes * 1_048_576)).map { UInt8(truncatingIfNeeded: $0 >> 7) ^ seed }).write(to: url)
+        }
+        for (path, size, seed) in [("Movies/Beach day.mov", 9.0, 1), ("Movies/Interview.mov", 5, 2), ("Movies/Exports/Cut 3.mp4", 4, 3), ("Pictures/Trip/IMG_2041.heic", 2, 4), ("Pictures/Trip/IMG_2042.heic", 2, 5), ("Pictures/Poster.png", 3, 6),
+            ("Music/Demo.wav", 4, 7), ("Documents/Lease.pdf", 2, 8), ("Downloads/Lease.pdf", 2, 8), ("Downloads/Lease copy.pdf", 2, 8), ("Downloads/Beach day.mov", 9, 1), ("Downloads/Installer.dmg", 6, 9), ("Archive.zip", 5, 10)] as [(String, Double, UInt8)] { put(path, size, seed) }
+        let measured = StorageModel(), found = DuplicatesModel()
+        measured.scan(root); found.scan(root)
+        let limit = Date().addingTimeInterval(20)
+        while Date() < limit, measured.state == .scanning || found.state != .ready { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        let asking = Cleanup(), done = Cleanup()
+        asking.ask(found.extras)
+        done.step = .restored(3, failed: 0)
+        storage = AnyView(StorageView(tool: Tools.find("storage-explorer")!, storage: measured))
+        duplicates = AnyView(DuplicatesView(tool: Tools.find("find-duplicates")!, duplicates: found))
+        confirm = AnyView(ConfirmRemoval(cleanup: asking))
+        trashed = AnyView(CleanupResult(cleanup: done).padding())
+        try? FileManager.default.removeItem(at: root)
     }
 }

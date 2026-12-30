@@ -57,6 +57,7 @@ final class FloatingPanel: NSPanel {
         model.checkFinder()
         HotKey.shared.action = { [weak self] in self?.togglePanel() }
         HotKey.shared.register(Shortcut(rawValue: model.shortcut) ?? .none)
+        model.showTool = { [weak self] in self?.showWindow($0) }
         model.queue.onFinish = { [weak self] job in self?.finished(job) }
         #if DEBUG
         // Runs a Finder request without Finder: --perform ACTION FILE...

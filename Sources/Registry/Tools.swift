@@ -27,6 +27,9 @@ public struct Tool: Identifiable, Sendable {
         !accepts.isEmpty && kinds.count >= minimumFiles && kinds.allSatisfy(accepts.contains)
     }
 
+    /// Conversions run on their own. The rest need the window, because people review something first.
+    public var runsInQueue: Bool { engine == .apple || engine == .ffmpeg }
+
     public var defaults: SettingValues { Dictionary(uniqueKeysWithValues: settings.map { ($0.id, $0.initial) }) }
 
     public struct BadSetting: Error, Equatable { public let id: String }
@@ -60,8 +63,8 @@ public enum Tools {
         tool("convert-documents", "Convert Documents", "Word, text, Markdown and HTML", .docs, [.document], .apple, [.menuBar, .window], verb: "Convert"),
         tool("word-to-pdf", "Word to PDF", "Ready to send or print", .docs, [.document], .apple, [.menuBar, .window], verb: "Make PDF"),
         tool("extract-text", "Extract Text", "From photos, scans and PDFs", .docs, [.image, .pdf], .apple, everywhere, verb: "Extract text"),
-        tool("storage-explorer", "Storage Explorer", "See what’s filling the disk", .files, [.folder], .disk, [.menuBar, .window], verb: "Scan"),
-        tool("find-duplicates", "Find Duplicates", "Exact copies only", .files, [.folder], .disk, everywhere, verb: "Find duplicates"),
+        tool("storage-explorer", "Storage Explorer", "See what’s filling the disk", .files, [.folder], .disk, [.menuBar, .window], verb: "Scan", .ready),
+        tool("find-duplicates", "Find Duplicates", "Exact copies only", .files, [.folder], .disk, everywhere, verb: "Find duplicates", .ready),
         tool("free-up-space", "Free Up Space", "Pick a target, review the list", .files, [], .ai, [.menuBar, .window], verb: "Find files"),
         tool("screenshot-sweep", "Screenshot Sweep", "Clear out old screenshots", .files, [], .ai, [.menuBar, .window], verb: "Find screenshots"),
         tool("ask", "Ask", "Say what you need", .files, [], .ai, [.menuBar, .window], verb: "Ask"),

@@ -9,7 +9,12 @@ struct WindowView: View {
 
     var body: some View {
         Group {
-            if let tool = model.openTool { ToolView(tool: tool, queue: model.queue).id(tool.id) } else { home }
+            switch model.openTool {
+            case let tool? where tool.id == "storage-explorer": StorageView(tool: tool)
+            case let tool? where tool.id == "find-duplicates": DuplicatesView(tool: tool)
+            case let tool?: ToolView(tool: tool, queue: model.queue).id(tool.id)
+            case nil: home
+            }
         }
         .frame(minWidth: 780, minHeight: 520)
         .background(Theme.foam)
