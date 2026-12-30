@@ -159,6 +159,8 @@ import SwiftUI
         app.showWindow(Tools.find("screenshot-sweep")); await settle()
         let desk = root.appendingPathComponent("Desktop"), before = (try? FileManager.default.contentsOfDirectory(atPath: desk.path).sorted()) ?? []
         check(await wait { sees(window, "Move to Trash") }, "Screenshot Sweep shows what it found"); await settle(500); photo(window, "sweep")
+        let sweep = CleanUp.shared.sweep; check(!sweep.review.visible.isEmpty && sweep.review.picked.isEmpty, "Screenshot Sweep starts with nothing picked")
+        _ = await click(window, "Pick Old Ones", until: { !sweep.review.picked.isEmpty })
         await remove(window, desk, before, "Screenshot Sweep")
 
         // Clean Up opens with what it found, and a tick changes the total.

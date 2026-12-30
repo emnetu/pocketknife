@@ -314,7 +314,9 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
             if Writer.macProblem == nil {
                 let scan = root.appendingPathComponent("Scan 14.txt"); try? Data("Lease agreement between Åse Reed and Harbour Homes, starting June 2027. The rent is 9,400 kronor a month.".utf8).write(to: scan)
                 await open(window, "batch-rename", [scan]); await press(window, "Suggest names"); let ok = await sees(window, "Names from the words inside", seconds: 25)
-                check(ok && words(window).contains { $0.contains("Lease") && $0.contains(".txt") }, "Batch Rename: a name from inside. \(words(window).first { $0.contains("Scan 14.txt") } ?? "")"); photo(window, "batch-rename-ideas", pictures)
+                let new = await sees(window, ", Lease ")
+                // The list is worked out again after the names arrive, so it's waited for on its own.
+                let said = words(window), right = ok && new && said.contains { $0.contains("Lease") && $0.contains(".txt") }; check(right, "Batch Rename: a name from inside. \(said.first { $0.contains("Scan 14.txt") } ?? "")" + (right ? "" : ". On screen: \(said.prefix(40))")); photo(window, "batch-rename-ideas", pictures)
             }
         }
         if only != "batch-rename" {
@@ -403,7 +405,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
                 var left = window.contentView.map { [$0] } ?? [], field: NSTextField?
                 while let view = left.popLast() { if let f = view as? NSTextField, f.isEditable { field = f }; left += view.subviews }
                 if let field, window.makeFirstResponder(field), let typed = window.firstResponder as? NSTextView { typed.insertText("When does the lease end?", replacementRange: typed.selectedRange()) } else { check(false, "Ask a Document: no box for the question") }
-                await press(window, tool.verb); let ok = await sees(window, "From the text", seconds: 25); check(ok && self.words(window).contains { $0.contains("2027") }, "Ask a Document: an answer and where it came from")
+                await press(window, tool.verb); let ok = await sees(window, "From the text", seconds: 25); let said = self.words(window), right = ok && said.contains { $0.contains("2027") }; check(right, "Ask a Document: an answer and where it came from" + (right ? "" : ". On screen: \(said.prefix(40))"))
             case "translate":
                 await press(window, tool.verb); let ok = await sees(window, "Åse", seconds: 25), said = self.words(window); check(ok && said.contains { $0.contains("2027") && !$0.contains("The lease") }, "Translate: \(said.first { $0.contains("Åse") }?.prefix(90) ?? self.words(window).suffix(8).joined(separator: "|").prefix(300))")
                 await press(window, "Save as text"); _ = await sees(window, "Show in Finder"); check(fresh("Lease in") != nil, "Translate: saved as text")

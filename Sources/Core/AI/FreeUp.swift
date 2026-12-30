@@ -27,8 +27,9 @@ public enum FreeUp {
         let idle = now.timeIntervalSince(max(file.lastUsed, file.added)) / 86_400
         let kinds = FileQuery.kinds(of: file.path), inDownloads = file.path.contains("/Downloads/")
         let since = idle > 730 ? "\(Int(idle / 365)) years" : idle > 365 ? "a year" : "\(max(1, Int(idle / 30))) months"
-        if kinds.contains(.installer), idle > 14 { return (0.95, "An installer you can download again.") }
-        if kinds.contains(.archive), idle > 14, isUnpacked(file.path) { return (0.9, "Already unpacked in the folder beside it.") }
+        if kinds.contains(.installer), idle > 14, isDownloaded(file.path) { return (0.95, "An installer you can download again.") }
+        if kinds.contains(.installer), idle > 60 { return (0.55, "A disk image or installer not opened in \(since).") }
+        if kinds.contains(.archive), idle > 14, Unpacked.isBeside(file.path) { return (0.9, "Everything in it is already unpacked beside it.") }
         // Old isn't the same as unwanted. Only what can be got back is ever picked for someone, so these are offered and left alone.
         if kinds.contains(.archive), inDownloads, idle > 60 { return (0.55, "A download not opened in \(since).") }
         if kinds.contains(.screenshot), idle > 180 { return (0.55, "A screenshot from over \(since) ago.") }
@@ -38,13 +39,8 @@ public enum FreeUp {
         return nil
     }
 
-    /// Whether what's in an archive is still there next to it, in a folder of the same name.
-    static func isUnpacked(_ path: String) -> Bool {
-        var name = (path as NSString).deletingPathExtension, folder: ObjCBool = false
-        if name.hasSuffix(".tar") { name = (name as NSString).deletingPathExtension }
-        guard FileManager.default.fileExists(atPath: name, isDirectory: &folder), folder.boolValue else { return false }
-        return (try? FileManager.default.contentsOfDirectory(atPath: name).contains { !$0.hasPrefix(".") }) ?? false
-    }
+    /// Whether it came from somewhere else, so there's somewhere to get it again. A disk image can also be something a person made to keep.
+    static func isDownloaded(_ path: String) -> Bool { path.contains("/Downloads/") || getxattr(path, "com.apple.metadata:kMDItemWhereFroms", nil, 0, 0, 0) > 0 }
 
     /// The files worth considering, best candidates first.
     public static func candidates(_ files: [IndexedFile], limits: Limits = .standard, now: Date = .now) -> [(file: FoundFile, score: Double, reason: String)] {

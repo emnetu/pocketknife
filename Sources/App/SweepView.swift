@@ -38,7 +38,8 @@ import SwiftUI
                     while let shot = try await group.next() { done.append(shot); state = .reading(done.count, files.count); add() }
                     return done.sorted { $0.0 < $1.0 }.map(\.1)
                 }
-                review = Review([], removing: Set(shots.filter(\.proposal.sure).map(\.proposal.id)))
+                // A screenshot can't be got back, so none is picked for anyone.
+                review = Review([], removing: [])
                 arrange(); state = .ready
             } catch is CancellationError { state = .idle }
             catch { state = .failed(error.localizedDescription) }
@@ -83,7 +84,10 @@ struct SweepGrid: View {
             CleanupResult(cleanup: review.cleanup).padding(.horizontal, 20).padding(.top, 12)
             if review.visible.isEmpty { Message(symbol: "checkmark.circle", title: "All clear") }
             else {
-                ReviewHeader(review: review, note: "Receipts, bookings and anything from the last six months start as kept. Click a picture to change it.")
+                let old = review.visible.flatMap(\.items).filter(\.sure)
+                ReviewHeader(review: review, note: "Nothing goes until you pick it. Pick Old Ones takes everything over six months old, except receipts and bookings.") {
+                    Button("Pick Old Ones") { review.set(old, removing: true) }.controlSize(.extraLarge).disabled(old.allSatisfy { review.removing.contains($0.id) })
+                }
                 Divider()
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 10) {

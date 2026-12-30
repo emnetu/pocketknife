@@ -153,7 +153,7 @@ import SwiftUI
     private static func made(_ name: String, _ megabytes: Double, _ days: Double, _ reason: String, sure: Bool) -> Proposal {
         Proposal(file: file(Finders.fixture.map { $0.appendingPathComponent(name).path } ?? name, megabytes, days), reason: reason, sure: sure)
     }
-static let picked = [("Downloads/Installer 4.2.dmg", 8_400.0, 240.0, "An installer you can download again."), ("Downloads/Studio 11.pkg", 3_100, 410, "An installer you can download again."), ("Downloads/Fonts backup.zip", 940, 320, "Already unpacked in the folder beside it.")]
+static let picked = [("Downloads/Installer 4.2.dmg", 8_400.0, 240.0, "An installer you can download again."), ("Downloads/Studio 11.pkg", 3_100, 410, "An installer you can download again."), ("Downloads/Fonts backup.zip", 940, 320, "Everything in it is already unpacked beside it.")]
         .map { made($0.0, $0.1, $0.2, $0.3, sure: true) }
     static let others = [("Downloads/Holiday photos.zip", 6_100.0, 190.0, "A download not opened in 6 months."), ("Downloads/Conference talk.mov", 5_200, 400, "A download not opened in a year."), ("Downloads/Poster large.jpg", 310, 150, "A download not opened in 5 months."), ("Movies/Beach day.mov", 12_000.0, 800.0, "A video not opened in 2 years."), ("Documents/Archive 2023.zip", 2_300, 760, "Not opened in 2 years."), ("Music/Live set.wav", 1_700, 740, "Not opened in 2 years.")]
         .map { made($0.0, $0.1, $0.2, $0.3, sure: false) }
@@ -167,7 +167,7 @@ static let picked = [("Downloads/Installer 4.2.dmg", 8_400.0, 240.0, "An install
         let pictures = ((try? FileManager.default.contentsOfDirectory(at: shots, includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "png" && $0.lastPathComponent.contains("light") && !$0.lastPathComponent.hasPrefix("grid") }.sorted { $0.path < $1.path }
         let shotsOf = pictures.enumerated().map { i, url in Proposal(file: file(url.path, 0.4 + Double(i % 5) * 0.5, i < 8 ? 380 + Double(i * 9) : 20 + Double(i)), reason: ["Other", "Error message", "Code", "Receipt", "Chat"][i % 5], sure: i < 8 && i % 5 != 3) }
         let sweep = SweepModel()
-        sweep.review = Review([.init(title: "Over a year old", items: Array(shotsOf.prefix(8))), .init(title: "Last six months", items: Array(shotsOf.dropFirst(8).prefix(8)))], removing: Set(shotsOf.filter(\.sure).map(\.id))); sweep.state = .ready
+        sweep.review = Review([.init(title: "Over a year old", items: Array(shotsOf.prefix(8))), .init(title: "Last six months", items: Array(shotsOf.dropFirst(8).prefix(8)))], removing: []); sweep.state = .ready
         let copies = DuplicatesModel()
         copies.groups = [["Pictures/Trip/Harbour.heic", "Downloads/Harbour.heic", "Desktop/Harbour copy.heic"], ["Documents/Home/Lease signed.pdf", "Downloads/Lease signed.pdf"], ["Movies/Beach day.mov", "Downloads/Beach day.mov"]].enumerated().map { i, paths in DuplicateGroup(paths.map { file($0, [6.2, 1.4, 840][i], 60) }) }
         copies.state = .ready
