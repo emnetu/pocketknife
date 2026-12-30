@@ -6,9 +6,9 @@ import simd
 
 /// `demo … tall` makes the upright version, and CUT=short the 15-second one.
 let tall = CommandLine.arguments.contains("tall"), short = ProcessInfo.processInfo.environment["CUT"] == "short"
-/// The short cut plays parts of the long one. Each starts at a beat of its own and shows the film from another. Both sides of a join are mid-flight.
-let joins: [(Double, Double)] = [(0, 0), (B(7.62), B(27.62)), (B(15.62), B(11.62)), (B(19.62), B(47.62))]
-func film(_ t: Double) -> Double { guard short, let j = joins.last(where: { $0.0 <= t }) else { return t }; return t - j.0 + j.1 }
+/// The short cut plays parts of the long one: after each of these moments, it shows the film this much later.
+let joins: [(Double, Double)] = [(B(14.65), 16 * Beat.long), (B(23.3), 52 * Beat.long)]
+func film(_ t: Double) -> Double { short ? t + (joins.last { $0.0 <= t }?.1 ?? 0) : t }
 
 let white = SIMD3<Float>(0.961, 0.961, 0.969), quiet = SIMD3<Float>(0.60, 0.61, 0.66)
 enum Hue { static let files = SIMD3<Float>(0.23, 0.61, 1), mac = SIMD3<Float>(0.21, 0.71, 0.84), images = SIMD3<Float>(0.12, 0.72, 0.65), warm = SIMD3<Float>(1, 0.57, 0.2), lilac = SIMD3<Float>(0.52, 0.46, 1), rose = SIMD3<Float>(1, 0.35, 0.5) }
@@ -70,37 +70,28 @@ let big = 1920.0 / 846
 
 let free = Take("free-up")
 let clean = Panel(take: free, x: 0, y: 0, unit: big, map: [
-    (0, 2.6), (B(2), free.mark("full") + 0.05), (B(2) + 0.35, free.mark("up") + 0.2), (1.4, free.mark("up") + 0.5), (B(4) - 0.13, free.mark("there")), (B(4) - 0.08, free.mark("down", 1) - 0.12), (B(4), free.mark("down", 1) + 0.12),
-    // The question that comes here is cut, and the camera uses the time to get back to the number.
-    (B(4) + 0.08, free.mark("up", 1) - 0.05), (B(5) - 0.05, free.mark("gone") - 0.03), (B(5) + 0.5, free.mark("gone") + 1.3), (B(6) - 0.08, free.mark("freed") - 0.04), (B(6) - 0.06, free.mark("freed") + 0.06), (B(6) + 0.9, free.mark("freed") + 3.1)])
+    (0, 2.6), (B(4), free.mark("full") + 0.05), (B(4) + 0.35, free.mark("up") + 0.2), (B(5.6), free.mark("up") + 0.5), (B(7.5), free.mark("there")), (B(8) - 0.08, free.mark("down", 1) - 0.12), (B(8), free.mark("down", 1) + 0.12),
+    // The question that comes here is cut.
+    (B(8) + 0.08, free.mark("up", 1) - 0.05), (B(9) - 0.05, free.mark("gone") - 0.03), (B(9) + 0.4, free.mark("gone") + 1.3), (B(10) - 0.08, free.mark("freed") - 0.04), (B(10) - 0.06, free.mark("freed") + 0.06), (B(10) + 0.9, free.mark("freed") + 3.1)])
 
 let slow = Take("slow")
 let quit = Panel(take: slow, x: 3000, y: 380, unit: big, map: [
-    (B(8) - 0.4, 0.6), (B(9), 1.3), (B(10) - 0.1, slow.mark("down") - 0.12), (B(10), slow.mark("down") + 0.14), (B(10) + 0.08, slow.mark("up") - 0.02), (B(10) + 0.2, slow.mark("up") + 0.4), (B(11) - 0.03, slow.mark("after") - 0.04), (B(11) + 0.7, slow.mark("after") + 2.8), (B(12) + 0.6, 9.8)])
+    (B(14) - 0.5, 0.6), (B(16.7), 1.3), (B(18.6), slow.mark("there")), (B(19) - 0.1, slow.mark("down") - 0.12), (B(19), slow.mark("down") + 0.14), (B(19) + 0.08, slow.mark("up") - 0.02), (B(19) + 0.25, slow.mark("up") + 0.5), (B(20) - 0.05, slow.mark("after") - 0.04), (B(20) + 0.8, slow.mark("after") + 2.8), (B(24), 9.8)])
 
 let sharp = Take("upscale")
-let sweepFrom = B(12.8), sweepTo = B(15) - 0.1
 let photo = Panel(take: sharp, x: 3000, y: 2900, unit: 2.2, map: [
-    (B(12) - 0.6, sharp.mark("right")), (sweepFrom, sharp.mark("go")), (sweepTo, sharp.mark("left")), (B(16) + 0.5, sharp.mark("up") - 0.1)])
+    (B(24) - 0.6, sharp.mark("right")), (B(26.7), sharp.mark("go")),
+    // Only the middle of its way is in the close-up, and it crosses that at an even speed.
+    (B(28), sharp.mark("go") + 2.8), (B(30.1), sharp.mark("go") + 6.3), (B(31.2), sharp.mark("left"))])
 
 let say = Take("rules")
 let rule = Panel(take: say, x: 0, y: 2900, unit: big, map: [
-    (B(16) - 0.4, 0.55), (B(16) + 0.1, say.mark("type")), (B(18.4), say.mark("typed")), (B(18.45), 4.0), (B(19) - 0.08, say.mark("down") - 0.1), (B(19), say.mark("down") + 0.12), (B(19) + 0.08, say.mark("up") - 0.02), (B(19) + 0.16, say.mark("card") - 0.02), (B(20) + 0.1, 8.2), (B(20) + 0.15, 9.9), (B(21) - 0.08, say.mark("down", 1) - 0.1), (B(21), say.mark("down", 1) + 0.12), (B(21) + 0.08, say.mark("up", 1) - 0.02), (B(21) + 0.7, 14.7)])
+    (B(48) - 0.6, 0.55), (B(48.2), say.mark("type")), (B(50.9), say.mark("typed")), (B(51), 4.0), (B(51.7), say.mark("there")), (B(52) - 0.08, say.mark("down") - 0.1), (B(52), say.mark("down") + 0.12), (B(52) + 0.08, say.mark("up") - 0.02), (B(52) + 0.2, say.mark("card") - 0.02), (B(53.7) + 0.1, 8.2), (B(53.7) + 0.15, 9.9), (B(56.6), 10.8)])
 let told = Take("notice", clear: true)
 
-let picks = Take("sweep")
-let shots = Panel(take: picks, x: 700, y: 5700, unit: big, map: [(B(24) - 0.3, picks.mark("down") + 0.1), (B(25.5) - 0.1, picks.mark("full")), (B(26) + 0.4, picks.mark("up"))])
-let rooms = Take("map")
-let space = Panel(take: rooms, x: -1484, y: 6500, unit: big, map: [(B(25.5) - 0.35, 1.0), (B(26.5) - 0.08, rooms.mark("down") - 0.1), (B(26.5), rooms.mark("down") + 0.12), (B(26.5) + 0.08, rooms.mark("up") - 0.02), (B(28) + 0.1, 5.8)])
-
-let copied = Take("copies-list")
-/// A slower scroll than the one filmed: where it should be by now, turned back into when it was there.
-let twins = Panel(take: copied, x: 0, y: 11900, unit: big, map: [(B(39), copied.mark("roll") - 0.05)] + (0...60).map { i in
-    let u = Double(i) / 60, k = 0.34 * inOut(u); return (mix(B(39) + 0.15, B(43.4), u), copied.mark("roll") + (copied.mark("end") - copied.mark("roll")) * cbrt(k / 4)) })
-
 let moved = Take("organize")
-let sorted = Panel(take: moved, x: 3000, y: 10500, unit: big, map: [
-    (B(44) - 0.4, 0.6), (B(45), 1.0), (B(46) - 0.08, moved.mark("down") - 0.1), (B(46), moved.mark("down") + 0.14), (B(46) + 0.08, moved.mark("up") - 0.02), (B(47) - 0.03, moved.mark("done") - 0.02), (B(47) + 0.8, moved.mark("done") + 3.2), (B(48) + 0.5, 8.6)])
+let sorted = Panel(take: moved, x: 0, y: 5400, unit: big, map: [
+    (B(40) - 0.5, 0.6), (B(42.8), 0.9), (B(43.8), moved.mark("there")), (B(44) - 0.08, moved.mark("down") - 0.1), (B(44), moved.mark("down") + 0.14), (B(44) + 0.08, moved.mark("up") - 0.02), (B(45) - 0.07, moved.mark("done") - 0.02), (B(45) + 0.75, moved.mark("done") + 3.2), (B(48), 8.6)])
 
 // MARK: The wall of tools
 
@@ -112,26 +103,23 @@ struct Tile { let index: Int, x: Double, y: Double, wake: Double, quick: Int? }
 let tileStep = (x: 212.0, y: 136.0), wallAt = (x: 0.0, y: 8000.0)
 let tiles: [Tile] = {
     var rest = (0..<105).filter { i in !quickly.contains { $0.0 == i } }.makeIterator()
-    func tile(_ x: Double, _ y: Double, _ q: Int?, _ from: Double) -> Tile { Tile(index: q.map { quickly[$0].0 } ?? rest.next()!, x: wallAt.x + x * tileStep.x, y: wallAt.y + y * tileStep.y, wake: B(32) - 0.02 + hypot(x - from, y * 0.8) * 0.062, quick: q) }
+    func tile(_ x: Double, _ y: Double, _ q: Int?, _ from: Double) -> Tile { Tile(index: q.map { quickly[$0].0 } ?? rest.next()!, x: wallAt.x + x * tileStep.x, y: wallAt.y + y * tileStep.y, wake: B(32) - 0.02 + hypot(x - from, y * 0.8) * 0.085, quick: q == 7 ? 7 : nil) }
     // Upright: seven across, and the eight come in from the left to the middle.
     if tall { var all: [Tile] = (0..<8).map { tile(Double($0) - 7, 0, $0, 0) } + (1...3).map { tile(Double($0), 0, nil, 0) }
         for r in 0..<13 { for c in 0..<7 { all.append(tile(Double(c) - 3, Double(r < 7 ? r - 7 : r - 6), nil, 0)) } }; return all + (-1...1).map { tile(Double($0), 7, nil, 0) } }
     // Twelve across. The last nine sit in the middle of their row.
     return (0..<105).map { slot in let r = slot / 12, c = slot % 12; return tile(Double(c) - 5.5 + (r == 8 ? 1.5 : 0), Double(r - 4), r == 4 && c < 8 ? c : nil, 1.5) }
 }()
-func quickAt(_ k: Int) -> Double { B(28 + Double(k) / 2) }
+/// The last of the eight is the one the camera comes in on, before the drop.
+let lone = tiles.first { $0.quick == 7 }!
 
 func drawWall(_ m: inout Moment, _ t: Double) {
-    guard t > B(27), t < B(36) + 0.6 else { return }
-    let after = t > B(32) - 0.02, dim = part(t, B(33.5), B(33.9)) * 0.66
+    guard t > B(30), t < B(40) + 0.1 else { return }
+    let after = t > B(32) - 0.02, dim = part(t, B(33.6), B(34.1)) * 0.66
     for tile in tiles {
-        if let k = tile.quick {
-            let on = quickAt(k); guard after || abs(t - on) < 0.6 else { continue }
-            let at = large[k].mark("wake") + max(-0.05, t - on + 0.04) * 4
-            let lit = after ? 1.0 : 1 - 0.75 * part(t, on + 0.24, on + 0.5)
-            if after, t > B(32) + 0.9 { draw(&m, tile, t, tile.index, 1, 1, dim) }
-            else { m.film(large[k], at: at, x: tile.x, y: tile.y, width: 200, radius: 14, opacity: lit) }
-        } else if after { let since = t - tile.wake, k = spring(since, 0.42, 0.62); draw(&m, tile, t, tile.index, clamp(since / 0.09), 0.55 + 0.45 * k, dim) }
+        if tile.quick != nil, t < B(34) { m.film(large[7], at: large[7].mark("wake") + max(-0.05, t - B(30.9)) * 4, x: tile.x, y: tile.y, width: 200, radius: 14) }
+        else if tile.quick != nil { draw(&m, tile, t, tile.index, 1, 1, dim) }
+        else if after { let since = t - tile.wake, k = spring(since, 0.46, 0.66); draw(&m, tile, t, tile.index, clamp(since / 0.1), 0.55 + 0.45 * k, dim) }
     }
 }
 private func draw(_ m: inout Moment, _ tile: Tile, _ t: Double, _ i: Int, _ opacity: Double, _ scale: Double, _ dim: Double) {
@@ -144,76 +132,60 @@ private func draw(_ m: inout Moment, _ tile: Tile, _ t: Double, _ i: Int, _ opac
 
 /// Seconds for 12,006 files, 577 MB, from the benchmark in the README.
 let ours = 0.445, theirs = 2.221
+let go = B(64)
 func race(_ m: inout Moment, _ t: Double) {
-    guard t > B(35.5), t < B(44) + 0.4 else { return }
-    let go = B(37), left = tall ? -470.0 : -800.0, top = 10500.0, bar = tall ? 0.0 : 330.0, wide = tall ? 940.0 : 1000.0
-    title(&m, "12,006 files.", t, at: B(36) - 0.14, until: tall ? B(38) + 0.12 : .infinity, x: left, y: top - 200, size: 230, left: true, high: -330, wrap: 172)
-    if t < B(39) {
-        lane(&m, t, "Pocketknife", ours, x: left, y: top + (tall ? 0 : 80), bar: bar, wide: wide, size: 52, seen: part(t, B(36.4), B(36.4) + 0.2), colour: Hue.files, wins: true)
-        lane(&m, t, "fdupes", theirs, x: left, y: top + (tall ? 170 : 210), bar: bar, wide: wide, size: 52, seen: part(t, B(36.55), B(36.55) + 0.2), colour: .init(0.45, 0.46, 0.5))
-    }
-    title(&m, "Finding every duplicate. Same files, same M3 Pro.", t, at: B(36.7), until: B(38) + 0.12, x: left, y: top + 330, size: tall ? 38 : 40, weight: .medium, colour: quiet, gap: 0.03, left: true, high: nil)
-    twins.draw(&m, t, on: (tall ? B(38) + 0.14 : B(38))...(B(44) + 0.1))
-    // It's still going, so it stays in the picture.
-    let k = spring(t - B(39) + 0.05, 0.45, 0.8) * (1 - inCubic(part(t, B(43.3), B(43.6)))), w = tall ? 980.0 : 1240.0, y = m.frame.height / 2 - (tall ? 330 : 90) + (1 - k) * 260
-    if t > B(39) - 0.05, t < B(43.7) {
-        m.shadow(x: 0, y: y + 18, width: w, height: 100, radius: 50, soft: 40, colour: .init(0, 0, 0, 0.7), flat: true); m.box(x: 0, y: y, width: w, height: 100, radius: 50, colour: .init(0.13, 0.135, 0.15, 0.97), flat: true); m.box(x: 0, y: y, width: w, height: 100, radius: 50, colour: .init(1, 1, 1, 0.16), line: 1.5, flat: true)
-        lane(&m, t, "fdupes", theirs, x: -w / 2 + 50, y: y, bar: 180, wide: w - 430, size: 42, seen: 1, colour: .init(0.62, 0.63, 0.68), flat: true)
-    }
+    guard t > B(61), t < B(71) + 0.1 else { return }
+    let left = tall ? -470.0 : -800.0, top = 10500.0, bar = tall ? 0.0 : 330.0, wide = tall ? 940.0 : 1000.0
+    title(&m, "12,006 files.", t, at: B(62) - 0.2, until: tall ? B(69.7) : .infinity, x: left, y: top - 200, size: 230, left: true, high: -330, wrap: 172)
+    lane(&m, t, "Pocketknife", ours, x: left, y: top + (tall ? 0 : 80), bar: bar, wide: wide, size: 52, seen: part(t, B(62.3), B(62.3) + 0.25), colour: Hue.files, wins: true)
+    lane(&m, t, "fdupes", theirs, x: left, y: top + (tall ? 170 : 210), bar: bar, wide: wide, size: 52, seen: part(t, B(62.5), B(62.5) + 0.25), colour: .init(0.45, 0.46, 0.5))
+    title(&m, "Finding every duplicate. Same files, same M3 Pro.", t, at: B(62.7), x: left, y: top + 330, size: tall ? 40 : 46, weight: .medium, colour: quiet, gap: 0.03, left: true, high: nil)
 }
 /// One runner: a name, a bar and a clock that both run at the real speed.
 func lane(_ m: inout Moment, _ t: Double, _ name: String, _ takes: Double, x: Double, y: Double, bar: Double, wide: Double, size: Double, seen: Double, colour: SIMD3<Float>, wins: Bool = false, flat: Bool = false) {
-    let since = t - B(37), k = clamp(since / takes), done = since - takes, pop = done > 0 ? 1 + (wins ? 0.3 : 0.14) * exp(-done * 8) * min(1, done / 0.03) : 1, high = size * 0.5
+    let since = t - go, k = clamp(since / takes), done = since - takes, pop = done > 0 ? 1 + (wins ? 0.3 : 0.14) * exp(-done * 8) * min(1, done / 0.03) : 1, high = size * 0.5
     m.type(name, x: x, y: y, size: size, weight: .semibold, colour: wins ? white : .init(0.75, 0.76, 0.8), opacity: seen, left: true, flat: flat)
     // Upright, the bar goes under the name.
     let line = y, y = bar == 0 ? y + size * 1.05 : y
     m.box(x: x + bar + wide / 2, y: y, width: wide, height: high, radius: high / 2, colour: .init(1, 1, 1, 0.1), opacity: seen, flat: flat)
     if k > 0 { let w = max(high, wide * k); if wins { m.shadow(x: x + bar + w / 2, y: y, width: w, height: high, radius: high / 2, soft: 26 + 40 * exp(-max(0, done) * 6) * (done > 0 ? 1 : 0), colour: .init(colour * 0.9, 0.6), opacity: seen, flat: flat) }; m.box(x: x + bar + w / 2, y: y, width: w, height: high, radius: high / 2, colour: .init(colour, 1), opacity: seen, flat: flat) }
-    m.type(String(format: "%.2f s", min(max(0, (t * 60 + 1e-6).rounded(.down) / 60 - B(37)), takes)), x: bar == 0 ? x + wide - Type.width("0.00 s", size * 1.1, .bold, true, digits: true) : x + bar + wide + size * 0.8, y: line, size: size * 1.1, round: true, digits: true, colour: done > 0 ? white : quiet, opacity: seen, scale: pop, left: true, flat: flat)
+    m.type(String(format: "%.2f s", min(max(0, (t * 60 + 1e-6).rounded(.down) / 60 - go), takes)), x: bar == 0 ? x + wide - Type.width("0.00 s", size * 1.1, .bold, true, digits: true) : x + bar + wide + size * 0.8, y: line, size: size * 1.1, round: true, digits: true, colour: done > 0 ? white : quiet, opacity: seen, scale: pop, left: true, flat: flat)
 }
 
 // MARK: The camera
 
-func quickHold(_ k: Int) -> Hold { let t = tiles.first { $0.quick == k }!, at = quickAt(k); return Hold(from: at - 0.01, to: at + (k == 7 ? 0.19 : 0.1), a: View(x: t.x - 4, y: t.y + 9, near: tall ? 4.5 : 6.1), b: View(x: t.x + 4, y: t.y + 9, near: tall ? 4.62 : 6.25), sharp: 2.2) }
-let camera = Camera(holds: [
-    Hold(from: 0, to: B(3) - 0.02, a: clean.view(362, 88, across: 366, yaw: -0.11, pitch: 0.05, up: (352, 156, 330)), b: clean.view(372, 92, across: 340, yaw: -0.02, pitch: 0.02, up: (348, 153, 312))),
-    Hold(from: B(4) - 0.13, to: B(4) + 0.05, a: clean.view(926, 116, across: 300, yaw: 0.06, up: (915, 128, 235)), b: clean.view(934, 116, across: 284, yaw: 0.075, up: (921, 128, 225)), sharp: 2.6),
-    Hold(from: B(5) - 0.05, to: B(6) - 0.2, a: clean.view(392, 130, across: 380, yaw: -0.07, pitch: 0.03, up: (350, 152, 330)), b: clean.view(392, 128, across: 370, yaw: -0.055, pitch: 0.025, up: (350, 150, 320)), sharp: 2.6),
-    Hold(from: B(6) + 0.1, to: B(7) + 0.12, a: clean.view(362, 74, across: 288, yaw: -0.045, pitch: 0.02, up: (348, 120, 310)), b: clean.view(364, 76, across: 276, yaw: -0.03, pitch: 0.015, up: (348, 120, 298)), sharp: 2.0),
+/// Every flight takes at least half a second, and every line of words stays put for a second or more. Fewer beats get a cut, and none are missed.
+let opening = [
+    Hold(from: 0, to: B(5.5), a: clean.view(362, 88, across: 372, yaw: -0.11, pitch: 0.05, up: (352, 156, 330)), b: clean.view(372, 92, across: 340, yaw: -0.02, pitch: 0.02, up: (348, 153, 312))),
+    Hold(from: B(7), to: B(8.6), a: clean.view(640, 140, across: 880, yaw: 0.03, pitch: 0.01, up: (890, 138, 300)), b: clean.view(640, 142, across: 855, yaw: 0.02, up: (896, 138, 290)), sharp: 2.2),
+    Hold(from: B(10), to: short ? B(14) : B(12.6), a: clean.view(402, 92, across: 410, yaw: -0.05, pitch: 0.02, up: (350, 140, 330)), b: clean.view(398, 92, across: 380, yaw: -0.03, pitch: 0.015, up: (350, 138, 312)), sharp: 2.3)]
+let ending = Hold(from: B(76) + 0.02, to: 60, a: View(x: 12000, y: 12540, near: tall ? 1.3 : 1.0), b: View(x: 12000, y: 12540, near: tall ? 1.44 : 1.13), sharp: 6)
+let drop = [
+    Hold(from: B(31.3), to: B(32) + 0.03, a: View(x: lone.x - 3, y: lone.y, near: tall ? 4.5 : 6.1), b: View(x: lone.x + 3, y: lone.y, near: tall ? 4.6 : 6.2), sharp: 2.2),
+    Hold(from: B(35), to: B(38.7), a: View(x: 0, y: 8000, near: tall ? 1.06 : 0.86, yaw: -0.10, pitch: 0.10, roll: -0.03), b: View(x: 0, y: 8000, near: tall ? 0.98 : 0.80, yaw: 0.02, pitch: 0.0, roll: 0.0), sharp: 2.3, late: 0.34)]
+let middle = [
     // Slow?
-    Hold(from: B(8), to: B(9) + 0.12, a: quit.view(596, 122, across: 590, yaw: 0.07, pitch: 0.02, up: (556, 219, 530)), b: quit.view(592, 124, across: 566, yaw: 0.04, pitch: 0.015, up: (552, 217, 515)), sharp: 3.0),
-    Hold(from: B(10) - 0.12, to: B(10) + 0.05, a: quit.view(806, 520, across: 350, yaw: -0.05, up: (800, 512, 290)), b: quit.view(810, 522, across: 342, yaw: -0.055, up: (803, 514, 282)), sharp: 2.4),
-    Hold(from: B(11) - 0.08, to: B(12) - 0.2, a: quit.view(637, 330, across: 800, yaw: 0.02, pitch: 0.02, up: (620, 318, 600)), b: quit.view(637, 332, across: 768, yaw: 0.005, pitch: 0.01, up: (618, 318, 585)), sharp: 2.6),
+    Hold(from: B(14), to: B(16.7), a: quit.view(604, 122, across: 625, yaw: 0.06, pitch: 0.02, up: (556, 219, 530)), b: quit.view(604, 124, across: 598, yaw: 0.03, pitch: 0.015, up: (552, 217, 510)), sharp: 2.3),
+    Hold(from: B(18), to: B(22.7), a: quit.view(637, 350, across: 935, yaw: -0.02, pitch: 0.01, up: (637, 330, 700)), b: quit.view(637, 318, across: 835, yaw: 0.01, up: (637, 320, 665)), sharp: 2.2),
     // 4K
-    Hold(from: B(12) + 0.02, to: B(12.8), a: photo.view(708, 345, across: 1070, yaw: -0.05, pitch: 0.03, up: (850, 352, 640)), b: photo.view(716, 348, across: 1035, yaw: -0.03, pitch: 0.02, up: (856, 350, 625)), sharp: 3.0),
-    Hold(from: sweepFrom + 0.27, to: B(14.6), a: photo.view(690, 440, across: 345, yaw: 0.02, up: (690, 432, 260)), b: photo.view(676, 436, across: 320, yaw: -0.02, up: (680, 432, 244)), sharp: 2.2),
-    Hold(from: B(15), to: B(16) - 0.22, a: photo.view(701, 372, across: 1100, up: (540, 352, 640)), b: photo.view(701, 368, across: 1140, up: (544, 354, 655)), sharp: 2.4),
-    // Say it once.
-    Hold(from: B(16) - 0.0, to: B(18) + 0.05, a: rule.view(637, 302, across: 655, yaw: 0.06, pitch: 0.03, up: (637, 292, 580)), b: rule.view(637, 305, across: 625, yaw: 0.0, pitch: 0.015, up: (637, 297, 556)), sharp: 3.0),
-    Hold(from: B(19) - 0.1, to: B(19) + 0.06, a: rule.view(790, 440, across: 330, yaw: -0.03, up: (765, 440, 290)), b: rule.view(796, 440, across: 322, yaw: -0.035, up: (770, 440, 282)), sharp: 2.4),
-    Hold(from: B(20) - 0.1, to: B(20) + 0.22, a: rule.view(790, 190, across: 520, yaw: -0.03, pitch: 0.02, up: (806, 190, 465)), b: rule.view(796, 196, across: 500, yaw: -0.035, pitch: 0.015, up: (810, 192, 452)), sharp: 2.4),
-    Hold(from: B(21) - 0.1, to: B(21) + 0.08, a: rule.view(950, 672, across: 330, yaw: -0.05, up: (930, 660, 270)), b: rule.view(956, 674, across: 322, yaw: -0.055, up: (936, 662, 262)), sharp: 2.4),
-    Hold(from: B(22) - 0.06, to: B(24) - 0.3, a: View(x: 500, y: tall ? 4300 : 4270, near: tall ? 0.92 : 1.42, yaw: 0.06, pitch: 0.02), b: View(x: 500, y: tall ? 4300 : 4270, near: tall ? 1.0 : 1.56, yaw: 0.0), sharp: 3.0),
-    // The burst
-    Hold(from: B(24) - 0.02, to: B(25.5) - 0.24, a: shots.view(532, 165, across: 690, yaw: 0.05, pitch: 0.03, up: (468, 210, 500)), b: shots.view(536, 168, across: 668, yaw: 0.01, pitch: 0.02, up: (470, 208, 486)), sharp: 3.0),
-    Hold(from: B(25.5), to: B(26.5) + 0.03, a: space.view(622, 212, across: 850, yaw: -0.04, pitch: 0.02, up: (480, 218, 530)), b: space.view(620, 210, across: 830, yaw: -0.02, pitch: 0.01, up: (476, 214, 512)), sharp: 3.0),
-    Hold(from: B(26.5) + 0.25, to: B(28) - 0.26, a: space.view(637, 262, across: 875, up: (490, 252, 560)), b: space.view(637, 264, across: 895, up: (492, 254, 572)), sharp: 1.8),
-] + (0..<8).map(quickHold) + [
-    // The drop
-    Hold(from: B(32) + 0.75, to: B(36) - 0.24, a: View(x: 0, y: 8000, near: tall ? 1.06 : 0.86, yaw: -0.10, pitch: 0.10, roll: -0.03), b: View(x: 0, y: 8000, near: tall ? 0.98 : 0.80, yaw: 0.02, pitch: 0.0, roll: 0.0), sharp: 2.6, late: 0.32),
-    // The race
-    Hold(from: B(36), to: B(38) + 0.12, a: View(x: tall ? 0 : -40, y: 10480, near: tall ? 0.98 : 1.0, yaw: 0.05, pitch: 0.02), b: View(x: tall ? 0 : -40, y: 10480, near: tall ? 1.05 : 1.07, yaw: 0.0), sharp: 3.0),
-    Hold(from: B(39), to: B(43.5), a: twins.view(560, 205, across: 710, yaw: -0.05, pitch: 0.03, up: (470, 345, 510)), b: twins.view(606, 232, across: 800, yaw: 0.02, pitch: 0.01, up: (486, 340, 545)), sharp: 2.8),
+    Hold(from: B(24), to: B(26.7), a: photo.view(708, 345, across: 1070, yaw: -0.05, pitch: 0.03, up: (850, 352, 640)), b: photo.view(714, 348, across: 1030, yaw: -0.03, pitch: 0.02, up: (856, 350, 620)), sharp: 2.3),
+    Hold(from: B(28), to: B(30.1), a: photo.view(690, 440, across: 345, yaw: 0.02, up: (690, 432, 260)), b: photo.view(676, 436, across: 320, yaw: -0.02, up: (680, 432, 244)), sharp: 2.2)]
+let later = [
     // Organize
-    Hold(from: B(44), to: B(45) + 0.08, a: sorted.view(588, 180, across: 770, yaw: 0.06, pitch: 0.03, up: (478, 210, 530)), b: sorted.view(596, 186, across: 750, yaw: 0.02, pitch: 0.02, up: (486, 208, 518)), sharp: 3.0),
-    Hold(from: B(46) - 0.12, to: B(46) + 0.05, a: sorted.view(915, 650, across: 360, yaw: -0.05, up: (890, 632, 290)), b: sorted.view(921, 652, across: 350, yaw: -0.055, up: (896, 634, 282)), sharp: 2.4),
-    Hold(from: B(47) - 0.08, to: B(48) - 0.2, a: sorted.view(637, 372, across: 690, yaw: 0.02, up: (637, 330, 690)), b: sorted.view(637, 372, across: 650, yaw: 0.0, up: (637, 330, 672)), sharp: 2.4),
+    Hold(from: B(40), to: B(42.7), a: sorted.view(637, 196, across: 880, yaw: 0.05, pitch: 0.025, up: (478, 210, 530)), b: sorted.view(637, 198, across: 855, yaw: 0.02, pitch: 0.015, up: (482, 210, 516)), sharp: 2.3),
+    Hold(from: B(43.9), to: B(47), a: sorted.view(637, 478, across: 880, yaw: -0.02, up: (760, 470, 560)), b: sorted.view(637, 396, across: 780, yaw: 0.0, up: (637, 330, 680)), sharp: 2.2),
+    // Say it once.
+    Hold(from: B(48), to: B(52.4), a: rule.view(637, 316, across: 675, yaw: 0.05, pitch: 0.025, up: (637, 292, 590)), b: rule.view(637, 319, across: 640, yaw: 0.0, pitch: 0.01, up: (637, 297, 560)), sharp: 2.3),
+    Hold(from: B(53.8), to: B(56.5), a: rule.view(790, 190, across: 540, yaw: -0.03, pitch: 0.02, up: (806, 190, 465)), b: rule.view(794, 194, across: 508, yaw: -0.02, pitch: 0.015, up: (810, 192, 448)), sharp: 2.2),
+    Hold(from: B(57.9), to: B(60.7), a: View(x: 500, y: tall ? 4300 : 4270, near: tall ? 0.92 : 1.42, yaw: 0.06, pitch: 0.02), b: View(x: 500, y: tall ? 4300 : 4270, near: tall ? 1.0 : 1.54, yaw: 0.0), sharp: 2.3),
+    // The race
+    Hold(from: B(62), to: B(69.6), a: View(x: tall ? 0 : -40, y: 10480, near: tall ? 0.97 : 1.04, yaw: 0.05, pitch: 0.02), b: View(x: tall ? 0 : -40, y: 10480, near: tall ? 1.05 : 1.15, yaw: -0.01), sharp: 2.3),
     // The words
-    Hold(from: B(48), to: B(49) + 0.1, a: View(x: 3000, y: 12500, near: 1.0, yaw: 0.1), b: View(x: 3000, y: 12500, near: 1.08, yaw: 0.05), sharp: 3.0),
-    Hold(from: B(49.5), to: B(50.5) + 0.1, a: View(x: 5000, y: 12500, near: 1.0, yaw: 0.08), b: View(x: 5000, y: 12500, near: 1.08, yaw: 0.03), sharp: 2.6),
-    Hold(from: B(51), to: B(52) - 0.02, a: View(x: 7000, y: 12500, near: 1.0, yaw: 0.06), b: View(x: 7000, y: 12500, near: 1.06, yaw: 0.02), sharp: 2.6),
-    Hold(from: B(52) + 0.02, to: 40, a: View(x: 12000, y: 12540, near: tall ? 1.3 : 1.0), b: View(x: 12000, y: 12540, near: tall ? 1.4 : 1.1), sharp: 8),
-], hits: [(B(0), 0.03), (B(2), 0.022), (B(4), 0.02), (B(5), 0.022), (B(6), 0.03), (B(10), 0.022), (B(11), 0.03), (B(19), 0.022), (B(21), 0.022), (B(22), 0.03), (B(26.5), 0.022), (B(37), 0.015), (B(38), 0.03), (B(42), 0.015), (B(46), 0.022), (B(47), 0.03), (B(48), 0.03), (B(49.5), 0.03), (B(51), 0.03)])
+    Hold(from: B(71), to: B(76) - 0.02, a: View(x: 3000, y: 12500, near: 0.98, yaw: 0.07), b: View(x: 3000, y: 12500, near: 1.07, yaw: 0.0), sharp: 2.3)]
+/// The same stretch, this many seconds sooner.
+func sooner(_ h: Hold, _ by: Double) -> Hold { Hold(from: h.from - by, to: h.to - by, a: h.a, b: h.b, sharp: h.sharp, late: h.late) }
+let camera = short ? Camera(holds: opening + drop.enumerated().map { let h = sooner($1, joins[0].1); return $0 == 0 ? h : Hold(from: h.from, to: B(22.6), a: h.a, b: h.b, sharp: h.sharp, late: h.late) } + [sooner(ending, joins[1].1)], hits: [(B(0), 0.03), (B(4), 0.022), (B(8), 0.02), (B(10), 0.03), (B(18), 0.02), (B(20), 0.02)])
+    : Camera(holds: opening + middle + drop + later + [ending], hits: [(B(0), 0.03), (B(4), 0.022), (B(8), 0.02), (B(10), 0.03), (B(14), 0.015), (B(19), 0.022), (B(20), 0.03), (B(24), 0.015), (B(34), 0.02), (B(36), 0.02), (B(44), 0.022), (B(45), 0.03), (B(52), 0.022), (B(58), 0.03), (B(64), 0.015), (B(65), 0.03), (B(69), 0.015), (B(71), 0.02), (B(72), 0.02), (B(73), 0.025)])
 
 let iconParts: [String: MTLTexture] = Dictionary(uniqueKeysWithValues: ["tile", "orange", "teal", "purple", "handle"].map { n in
     var r = CGRect.zero; return (n, picture(NSImage(contentsOf: place.appendingPathComponent("takes/icon-\(n).png"))!.cgImage(forProposedRect: &r, context: nil, hints: nil)!)) })
@@ -232,61 +204,59 @@ func icon(_ m: inout Moment, x: Double, y: Double, width: Double, opacity: Doubl
 func glow(_ m: inout Moment, _ t: Double, _ a: Double, _ b: Double, _ colour: SIMD3<Float>) { let k = part(t, a - 0.3, a) * (1 - part(t, b - 0.3, b)); if tall { m.light(x: -80, y: -420, width: 1700, height: 2100, colour: colour * 0.18, strength: k) } else { m.light(x: -260, y: -240, width: 2300, height: 1500, colour: colour * 0.18, strength: k) } }
 
 func moment(_ now: Double, _ frame: CGSize) -> Moment {
-    let t = film(now); var m = Moment(frame); m.camera = camera.view(t); let shut = B(52)
-    glow(&m, t, -1, B(8), Hue.files); glow(&m, t, B(8), B(12), Hue.mac); glow(&m, t, B(12), B(16), Hue.warm); glow(&m, t, B(16), B(24), Hue.files); glow(&m, t, B(24), B(26), Hue.images); glow(&m, t, B(26), B(28), Hue.lilac); glow(&m, t, B(36), B(44), Hue.files); glow(&m, t, B(44), B(48), Hue.warm); glow(&m, t, B(48), shut, Hue.lilac)
+    let t = film(now); var m = Moment(frame); m.camera = camera.view(now); let shut = B(76)
+    glow(&m, t, -1, short ? B(30) : B(14), Hue.files); if !short { glow(&m, t, B(14), B(24), Hue.mac); glow(&m, t, B(24), B(31), Hue.warm) }; glow(&m, t, B(40), B(48), Hue.warm); glow(&m, t, B(48), B(71), Hue.files); glow(&m, t, B(71), shut, Hue.lilac)
 
     // It noticed.
     let up = clean.spot(238, 52)
-    clean.draw(&m, t, on: 0...B(8), pointer: part(t, 1.4, 1.5) * (1 - part(t, B(4) + 0.14, B(4) + 0.26)), press: [B(4)])
-    title(&m, "Your Mac is a mess.", t, at: -0.7, until: B(2) - 0.24, x: up.x, y: up.y - 62, size: 78, left: true)
-    title(&m, "It noticed.", t, at: B(2) - 0.13, until: B(3) + 0.04, x: up.x, y: up.y - 62, size: 78, left: true)
+    clean.draw(&m, t, on: 0...B(short ? 15 : 14), pointer: part(t, B(5.4), B(5.8)) * (1 - part(t, B(8.4), B(8.8))), press: [B(8)])
+    title(&m, "Your Mac is a mess.", t, at: -0.7, until: B(4) - 0.24, x: up.x, y: up.y - 62, size: 78, left: true)
+    title(&m, "It noticed.", t, at: B(4) - 0.15, until: B(7.6), x: up.x, y: up.y - 62, size: 78, left: true)
 
-    // Slow?
-    let slowUp = quit.spot(327, 56); quit.draw(&m, t, on: B(7)...(short ? B(11.3) : B(12) + 0.1), pointer: part(t, B(9) + 0.1, B(9) + 0.22) * (1 - part(t, B(10) + 0.12, B(10) + 0.22)), press: [B(10)])
-    title(&m, "Slow?", t, at: B(8) - 0.1, until: B(9) + 0.1, x: slowUp.x, y: slowUp.y - 52, size: 96, left: true)
+    if !short {
+        // Slow?
+        let slowUp = quit.spot(327, 56); quit.draw(&m, t, on: B(12.6)...(B(24) + 0.1), pointer: part(t, B(16.8), B(17.2)) * (1 - part(t, B(19.4), B(19.8))), press: [B(19)])
+        title(&m, "Slow?", t, at: B(14) - 0.2, until: B(16.7), x: slowUp.x, y: slowUp.y - 52, size: 96, left: true)
+        if tall { title(&m, "Not anymore.", t, at: B(20) - 0.05, until: B(22.7), x: 0, y: 0, size: 0, wrap: 140) }
 
-    // 4K
-    let photoUp = photo.spot(240, 155); photo.draw(&m, t, on: B(11)...(B(16) + 0.1))
-    // Upright, the picture fills the frame in between, so the words come in two parts.
-    if tall { title(&m, "4K upscaling.", t, at: B(12) - 0.1, until: sweepFrom - 0.02, x: 0, y: 0, size: 0); title(&m, "On your Mac.", t, at: B(15) - 0.12, until: B(16) - 0.28, x: 0, y: 0, size: 0) }
-    else { title(&m, "4K upscaling. On your Mac.", t, at: B(12) - 0.1, x: photoUp.x, y: photoUp.y - 78, size: 118, gap: 0.07, left: true) }
+        // 4K
+        let photoUp = photo.spot(240, 155); photo.draw(&m, t, on: B(22.6)...(B(31.3) + 0.1), opacity: 1 - part(t, B(30.5), B(31.2)))
+        title(&m, "4K upscaling. On your Mac.", t, at: B(24) - 0.25, until: tall ? B(26.7) : .infinity, x: photoUp.x, y: photoUp.y - 78, size: 118, gap: 0.06, left: true)
+    }
+
+    // The drop
+    drawWall(&m, t)
+    title(&m, "100+ tools.", t, at: B(34) - 0.12, until: B(38.4), x: 0, y: -84, size: 190, flat: true, high: -100, wrap: 176); title(&m, "One app.", t, at: B(36) - 0.12, until: B(38.4), x: 0, y: 110, size: 190, flat: true, high: 90, wrap: 176)
+
+    // Organize
+    if !short {
+        let sortUp = sorted.spot(236, 52); sorted.draw(&m, t, on: B(38.7)...(B(48) + 0.1), pointer: part(t, B(42.7), B(43.1)) * (1 - part(t, B(44.4), B(44.8))), press: [B(44)])
+        title(&m, "Claude suggests. You decide.", t, at: B(40) - 0.2, until: tall ? B(42.7) : .infinity, x: sortUp.x, y: sortUp.y - 66, size: 118, gap: 0.09, left: true, wrap: 122)
+    }
+
+    // Upright, the app's own words are small, so a few more go above them.
+    if tall, !short { title(&m, "Undo anytime.", t, at: B(45) - 0.02, until: B(47), x: 0, y: 0, size: 0, wrap: 140); title(&m, "Check the plan.", t, at: B(53.8) - 0.15, until: B(56.5), x: 0, y: 0, size: 0, wrap: 134) }
 
     // Say it once.
-    rule.draw(&m, t, on: B(15)...(B(22) + 0.1), pointer: part(t, B(18.3), B(18.6)) * (1 - part(t, B(21) + 0.12, B(21) + 0.22)), press: [B(19), B(21)])
-    if tall { title(&m, "Just say it.", t, at: B(16) - 0.06, until: B(18) + 0.02, x: 0, y: 0, size: 0) }
-    if t > B(21), t < B(24) + 0.2 {
-        title(&m, "It does the rest.", t, at: B(21.8), until: tall ? B(24) - 0.3 : .infinity, x: 500, y: 4110, size: 116, high: -230, wrap: 128)
-        let k = spring(t - B(22) + 0.03, 0.42, 0.68), w = 1000.0, h = 1000.0 * 72 / 340, seen = clamp((t - B(22) + 0.03) / 0.1) * (tall ? 1 - part(t, B(24) - 0.3, B(24) - 0.08) : 1), x = 500 + (1 - k) * 420, y = 4335.0
+    rule.draw(&m, t, on: B(38.7)...B(57.9), pointer: part(t, B(50.9), B(51.3)) * (1 - part(t, B(52.4), B(52.8))), press: [B(52)])
+    if tall { title(&m, "Just say it.", t, at: B(48) - 0.15, until: B(52.3), x: 0, y: 0, size: 0) }
+    if t > B(56.5), t < B(62) + 0.1 {
+        title(&m, "It does the rest.", t, at: B(57.9) - 0.2, until: tall ? B(60.7) : .infinity, x: 500, y: 4110, size: 116, high: -230, wrap: 128)
+        let since = t - B(58) + 0.03, k = spring(since, 0.46, 0.72), w = 1000.0, h = 1000.0 * 72 / 340, seen = clamp(since / 0.1), x = 500 + (1 - k) * 420, y = 4335.0
         m.shadow(x: x, y: y + 26, width: w * 0.96, height: h, radius: 46, soft: 44, opacity: seen); m.film(told, at: told.times[0] + 0.3, x: x, y: y, width: w, opacity: seen)
     }
 
-    // The burst
-    let shotsUp = shots.spot(236, 52), spaceUp = space.spot(236, 52)
-    shots.draw(&m, t, on: (tall ? B(24) - 0.3 : B(23))...B(26), pointer: 1); space.draw(&m, t, on: B(24.6)...(short ? B(24.6) : B(28) + 0.1), pointer: 1 - part(t, B(26.5) + 0.12, B(26.5) + 0.22), press: [B(26.5)])
-    title(&m, "Old screenshots.", t, at: B(24) - 0.08, until: B(25.5) - (tall ? 0.34 : 0), x: shotsUp.x, y: shotsUp.y - 66, size: 104, left: true)
-    title(&m, "Storage.", t, at: B(25.5) - 0.08, until: B(26.5) + 0.02, x: spaceUp.x, y: spaceUp.y - 66, size: 104, left: true)
-    drawWall(&m, t)
-    for (k, one) in quickly.enumerated() { let at = quickAt(k), tile = tiles.first { $0.quick == k }!; guard t > at - 0.1, t < at + 0.4 else { continue }
-        let seen = part(t, at - 0.06, at + 0.03) * (1 - part(t, k == 7 ? B(32) - 0.03 : at + 0.18, k == 7 ? B(32) + 0.05 : at + 0.3)); m.type(one.2, x: tile.x, y: tile.y + 78, size: 100, opacity: seen, scale: 0.16) }
-    title(&m, "100+ tools.", t, at: B(33.75), until: B(36) - 0.42, x: 0, y: -84, size: 190, flat: true, high: -100, wrap: 176); title(&m, "One app.", t, at: B(34.75), until: B(36) - 0.42, x: 0, y: 110, size: 190, flat: true, high: 90, wrap: 176)
-
     race(&m, t)
 
-    // Organize
-    let sortUp = sorted.spot(236, 52); sorted.draw(&m, t, on: B(43)...(short ? B(47.5) : B(48) + 0.1), pointer: part(t, B(45), B(45) + 0.12) * (1 - part(t, B(46) + 0.12, B(46) + 0.22)), press: [B(46)])
-    title(&m, "Claude suggests. You decide.", t, at: B(44) - 0.08, until: B(tall ? 45.2 : 45.4), x: sortUp.x, y: sortUp.y - 66, size: 104, gap: 0.11, left: true, wrap: 122)
-
-    if tall { title(&m, "Undo anytime.", t, at: B(47) - 0.06, until: B(48) - 0.34, x: 0, y: 0, size: 0, wrap: 140) }
-
-    // The words
-    title(&m, "No subscription.", t, at: B(48) - 0.16, x: 3000, y: 12500, size: 210, gap: 0.09, wrap: 164, here: true); title(&m, "Open source.", t, at: B(49.5) - 0.16, x: 5000, y: 12500, size: 210, gap: 0.09, wrap: 210, here: true); title(&m, "Runs on your Mac.", t, at: B(51) - 0.16, until: shut - 0.06, x: 7000, y: 12500, size: 200, gap: 0.05, wrap: 190, here: true)
+    // The words stay once they've come, so there's time for all three.
+    for (i, one) in [("No subscription.", 71.0), ("Open source.", 72.0), ("Runs on your Mac.", 73.0)].enumerated() { title(&m, one.0, t, at: B(one.1) - 0.15, x: 3000, y: 12500 + Double(i - 1) * (tall ? 170 : 240), size: 200, gap: 0.06, wrap: 116, here: true) }
 
     // The end
     if t > shut {
         let s = t - shut, k = spring(s - 0.05, 0.6, 0.72); m.light(x: 0, y: -120, width: 1700, height: 1200, colour: Hue.files * 0.2, strength: part(s, 0, 1.2))
         icon(&m, x: 12000, y: 12340, width: 330, opacity: clamp((s - 0.05) / 0.2), scale: 0.8 + 0.2 * k) { i in spring(s - 0.42 - Double(2 - i) * 0.11, 0.5, 0.62) }
-        title(&m, "Pocketknife", t, at: shut + 0.75, x: 12000, y: 12590, size: 130, high: nil); title(&m, "Free and open source.", t, at: shut + 1.5, x: 12000, y: 12706, size: 54, weight: .semibold, colour: quiet, high: nil)
-        title(&m, "github.com/emnetu/pocketknife", t, at: shut + 2.2, x: 12000, y: 12810, size: 42, weight: .medium, colour: .init(0.45, 0.68, 1), high: nil)
+        title(&m, "Pocketknife", t, at: shut + 0.75, x: 12000, y: 12590, size: 130, high: nil); title(&m, "Free and open source.", t, at: shut + 1.5, x: 12000, y: 12714, size: 64, weight: .semibold, colour: quiet, high: nil)
+        title(&m, "github.com/emnetu/pocketknife", t, at: shut + 2.2, x: 12000, y: 12826, size: 52, weight: .medium, colour: .init(0.45, 0.68, 1), high: nil)
     }
     return m
 }
