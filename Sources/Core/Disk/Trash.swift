@@ -15,17 +15,21 @@ public struct Limits: Sendable {
     }
 
     /// Why this can't be removed, or nil if it can.
-    public func refusal(_ path: String) -> String? {
+    /// Renaming takes whole folders too, except the ones macOS keeps in place.
+    public func refusal(_ path: String, folders: Bool = false) -> String? {
         let url = URL(fileURLWithPath: path)
         // The folder is resolved so a link can't lead out of bounds. The last part isn't, so a link is judged as a link.
         guard let parent = Self.real(url.deletingLastPathComponent().path) else { return "It can’t be found." }
         let full = parent + "/" + url.lastPathComponent
         var info = stat()
         guard lstat(full, &info) == 0 else { return "It can’t be found." }
-        guard info.st_mode & S_IFMT == S_IFREG else { return "Only single files can be removed here." }
+        let isFolder = folders && info.st_mode & S_IFMT == S_IFDIR
+        guard isFolder || info.st_mode & S_IFMT == S_IFREG else { return folders ? "It’s a link or something else that isn’t a file." : "Only single files can be removed here." }
         guard let root = allowed.filter({ full.hasPrefix($0 + "/") }).max(by: { $0.count < $1.count }) else { return "It’s outside your own folders." }
         let parts = full.dropFirst(root.count + 1).split(separator: "/").map(String.init)
         if parts.dropLast().contains(where: Disk.isPackage) { return "It’s part of an app or library." }
+        if isFolder, Disk.isPackage(url.lastPathComponent) { return "It’s an app or library." }
+        if isFolder, parts.count == 1, root == "/Volumes" || ["Desktop", "Documents", "Downloads", "Library", "Movies", "Music", "Pictures", "Public", "Sites"].contains(parts[0]) { return "macOS needs it to stay as it is." }
         if parts.contains(where: { $0.hasPrefix(".") }) { return "It’s hidden, so something else probably needs it." }
         if parts.first == "Library", !(parts.count > 3 && parts[1] == "Mobile Documents" && parts[2] == "com~apple~CloudDocs") { return "Apps keep their own data there." }
         if parts.first == "Applications" { return "It belongs to an app." }

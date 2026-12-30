@@ -31,7 +31,7 @@ public struct Writer: Sendable {
         guard #available(macOS 26, *) else { throw Problem(macProblem ?? "") }
         let text = DynamicGenerationSchema(type: String.self)
         let form = DynamicGenerationSchema(name: "Points", properties: [
-            .init(name: "about", description: "What the material is about, in one full sentence", schema: text),
+            .init(name: "about", description: "What it is and what it is about, in one full sentence", schema: text),
             .init(name: "points", description: "The main points, one plain sentence each", schema: .init(arrayOf: text, minimumElements: count.lowerBound, maximumElements: count.upperBound))])
         let made = try await fill(form, how, material)
         return try Points(about: made.value(String.self, forProperty: "about"), points: made.value([String].self, forProperty: "points"))
@@ -87,7 +87,7 @@ public enum Summary {
         var text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard text.count > 40 else { throw Problem("There's too little text to sum up.") }
         guard text.count < 1_500_000 else { throw Problem("That's more than about 500 pages. Try one part of it.") }
-        let how = "Note what the material says for someone who hasn't read it. Keep names, numbers and dates exact. Write in the language of the material."
+        let how = "Note what the material says for someone who hasn't read it. Keep names, numbers and dates exact. Write in the language of the material, and never use the word material."
         // Four rounds of notes on notes are enough for a very long book.
         for round in 0..<4 {
             let pieces = Passages.pieces(text, size: writer.room)

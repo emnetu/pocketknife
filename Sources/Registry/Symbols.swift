@@ -19,6 +19,7 @@ extension Tool {
         "crop-pdf": "crop", "scan-document": "doc.viewfinder", "lock-pdf": "lock.fill", "unlock-pdf": "lock.open.fill",
         // Files
         "storage-explorer": "internaldrive", "find-duplicates": "square.on.square", "free-up-space": "wand.and.sparkles", "ask": "sparkle.magnifyingglass",
+        "batch-rename": "character.cursor.ibeam", "organize-downloads": "tray.and.arrow.down",
         "zip": "doc.zipper", "unzip": "shippingbox", "qr-code": "qrcode",
         // Text
         "transcribe": "text.bubble", "summarize": "list.bullet.rectangle", "ask-document": "questionmark.bubble", "translate": "character.bubble", "text-to-speech": "speaker.wave.2.fill",

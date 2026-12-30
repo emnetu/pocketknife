@@ -237,6 +237,31 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         check(zip([paper, picture, clip, song], before).allSatisfy { (try? Data(contentsOf: $0)) == $1 }, "Editors: no original changed")
     }
 
+    /// Renames and sorts files made for this, then puts them back.
+    private static func moves(_ window: NSWindow, _ root: URL, _ pictures: URL?) async {
+        let only = ProcessInfo.processInfo.environment["PK_ONLY"], folder = root.appendingPathComponent("Loose", isDirectory: true)
+        guard only == nil || ["batch-rename", "organize-downloads"].contains(only) else { return }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let names = ["b.txt", "a.txt", "Song.mp3", "Half.crdownload"], files = names.map { folder.appendingPathComponent($0) }
+        for file in files { try? Data(file.lastPathComponent.utf8).write(to: file) }
+        func there() -> [String] { ((try? FileManager.default.subpathsOfDirectory(atPath: folder.path)) ?? []).sorted() }
+        let before = there()
+        if only != "organize-downloads" {
+            await open(window, "batch-rename", Array(files.prefix(2)))
+            await press(window, "Add number"); let shown = await sees(window, "b 01.txt"); check(shown && there() == before, "Batch Rename: new names are shown and nothing has changed yet")
+            photo(window, "batch-rename", pictures); await press(window, "Rename 2 files"); let done = await sees(window, "2 files renamed")
+            check(done && there() == ["Half.crdownload", "Song.mp3", "a 02.txt", "b 01.txt"], "Batch Rename: \(there())")
+            await press(window, "Undo"); let back = await sees(window, "put back"); check(back && there() == before, "Batch Rename: Undo puts the names back")
+        }
+        if only != "batch-rename" {
+            await open(window, "organize-downloads", [folder]); let shown = await sees(window, "Documents"); check(shown && there() == before, "Organize Downloads: the plan is shown and nothing has moved yet")
+            photo(window, "organize-downloads", pictures); await press(window, "Move 3 files"); let done = await sees(window, "3 files moved")
+            check(done && there() == ["Audio", "Audio/Song.mp3", "Documents", "Documents/a.txt", "Documents/b.txt", "Half.crdownload"], "Organize Downloads: \(there())")
+            await press(window, "Undo"); let back = await sees(window, "put back"); check(back && there() == before, "Organize Downloads: Undo puts everything back and leaves no folders")
+        }
+        check(files.allSatisfy { (try? String(contentsOf: $0, encoding: .utf8)) == $0.lastPathComponent }, "Moves: every file still holds its own words")
+    }
+
     /// Reads, answers, translates and speaks for real, on this Mac, from a file.
     private static func language(_ window: NSWindow, _ root: URL, _ pictures: URL?) async {
         let only = ProcessInfo.processInfo.environment["PK_ONLY"], tools = Tools.ready.filter { $0.engine == .language && (only == nil || only == $0.id) }
@@ -310,6 +335,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         }
         await mac(window, root, pictures)
         if ProcessInfo.processInfo.environment["PK_ONLY"].map({ only in only == "editors" || Tools.find(only)?.hasEditor == true }) ?? true { await editing(window, root, pictures) }
+        await moves(window, root, pictures)
         await language(window, root, pictures)
         model.openTool = nil; window.close()
         return failures == 0 ? 0 : 1
