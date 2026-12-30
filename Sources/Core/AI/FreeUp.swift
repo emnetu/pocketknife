@@ -4,7 +4,9 @@ import Foundation
 public struct Proposal: Identifiable, Equatable, Sendable {
     public let file: FoundFile, reason: String
     public let sure: Bool
-    public init(file: FoundFile, reason: String, sure: Bool) { self.file = file; self.reason = reason; self.sure = sure }
+    /// Whether this Mac knows a way to get it back, whoever picked it. Nil when that isn't the question, as with a second copy.
+    public let canGetBack: Bool?
+    public init(file: FoundFile, reason: String, sure: Bool, canGetBack: Bool? = nil) { self.file = file; self.reason = reason; self.sure = sure; self.canGetBack = canGetBack }
     public var id: String { file.path }
 }
 
@@ -39,6 +41,12 @@ public enum FreeUp {
         return nil
     }
 
+    /// From here up, a file can be downloaded or unpacked again.
+    static let recoverable = 0.6
+
+    /// Whether this Mac knows a way to get a file back.
+    public static func canGetBack(_ file: IndexedFile) -> Bool { (judge(file)?.score ?? 0) >= recoverable }
+
     static let origin = "com.apple.metadata:kMDItemWhereFroms"
     /// Whether macOS noted the web address it was downloaded from, so there's somewhere to get it again.
     /// Being in Downloads proves nothing: a backup someone made can be saved or AirDropped there, and AirDrop and Mail leave a note without a web address.
@@ -69,13 +77,13 @@ public enum FreeUp {
 
     /// With no provider, or when one can't answer.
     public static func localPlan(_ candidates: [(file: FoundFile, score: Double, reason: String)], target: Int64) -> FreeUpPlan {
-        plan(candidates.map { Proposal(file: $0.file, reason: $0.reason, sure: $0.score >= 0.6) }, target: target, by: nil)
+        plan(candidates.map { Proposal(file: $0.file, reason: $0.reason, sure: $0.score >= recoverable, canGetBack: $0.score >= recoverable) }, target: target, by: nil)
     }
 
     public static func plan(_ candidates: [(file: FoundFile, score: Double, reason: String)], target: Int64, provider: AIProvider) async throws -> FreeUpPlan {
-        let sent = Array(candidates.prefix(200).map(\.file))
+        let sent = Array(candidates.prefix(200).map(\.file)), back = Set(candidates.filter { $0.score >= recoverable }.map(\.file.path))
         guard !sent.isEmpty else { return localPlan([], target: target) }
-        return try check(await provider.reply(to: prompt(sent, target: target)), files: sent, target: target, by: provider.name)
+        return try check(await provider.reply(to: prompt(sent, target: target)), files: sent, target: target, by: provider.name, back: back)
     }
 
     static func prompt(_ files: [FoundFile], target: Int64, now: Date = .now) throws -> AIPrompt {
@@ -96,12 +104,14 @@ public enum FreeUp {
     }
     private static let list = #"{"type":"array","items":{"type":"object","additionalProperties":false,"required":["id","reason"],"properties":{"id":{"type":"integer"},"reason":{"type":"string"}}}}"#
 
-    static func check(_ data: Data, files: [FoundFile], target: Int64, by: String) throws -> FreeUpPlan {
+    static func check(_ data: Data, files: [FoundFile], target: Int64, by: String, back: Set<String> = []) throws -> FreeUpPlan {
         struct Pick: Decodable { let id: Int, reason: String }
         struct Reply: Decodable { let remove: [Pick], unsure: [Pick] }
         guard let reply = try? JSONDecoder().decode(Reply.self, from: data) else { throw AIFailure.unreadable }
         let ids = (reply.remove + reply.unsure).map(\.id)
         guard ids.allSatisfy(files.indices.contains), Set(ids).count == ids.count else { throw AIFailure.unreadable }
-        return plan(reply.remove.map { Proposal(file: files[$0.id], reason: $0.reason.tidy(120), sure: true) } + reply.unsure.map { Proposal(file: files[$0.id], reason: $0.reason.tidy(120), sure: false) }, target: target, by: by)
+        // The provider only sees names and dates, so whether a file can be got back is always this Mac's own answer.
+        func proposal(_ pick: Pick, sure: Bool) -> Proposal { Proposal(file: files[pick.id], reason: pick.reason.tidy(120), sure: sure, canGetBack: back.contains(files[pick.id].path)) }
+        return plan(reply.remove.map { proposal($0, sure: true) } + reply.unsure.map { proposal($0, sure: false) }, target: target, by: by)
     }
 }

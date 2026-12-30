@@ -9,6 +9,8 @@ import SwiftUI
     @Published var step = Step.idle
     private(set) var files: [FoundFile] = []
     private(set) var keeping: [String: String] = [:]
+    /// Paths of files nothing here knows how to get back.
+    private(set) var onlyCopies: Set<String> = []
     private var remover = Remover()
     /// Uninstall App has limits of its own, because it moves whole apps.
     var move: (([FoundFile]) async -> Removal)?
@@ -19,9 +21,11 @@ import SwiftUI
     var frees: Int64 { files.reduce(0) { $0 + ($1.hardLinks > 1 ? 0 : $1.frees ?? $1.disk) } }
     var isConfirming: Bool { if case .confirming = step { true } else { false } }
 
-    func ask(_ files: [FoundFile], keeping: [String: String] = [:]) {
+    func ask(_ files: [FoundFile], keeping: [String: String] = [:], onlyCopies: Set<String> = []) {
         guard !files.isEmpty else { return }
-        self.files = files; self.keeping = keeping
+        self.onlyCopies = onlyCopies.intersection(files.map(\.path)); self.keeping = keeping
+        // Those come first, so they're seen before the button is.
+        self.files = files.filter { onlyCopies.contains($0.path) } + files.filter { !onlyCopies.contains($0.path) }
         step = .confirming
     }
     func confirm() {
@@ -55,6 +59,10 @@ struct ConfirmRemoval: View {
                 Text("Move \(cleanup.files.count.of("file")) to the Trash?").font(.system(size: 17, weight: .bold))
                 Text("\(cleanup.total.bytes) in all. The space comes back when the Trash is emptied\(cleanup.frees == 0 ? ", though these share storage with other files, so it may be very little" : cleanup.frees < cleanup.total ? ", at least \(cleanup.frees.bytes) of it. Some of these share storage with other files" : "").")
                     .foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                if !cleanup.onlyCopies.isEmpty {
+                    Label(cleanup.onlyCopies.count == cleanup.files.count ? (cleanup.files.count == 1 ? "This may be your only copy." : "These may be your only copies.") : "\(cleanup.onlyCopies.count) of these may be your only \(cleanup.onlyCopies.count == 1 ? "copy" : "copies"), listed first.", systemImage: "exclamationmark.triangle.fill")
+                        .symbolRenderingMode(.multicolor).fontWeight(.medium).fixedSize(horizontal: false, vertical: true)
+                }
             }
             ScrollView {
                 LazyVStack(spacing: 0) {
@@ -66,6 +74,7 @@ struct ConfirmRemoval: View {
                                 Text(file.url.place).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
                             }
                             Spacer()
+                            if cleanup.onlyCopies.contains(file.path) { Image(systemName: "exclamationmark.triangle.fill").symbolRenderingMode(.multicolor).help("This may be your only copy").accessibilityLabel("May be your only copy") }
                             Text(file.size.bytes).monospacedDigit().foregroundStyle(.secondary)
                         }.padding(.horizontal, 12).padding(.vertical, 6)
                         if file.id != cleanup.files.last?.id { Divider().padding(.leading, 48) }
