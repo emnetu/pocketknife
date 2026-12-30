@@ -36,6 +36,18 @@ public struct Limits: Sendable {
         if info.st_flags & UInt32(UF_IMMUTABLE | SF_IMMUTABLE | 0x80000) != 0 { return "It’s locked." } // 0x80000 is SF_RESTRICTED
         return nil
     }
+
+    /// Why nothing may be put in this folder, or nil if it can. It has to exist.
+    public func refusal(into folder: URL) -> String? {
+        var info = stat()
+        guard let full = Self.real(folder.path), stat(full, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { return "The folder it would go to can’t be found." }
+        guard let root = allowed.filter({ full == $0 || full.hasPrefix($0 + "/") }).max(by: { $0.count < $1.count }), !(full == root && root == "/Volumes") else { return "It would end up outside your own folders." }
+        let parts = full.dropFirst(root.count).split(separator: "/").map(String.init)
+        if parts.contains(where: Disk.isPackage) { return "It would end up inside an app or library." }
+        if parts.contains(where: { $0.hasPrefix(".") }) { return "It would end up in a hidden folder." }
+        if ["Library", "Applications"].contains(parts.first), !(parts.count > 2 && parts[1] == "Mobile Documents" && parts[2] == "com~apple~CloudDocs") { return "Apps keep their own files there." }
+        return nil
+    }
 }
 
 /// One file that went to the Trash, and how to bring it back.
