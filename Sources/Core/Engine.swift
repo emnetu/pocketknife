@@ -17,6 +17,26 @@ public struct Made: Sendable {
     public init(_ file: URL, name: String, from original: URL) { self.file = file; self.name = name; self.original = original }
 }
 
+extension Work {
+    /// One result for each file, with progress across all of them.
+    func each(_ make: (_ input: URL, _ progress: @escaping @Sendable (Double) -> Void) async throws -> URL) async throws -> [Made] {
+        var made: [Made] = []
+        for (i, input) in inputs.enumerated() {
+            try Task.checkCancellation()
+            let count = Double(inputs.count), report = progress
+            try await made.append(Made(make(input) { report((Double(i) + $0) / count) }, name: input.stem, from: input))
+            progress(Double(i + 1) / count)
+        }
+        return made
+    }
+}
+
+/// Throws if a smaller version isn't smaller, so nobody swaps a good file for a worse one that saves nothing.
+func mustBeSmaller(_ file: URL, than original: URL) throws {
+    let size = { (url: URL) in (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0 }
+    guard size(file) < size(original) * 97 / 100 else { throw Problem("“\(original.lastPathComponent)” is already about as small as it can be at this setting.") }
+}
+
 public protocol Engine: Sendable {
     func run(_ work: Work) async throws -> [Made]
 }
@@ -26,6 +46,15 @@ public enum Engines {
         switch tool.id {
         case "convert-images": ConvertImages()
         case "convert-video": ConvertVideo()
+        case "compress-video": CompressVideo()
+        case "video-to-gif": VideoToGIF()
+        case "extract-audio", "convert-audio": SaveAudio()
+        case "compress-images": CompressImages()
+        case "remove-background": RemoveBackground()
+        case "images-to-pdf": ImagesToPDF()
+        case "pdf-to-images": PDFToImages()
+        case "convert-documents", "word-to-pdf": ConvertDocuments()
+        case "extract-text": ExtractText()
         case "merge-pdfs": MergePDFs()
         case "record-screen": SaveRecording()
         default: nil

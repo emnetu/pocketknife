@@ -1,0 +1,182 @@
+import AppKit
+import Foundation
+import Registry
+import WebKit
+
+/// Word, rich text, Markdown, HTML and plain text, into each other and into PDF.
+/// macOS reads the files. Nothing is fetched from the network, even when a page asks for it.
+struct ConvertDocuments: Engine {
+    func run(_ work: Work) async throws -> [Made] {
+        let format = work.format ?? .pdf
+        return try await work.each { input, _ in
+            let out = work.scratch(format.fileExtension), folder = work.workspace.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try await Documents.convert(input, to: format, at: out, scratch: folder)
+            return out
+        }
+    }
+}
+
+enum Documents {
+    enum Source { case word, rich, markdown, html, text }
+    static func source(_ url: URL) -> Source {
+        switch url.pathExtension.lowercased() {
+        case "doc", "docx": .word
+        case "md", "markdown": .markdown
+        case "html", "htm": .html
+        case "txt": .text
+        default: .rich
+        }
+    }
+
+    static func convert(_ input: URL, to format: Format, at out: URL, scratch: URL) async throws {
+        let kind = source(input), name = input.lastPathComponent
+        // macOS reads a damaged Word file as if it were text and saves the gibberish, so look at how it starts.
+        let start = try FileHandle(forReadingFrom: input).read(upToCount: 4) ?? Data()
+        if ["docx", "odt"].contains(input.pathExtension.lowercased()), start.prefix(2) != Data("PK".utf8) { throw unreadable(input) }
+        switch format {
+        case .pdf:
+            switch kind {
+            case .word, .rich:
+                // Quick Look keeps pictures, sizes and margins that the plain converter drops.
+                if let page = try await preview(input, in: scratch) { try await Paper.print(page, reading: page.deletingLastPathComponent(), to: out, isPreview: true) }
+                else { let page = scratch.appendingPathComponent("page.html"); try await textutil(input, "html", page); try await Paper.print(page, reading: scratch, to: out) }
+            case .html: try await Paper.print(input, reading: input.deletingLastPathComponent(), to: out)
+            case .markdown, .text:
+                // Beside nothing: pictures a Markdown file points at are read from its own folder.
+                let html = kind == .markdown ? Markdown.html(try text(input)) : "<pre>\(try text(input).escapedForHTML)</pre>"
+                try await Paper.print(html: styled(html), base: input.deletingLastPathComponent(), scratch: scratch, to: out)
+            }
+        case .markdown:
+            switch kind {
+            case .text, .markdown: try Data(text(input).utf8).write(to: out)
+            case .html: try Data(Markdown.from(html: text(input), name: name).utf8).write(to: out)
+            case .word where input.pathExtension.lowercased() == "docx": try Data(Markdown.from(html: await Word.html(input), name: name).utf8).write(to: out)
+            default:
+                let page = scratch.appendingPathComponent("page.html")
+                try await textutil(input, "html", page)
+                try Data(Markdown.from(html: text(page), name: name).utf8).write(to: out)
+            }
+        case .html:
+            switch kind {
+            case .markdown: try Data(styled(Markdown.html(text(input))).utf8).write(to: out)
+            case .word where input.pathExtension.lowercased() == "docx": try Data(styled(await Word.html(input)).utf8).write(to: out)
+            default: try await textutil(input, "html", out)
+            }
+        case .txt, .docx, .rtf:
+            var from = input
+            if kind == .markdown {
+                from = scratch.appendingPathComponent("page.html")
+                try Data(styled(Markdown.html(text(input))).utf8).write(to: from)
+            }
+            try await textutil(from, format.rawValue, out)
+        default: throw Problem("Documents can't be converted to \(format.title).")
+        }
+    }
+
+    static func text(_ url: URL) throws -> String {
+        let data = try Data(contentsOf: url)
+        if let text = String(data: data, encoding: .utf8) { return text }
+        var text: NSString?
+        NSString.stringEncoding(for: data, encodingOptions: nil, convertedString: &text, usedLossyConversion: nil)
+        guard let text else { throw Problem("“\(url.lastPathComponent)” isn't a text file this app can read.") }
+        return text as String
+    }
+
+    private static func textutil(_ input: URL, _ format: String, _ out: URL) async throws {
+        do { try await Helper.run(URL(fileURLWithPath: "/usr/bin/textutil"), ["-convert", format, "-noload", "-nostore", "-encoding", "UTF-8", "-output", out.path, input.path]) }
+        catch is HelperFailed { throw unreadable(input) }
+        // It reports success even when it couldn't read the file.
+        guard FileManager.default.fileExists(atPath: out.path) else { throw unreadable(input) }
+    }
+    private static func unreadable(_ url: URL) -> Problem { Problem("“\(url.lastPathComponent)” can't be opened. It may be damaged or protected with a password.") }
+
+    private static func preview(_ input: URL, in scratch: URL) async throws -> URL? {
+        // It names its folder after the file, so give it a plain copy to work from.
+        let copy = scratch.appendingPathComponent("document").appendingPathExtension(input.pathExtension)
+        try FileManager.default.copyItem(at: input, to: copy)
+        do { try await Helper.run(URL(fileURLWithPath: "/usr/bin/qlmanage"), ["-p", "-o", scratch.path, copy.path], limit: 60) } catch is HelperFailed { return nil }
+        let page = scratch.appendingPathComponent("\(copy.lastPathComponent).qlpreview/Preview.html")
+        return FileManager.default.fileExists(atPath: page.path) ? page : nil
+    }
+
+    static func styled(_ body: String) -> String {
+        """
+        <!doctype html><html><head><meta charset="utf-8"><style>
+        body{font:15px/1.55 -apple-system,"Helvetica Neue",sans-serif;color:#1c2022;max-width:44em;margin:0 auto}
+        h1,h2,h3,h4{line-height:1.25;margin:1.5em 0 .5em;break-after:avoid}h1{font-size:1.9em;margin-top:0}h2{font-size:1.4em}h3{font-size:1.15em}
+        pre,code{font-family:ui-monospace,Menlo,monospace;font-size:.9em}pre{white-space:pre-wrap;overflow-wrap:anywhere}
+        table{border-collapse:collapse}td,th{border:1px solid #b9c0c3;padding:.35em .7em;text-align:left;vertical-align:top}td p,li p{margin:0}
+        blockquote{margin:0;padding-left:1em;color:#525b5f;border-left:3px solid #cdd3d6}img{max-width:100%}tr,img{break-inside:avoid}
+        </style></head><body>\(body)</body></html>
+        """
+    }
+}
+
+extension String {
+    var escapedForHTML: String { replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;") }
+}
+
+/// Lays a web page out on sheets of paper, with scripts off and the network blocked.
+@MainActor final class Paper: NSObject, WKNavigationDelegate {
+    private let web: WKWebView, window: NSWindow
+    private var loaded: CheckedContinuation<Void, Error>?, printed: CheckedContinuation<Bool, Never>?
+
+    private init(_ rules: WKContentRuleList) {
+        let setup = WKWebViewConfiguration()
+        setup.defaultWebpagePreferences.allowsContentJavaScript = false
+        setup.websiteDataStore = .nonPersistent()
+        setup.userContentController.add(rules)
+        web = WKWebView(frame: .init(x: 0, y: 0, width: 612, height: 792), configuration: setup)
+        window = NSWindow(contentRect: web.frame, styleMask: .borderless, backing: .buffered, defer: true)
+        super.init()
+        window.isReleasedWhenClosed = false; window.contentView = web; web.navigationDelegate = self
+    }
+
+    static func print(html: String, base: URL, scratch: URL, to out: URL) async throws {
+        // The page has to be a file for its pictures to load, so it goes in our folder and points back at theirs.
+        let page = scratch.appendingPathComponent("page.html")
+        let link = "<base href=\"\(base.absoluteString.escapedForHTML)\">"
+        try Data(html.replacingOccurrences(of: "<head>", with: "<head>" + link).utf8).write(to: page)
+        try await print(page, reading: URL(fileURLWithPath: "/"), to: out)
+    }
+
+    static func print(_ page: URL, reading folder: URL, to out: URL, isPreview: Bool = false) async throws {
+        let allowed = ["file", "data", "about"].map { #",{"trigger":{"url-filter":"^\#($0):"},"action":{"type":"ignore-previous-rules"}}"# }.joined()
+        let block = #"[{"trigger":{"url-filter":".*"},"action":{"type":"block"}}"# + allowed + "]"
+        guard let rules = try await WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "offline", encodedContentRuleList: block) else { throw Problem("The page couldn't be laid out.") }
+        let paper = Paper(rules)
+        try await withCheckedThrowingContinuation { paper.loaded = $0; paper.web.loadFileURL(page, allowingReadAccessTo: folder) }
+        var margins = NSEdgeInsets(top: 56, left: 60, bottom: 56, right: 60), sheet = CGSize(width: 595, height: 842)
+        if Locale.current.measurementSystem == .us { sheet = CGSize(width: 612, height: 792) }
+        if isPreview {
+            // Quick Look draws one long sheet with the document's margins as padding. Move them onto the real pages.
+            let found = try? await paper.web.evaluateJavaScript("""
+            (() => { const d = [...document.querySelectorAll('body>div')].filter(e => parseFloat(getComputedStyle(e).paddingLeft) > 0); if (!d.length) return null;
+              const s = getComputedStyle(d[0]), n = x => parseFloat(s[x]) || 0, r = [n('width') + n('paddingLeft') + n('paddingRight'), n('paddingTop'), n('paddingLeft'), n('paddingBottom'), n('paddingRight')];
+              d.forEach((e, i) => { e.style.cssText += ';padding:0!important;min-height:0!important;overflow:visible!important;' + (i ? 'break-before:page' : '') }); return r })()
+            """) as? [Double]
+            if let f = found, f.count == 5, f[0] > 200, f[0] < 2000 {
+                sheet = f[0] < 604 && f[0] > 580 ? CGSize(width: 595, height: 842) : abs(f[0] - 612) < 8 ? CGSize(width: 612, height: 792) : CGSize(width: f[0], height: f[0] * (f[0] > 700 ? 0.7727 : 1.2941))
+                margins = NSEdgeInsets(top: max(18, f[1]), left: f[2], bottom: max(18, f[3]), right: f[4])
+            }
+        }
+        let info = NSPrintInfo()
+        info.paperSize = sheet
+        info.topMargin = margins.top; info.leftMargin = margins.left; info.bottomMargin = margins.bottom; info.rightMargin = margins.right
+        info.horizontalPagination = .fit; info.verticalPagination = .automatic; info.isHorizontallyCentered = false; info.isVerticallyCentered = false
+        info.jobDisposition = .save; info.dictionary()[NSPrintInfo.AttributeKey.jobSavingURL] = out
+        let job = paper.web.printOperation(with: info)
+        job.showsPrintPanel = false; job.showsProgressPanel = false
+        job.view?.frame = CGRect(origin: .zero, size: sheet)
+        let done = await withCheckedContinuation { paper.printed = $0; job.runModal(for: paper.window, delegate: paper, didRun: #selector(ran(_:success:context:)), contextInfo: nil) }
+        guard done, FileManager.default.fileExists(atPath: out.path) else { throw Problem("The PDF couldn't be written.") }
+    }
+
+    @objc private func ran(_ job: NSPrintOperation, success: Bool, context: UnsafeMutableRawPointer?) { printed?.resume(returning: success); printed = nil }
+    private func finish(_ error: Error?) { if let error { loaded?.resume(throwing: error) } else { loaded?.resume() }; loaded = nil }
+    func webView(_ web: WKWebView, didFinish navigation: WKNavigation!) { finish(nil) }
+    func webView(_ web: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { finish(error) }
+    func webView(_ web: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { finish(error) }
+    func webViewWebContentProcessDidTerminate(_ web: WKWebView) { finish(Problem("The page couldn't be laid out.")) }
+}

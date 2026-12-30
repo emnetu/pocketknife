@@ -8,9 +8,10 @@ BUNDLE="$(swift build --show-bin-path)/PocketknifePackageTests.xctest"
 RUN="$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/libexec/swift/pm/swiftpm-testing-helper"
 PLATFORM="$(xcrun --sdk macosx --show-sdk-platform-path)/Developer"
 export DYLD_FRAMEWORK_PATH="$PLATFORM/Library/Frameworks" DYLD_LIBRARY_PATH="$PLATFORM/usr/lib"
-LOGS="$(mktemp -d)"; pids=(); suites=(RegistryTests CoreTests)
+LOGS="$(mktemp -d)"; pids=(); suites=(RegistryTests CoreTests MediaToolTests PictureToolTests DocumentToolTests)
 for s in "${suites[@]}"; do
-  "$RUN" --test-bundle-path "$BUNDLE/Contents/MacOS/PocketknifePackageTests" --filter "$s" "$BUNDLE/Contents/MacOS/PocketknifePackageTests" --testing-library swift-testing > "$LOGS/$s" 2>&1 & pids+=($!)
+  skip=(); [ "$s" = CoreTests ] && skip=(--skip ToolTests)
+  "$RUN" --test-bundle-path "$BUNDLE/Contents/MacOS/PocketknifePackageTests" --filter "$s" ${skip[@]+"${skip[@]}"} "$BUNDLE/Contents/MacOS/PocketknifePackageTests" --testing-library swift-testing > "$LOGS/$s" 2>&1 & pids+=($!)
 done
 failed=0
 for i in "${!pids[@]}"; do

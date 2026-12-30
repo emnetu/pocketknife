@@ -20,11 +20,11 @@ struct ConvertVideo: Engine {
 struct Media: Equatable, Sendable {
     var duration = 0.0
     var video: String?, audio: String?
-    var isHDR = false, isEightBit420 = true
+    var isHDR = false, isEightBit420 = true, hasCover = false, isDeepSound = false
 
     static func read(_ url: URL) async throws -> Media {
         struct Reply: Decodable {
-            struct Stream: Decodable { var codec_type: String?, codec_name: String?, color_transfer: String?, pix_fmt: String?; var disposition: [String: Int]? }
+            struct Stream: Decodable { var codec_type: String?, codec_name: String?, color_transfer: String?, pix_fmt: String?, bits_per_raw_sample: String?; var disposition: [String: Int]? }
             struct Container: Decodable { var duration: String? }
             var streams: [Stream]?, format: Container?
         }
@@ -38,7 +38,9 @@ struct Media: Equatable, Sendable {
         return Media(duration: Double(reply.format?.duration ?? "") ?? 0, video: picture?.codec_name,
                      audio: reply.streams?.first { $0.codec_type == "audio" }?.codec_name,
                      isHDR: ["smpte2084", "arib-std-b67"].contains(picture?.color_transfer ?? ""),
-                     isEightBit420: ["yuv420p", "yuvj420p", "nv12"].contains(picture?.pix_fmt ?? ""))
+                     isEightBit420: ["yuv420p", "yuvj420p", "nv12"].contains(picture?.pix_fmt ?? ""),
+                     hasCover: picture == nil && reply.streams?.contains { $0.codec_type == "video" } == true,
+                     isDeepSound: (reply.streams?.first { $0.codec_type == "audio" }?.bits_per_raw_sample.flatMap(Int.init) ?? 16) > 16)
     }
 
     func arguments(for format: Format) throws -> [String] {
@@ -49,18 +51,88 @@ struct Media: Equatable, Sendable {
             // Already the right codecs: change the container and leave every frame as it is.
             let keepsPicture = video == "hevc" || (video == "h264" && isEightBit420)
             let picture: [String] = if keepsPicture { ["-c:v", "copy"] + (video == "hevc" ? ["-tag:v", "hvc1"] : []) }
-                else if isHDR { ["-c:v", "hevc_videotoolbox", "-profile:v", "main10", "-pix_fmt", "p010le", "-q:v", "65", "-tag:v", "hvc1"] }
-                else { ["-c:v", "h264_videotoolbox", "-pix_fmt", "yuv420p", "-q:v", "65"] }
+                else if isHDR { ["-vf", Self.even, "-c:v", "hevc_videotoolbox", "-profile:v", "main10", "-pix_fmt", "p010le", "-q:v", "65", "-tag:v", "hvc1"] }
+                else { ["-vf", Self.even, "-c:v", "h264_videotoolbox", "-pix_fmt", "yuv420p", "-q:v", "65"] }
             let sound = ["aac", "mp3"].contains(audio ?? "") ? ["-c:a", "copy"] : ["-c:a", "aac", "-b:a", "192k"]
             return streams + picture + sound + ["-movflags", "+faststart"]
         case .webm:
-            return streams + ["-c:v", "libvpx-vp9", "-crf", "32", "-b:v", "0", "-row-mt", "1", "-cpu-used", "4", "-pix_fmt", "yuv420p", "-c:a", "libopus", "-b:a", "128k"]
+            return streams + ["-vf", Self.even, "-c:v", "libvpx-vp9", "-crf", "32", "-b:v", "0", "-row-mt", "1", "-cpu-used", "4", "-pix_fmt", "yuv420p", "-c:a", "libopus", "-b:a", "128k"]
         case .gif:
-            return ["-an", "-filter_complex", "[0:V:0]fps=15,scale='min(720,iw)':-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4", "-loop", "0"]
+            return gif(width: 720, fps: 15)
         case .mp3:
-            guard audio != nil else { throw Problem("This video has no sound.") }
-            return ["-vn", "-map", "0:a:0", "-c:a", "libmp3lame", "-q:a", "2"]
+            return try sound(for: .mp3)
         default: throw Problem("Videos can't be converted to \(format.title).")
+        }
+    }
+}
+
+extension Media {
+    /// Video encoders need even sizes. This trims at most one row or column.
+    static let even = "crop=trunc(iw/2)*2:trunc(ih/2)*2"
+
+    func gif(width: Int, fps: Int) -> [String] {
+        ["-an", "-filter_complex", "[0:V:0]fps=\(fps),scale='min(\(width),iw)':-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4", "-loop", "0"]
+    }
+
+    func sound(for format: Format) throws -> [String] {
+        guard let audio else { throw Problem("This file has no sound.") }
+        // Cover art and the song's details come along where the format can hold them.
+        let cover = hasCover && format != .wav ? ["-map", "0:v:0", "-c:v", "copy", "-disposition:v:0", "attached_pic"] : ["-vn"]
+        let base = ["-map", "0:a:0"] + cover + ["-map_metadata", "0"]
+        switch format {
+        case .mp3: return base + (audio == "mp3" ? ["-c:a", "copy"] : ["-c:a", "libmp3lame", "-q:a", "2"]) + ["-id3v2_version", "3"]
+        case .m4a: return base + (["aac", "alac"].contains(audio) ? ["-c:a", "copy"] : ["-c:a", "aac_at", "-b:a", "256k"]) + ["-movflags", "+faststart", "-f", "ipod"]
+        case .wav: return base + ["-c:a", isDeepSound ? "pcm_s24le" : "pcm_s16le"]
+        case .flac: return base + ["-c:a", "flac"]
+        default: throw Problem("Sound can't be saved as \(format.title).")
+        }
+    }
+
+    func smaller(_ size: String, compatible: Bool) throws -> [String] {
+        guard video != nil else { throw Problem("This file has no picture to compress.") }
+        // HDR only survives in the newer format, so it wins over playing everywhere.
+        let old = compatible && !isHDR
+        let short = ["small": 1080, "tiny": 720][size]
+        let scale = short.map { "scale='if(gte(iw,ih),-2,min(\($0),iw))':'if(gte(iw,ih),min(\($0),ih),-2)':flags=lanczos,\(Self.even)" } ?? Self.even
+        let picture = old ? ["-c:v", "h264_videotoolbox", "-pix_fmt", "yuv420p", "-q:v", "50"]
+            : isHDR ? ["-c:v", "hevc_videotoolbox", "-profile:v", "main10", "-pix_fmt", "p010le", "-q:v", "48", "-tag:v", "hvc1"]
+            : ["-c:v", "hevc_videotoolbox", "-pix_fmt", "yuv420p", "-q:v", "48", "-tag:v", "hvc1"]
+        return ["-map", "0:V:0", "-map", "0:a:0?", "-map_metadata", "0", "-vf", scale] + picture + ["-c:a", "aac_at", "-b:a", "128k", "-movflags", "+faststart"]
+    }
+}
+
+struct CompressVideo: Engine {
+    func run(_ work: Work) async throws -> [Made] {
+        let size = work.settings["size"]?.text ?? "same", compatible = work.settings["compatible"]?.flag ?? false
+        return try await work.each { input, progress in
+            let media = try await Media.read(input), out = work.scratch("mp4")
+            try await FFmpeg.run(["-i", FFmpeg.file(input)] + media.smaller(size, compatible: compatible) + [FFmpeg.file(out)], length: media.duration, progress: progress)
+            try mustBeSmaller(out, than: input)
+            return out
+        }.map { Made($0.file, name: "\($0.name) smaller", from: $0.original) }
+    }
+}
+
+struct VideoToGIF: Engine {
+    func run(_ work: Work) async throws -> [Made] {
+        let width = work.settings["width"]?.text.flatMap(Int.init) ?? 720, fps = work.settings["fps"]?.text.flatMap(Int.init) ?? 15
+        return try await work.each { input, progress in
+            let media = try await Media.read(input), out = work.scratch("gif")
+            guard media.video != nil else { throw Problem("This file has no picture to turn into a GIF.") }
+            try await FFmpeg.run(["-i", FFmpeg.file(input)] + media.gif(width: width, fps: fps) + [FFmpeg.file(out)], length: media.duration, progress: progress)
+            return out
+        }
+    }
+}
+
+/// Sound from a video or from another sound file.
+struct SaveAudio: Engine {
+    func run(_ work: Work) async throws -> [Made] {
+        guard let format = work.format else { throw Problem("Choose a format first.") }
+        return try await work.each { input, progress in
+            let media = try await Media.read(input), out = work.scratch(format.fileExtension)
+            try await FFmpeg.run(["-i", FFmpeg.file(input)] + media.sound(for: format) + [FFmpeg.file(out)], length: media.duration, progress: progress)
+            return out
         }
     }
 }

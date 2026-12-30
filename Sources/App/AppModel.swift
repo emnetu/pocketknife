@@ -56,9 +56,9 @@ final class AppModel: ObservableObject {
         catch { notice = error.localizedDescription; return nil }
     }
 
-    /// Merging is one job. Everything else is one for each file, so each can finish or fail alone.
+    /// Joining files is one job. Everything else is one for each file, so each can finish or fail alone.
     func start(_ tool: Tool, _ files: [URL], _ settings: SettingValues, to destination: Destination) -> [Job] {
-        (tool.minimumFiles > 1 ? [files] : files.map { [$0] }).compactMap { run(tool, $0, settings, to: destination) }
+        (tool.joins ? [files] : files.map { [$0] }).compactMap { run(tool, $0, settings, to: destination) }
     }
 
     /// Everything that starts from a selection comes through here: Finder, Services and the drop zone.

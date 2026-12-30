@@ -44,11 +44,14 @@ public enum Placer {
 public struct Output: Equatable, Sendable {
     public let url: URL
     let inode: UInt64, device: Int32
+    /// For a folder of results: what was in it when it was made.
+    private let contents: [String]?
 
     public init(_ url: URL) throws {
         var info = stat()
         guard lstat(url.path, &info) == 0 else { throw Problem("“\(url.lastPathComponent)” couldn't be found after it was saved.") }
         self.url = url; inode = info.st_ino; device = info.st_dev
+        contents = try? FileManager.default.contentsOfDirectory(atPath: url.path).sorted()
     }
 
     public var isStillThere: Bool {
@@ -59,6 +62,10 @@ public struct Output: Equatable, Sendable {
     /// Moves the file to the Trash. Leaves whatever is at that path alone if it's no longer ours.
     @discardableResult public func trash() throws -> URL? {
         guard isStillThere else { return nil }
+        // Someone may have put their own files in our folder since.
+        if let contents, let now = try? FileManager.default.contentsOfDirectory(atPath: url.path), !Set(now).subtracting(contents).subtracting([".DS_Store"]).isEmpty {
+            throw Problem("“\(url.lastPathComponent)” has other files in it now, so it was left alone.")
+        }
         var place: NSURL?
         try FileManager.default.trashItem(at: url, resultingItemURL: &place)
         return place as URL?

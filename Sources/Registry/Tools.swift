@@ -21,6 +21,8 @@ public struct Tool: Identifiable, Sendable {
     /// The verb on the run button, which the finished job repeats.
     public let verb: String
     /// Building tools never reach the interface.
+    /// Whether the whole selection makes one result, rather than one for each file.
+    public let joins: Bool
     public let status: Status
 
     public func takes(_ kinds: [FileKind]) -> Bool {
@@ -49,21 +51,27 @@ public enum Tools {
     public static let all: [Tool] = [
         tool("record-screen", "Record Screen", "Demos that zoom on every click", .video, [], .recorder, [.menuBar, .window],
              [Setting("format", "Save as", .choice([.init("mp4", "MP4"), .init("gif", "GIF")]), initial: .text("mp4")), Setting("size", "Size", .choice([.init("hd", "1080p"), .init("4k", "4K")]), initial: .text("hd"))], verb: "Record", .ready),
-        tool("compress-video", "Compress Video", "Smaller files that look the same", .video, [.video], .ffmpeg, everywhere, verb: "Compress"),
+        tool("compress-video", "Compress Video", "Smaller files that look the same", .video, [.video], .ffmpeg, everywhere,
+             [choice("size", "Aim for", ["same": "Same size picture", "small": "Up to 1080p", "tiny": "Up to 720p"]), Setting("compatible", "Plays on older devices", .toggle, initial: .flag(false))], verb: "Compress", .ready),
         tool("convert-video", "Convert Video", "MP4, MOV, WebM or GIF", .video, [.video], .ffmpeg, [.menuBar, .window], [format([.mp4, .mov, .webm, .gif])], verb: "Convert", .ready),
-        tool("video-to-gif", "Video to GIF", "A loop, ready to paste", .video, [.video], .ffmpeg, everywhere, verb: "Make GIF"),
-        tool("extract-audio", "Extract Audio", "Save just the sound", .audio, [.video], .ffmpeg, everywhere, verb: "Extract"),
-        tool("convert-audio", "Convert Audio", "MP3, M4A, WAV or FLAC", .audio, [.audio], .ffmpeg, [.menuBar, .window], [format([.mp3, .m4a, .wav, .flac])], verb: "Convert"),
+        tool("video-to-gif", "Video to GIF", "A loop, ready to paste", .video, [.video], .ffmpeg, everywhere,
+             [choice("width", "Width", ["480": "480", "720": "720", "1080": "1080"], first: "720"), choice("fps", "Frames a second", ["10": "10", "15": "15", "25": "25"], first: "15")], verb: "Make GIF", .ready),
+        tool("extract-audio", "Extract Audio", "Save just the sound", .audio, [.video], .ffmpeg, everywhere, [format([.m4a, .mp3, .wav, .flac])], verb: "Extract", .ready),
+        tool("convert-audio", "Convert Audio", "MP3, M4A, WAV or FLAC", .audio, [.audio], .ffmpeg, [.menuBar, .window], [format([.mp3, .m4a, .wav, .flac])], verb: "Convert", .ready),
         tool("convert-images", "Convert Images", "JPEG, PNG, HEIC, WebP or PDF", .images, [.image], .apple, [.menuBar, .window],
              [format([.jpeg, .png, .heic, .webp, .pdf, .tiff]), Setting("quality", "Quality", .range(0.4...1, step: 0.05, unit: "%"), initial: .number(0.85))], verb: "Convert", .ready),
-        tool("compress-images", "Compress Images", "Lighter photos, same size", .images, [.image], .apple, everywhere, verb: "Compress"),
-        tool("remove-background", "Remove Background", "Lift the subject out", .images, [.image], .apple, everywhere, verb: "Remove background"),
+        tool("compress-images", "Compress Images", "Lighter photos, same size", .images, [.image], .apple, everywhere,
+             [Setting("quality", "Quality", .range(0.3...0.95, step: 0.05, unit: "%"), initial: .number(0.7))], verb: "Compress", .ready),
+        tool("remove-background", "Remove Background", "Lift the subject out", .images, [.image], .apple, everywhere,
+             [Setting("trim", "Trim to the subject", .toggle, initial: .flag(false))], verb: "Remove background", .ready),
         tool("merge-pdfs", "Merge PDFs", "Several files, one document", .docs, [.pdf, .image], .apple, everywhere, minimum: 2, verb: "Merge", .ready),
-        tool("images-to-pdf", "Images to PDF", "One page for each picture", .docs, [.image], .apple, everywhere, verb: "Make PDF"),
-        tool("pdf-to-images", "PDF to Images", "Every page as a picture", .docs, [.pdf], .apple, [.menuBar, .window], verb: "Convert"),
-        tool("convert-documents", "Convert Documents", "Word, text, Markdown and HTML", .docs, [.document], .apple, [.menuBar, .window], verb: "Convert"),
-        tool("word-to-pdf", "Word to PDF", "Ready to send or print", .docs, [.document], .apple, [.menuBar, .window], verb: "Make PDF"),
-        tool("extract-text", "Extract Text", "From photos, scans and PDFs", .docs, [.image, .pdf], .apple, everywhere, verb: "Extract text"),
+        tool("images-to-pdf", "Images to PDF", "One page for each picture", .docs, [.image], .apple, everywhere,
+             [choice("page", "Page size", ["fit": "Match the picture", "a4": "A4", "letter": "US Letter"])], joins: true, verb: "Make PDF", .ready),
+        tool("pdf-to-images", "PDF to Images", "Every page as a picture", .docs, [.pdf], .apple, [.menuBar, .window],
+             [format([.png, .jpeg]), choice("dpi", "Sharpness", ["72": "Screen", "150": "Good", "300": "Print"], first: "150")], verb: "Convert", .ready),
+        tool("convert-documents", "Convert Documents", "Word, text, Markdown and HTML", .docs, [.document], .apple, [.menuBar, .window], [format([.pdf, .docx, .markdown, .txt, .html, .rtf])], verb: "Convert", .ready),
+        tool("word-to-pdf", "Word to PDF", "Ready to send or print", .docs, [.document], .apple, [.menuBar, .window], verb: "Make PDF", .ready),
+        tool("extract-text", "Extract Text", "From photos, scans and PDFs", .docs, [.image, .pdf], .apple, everywhere, verb: "Extract text", .ready),
         tool("storage-explorer", "Storage Explorer", "See what’s filling the disk", .files, [.folder], .disk, [.menuBar, .window], verb: "Scan", .ready),
         tool("find-duplicates", "Find Duplicates", "Exact copies only", .files, [.folder], .disk, everywhere, verb: "Find duplicates", .ready),
         tool("free-up-space", "Free Up Space", "Pick a target, review the list", .files, [], .ai, [.menuBar, .window], verb: "Find files", .ready),
@@ -93,9 +101,13 @@ public enum Tools {
         Setting("format", "Convert to", .choice(formats.map { .init($0.rawValue, $0.title) }), initial: .text(formats[0].rawValue))
     }
 
+    private static func choice(_ id: String, _ title: String, _ options: KeyValuePairs<String, String>, first: String? = nil) -> Setting {
+        Setting(id, title, .choice(options.map { .init($0.key, $0.value) }), initial: .text(first ?? options[0].key))
+    }
+
     private static func tool(_ id: String, _ name: String, _ summary: String, _ category: ToolCategory, _ accepts: Set<FileKind>, _ engine: Tool.Engine,
-                             _ places: Set<Tool.Place>, _ settings: [Setting] = [], minimum: Int = 1, verb: String, _ status: Tool.Status = .building) -> Tool {
+                             _ places: Set<Tool.Place>, _ settings: [Setting] = [], minimum: Int = 1, joins: Bool = false, verb: String, _ status: Tool.Status = .building) -> Tool {
         Tool(id: id, name: name, summary: summary, category: category, accepts: accepts, minimumFiles: minimum, engine: engine,
-             places: places, settings: settings, verb: verb, status: status)
+             places: places, settings: settings, verb: verb, joins: joins || minimum > 1, status: status)
     }
 }

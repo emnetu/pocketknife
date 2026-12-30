@@ -13,7 +13,7 @@ public enum Helper {
     /// Runs a program, handing over each line it prints. Cancelling the task stops the program.
     /// Returns the end of its error output.
     @discardableResult
-    public static func run(_ program: URL, _ arguments: [String], input: Data? = nil, environment: [String: String]? = nil, folder: URL? = nil, onLine: @escaping @Sendable (String) -> Void = { _ in }) async throws -> String {
+    public static func run(_ program: URL, _ arguments: [String], input: Data? = nil, environment: [String: String]? = nil, folder: URL? = nil, limit: Double? = nil, onLine: @escaping @Sendable (String) -> Void = { _ in }) async throws -> String {
         let process = Process(), out = Pipe(), err = Pipe()
         process.executableURL = program
         process.arguments = arguments
@@ -31,6 +31,8 @@ public enum Helper {
             }
             try process.run()
             if Task.isCancelled { process.terminate() }
+            let watchdog = limit.map { limit in Task { try await Task.sleep(for: .seconds(limit)); if process.isRunning { process.terminate() } } }
+            defer { watchdog?.cancel() }
             if let into, let input {
                 // Off to the side: a full pipe would block, and a program that quits early mustn't take the app with it.
                 fcntl(into.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
