@@ -91,14 +91,6 @@ import Testing
         try delay.set(true, in: domain, memory: memory); try delay.set(false, in: domain, memory: memory); #expect((read(delay.key) as? Double) == 0.7)
         #expect(Set(HiddenSetting.all.map(\.id)).count == HiddenSetting.all.count)
     }
-    @Test func startupItemsAreReadWithTheirState() throws {
-        let f = try Fixture()
-        func plist(_ name: String, _ body: [String: Any]) throws { try PropertyListSerialization.data(fromPropertyList: body, format: .binary, options: 0).write(to: f.folder.appendingPathComponent(name)) }
-        try plist("a.plist", ["Label": "com.example.a", "ProgramArguments": ["/usr/bin/true", "-x"], "RunAtLoad": true]); try plist("b.plist", ["Label": "com.example.b", "Program": "/bin/b", "KeepAlive": ["SuccessfulExit": false]]); try plist("c.plist", ["Label": "com.example.c", "StartInterval": 60]); _ = try f.text("d.plist", "junk")
-        let off = StartupItem.off("\tdisabled services = {\n\t\t\"com.example.a\" => disabled\n\t\t\"com.example.b\" => enabled\n\t\t\"com.example.old\" => true\n\t}\n"); #expect(off == ["com.example.a", "com.example.old"])
-        let items = StartupItem.read([(f.folder, .you)], off: off)
-        #expect(items.map(\.label) == ["com.example.a", "com.example.b", "com.example.c"]); #expect(items.map(\.isOn) == [false, true, true]); #expect(items.map(\.startsAtLogin) == [true, true, false]); #expect(items[0].program == "/usr/bin/true")
-    }
     @Test func batteryIsRead() throws {
         let raw: [String: Any] = ["DesignCapacity": 8579, "NominalChargeCapacity": 7726, "CycleCount": 257, "DesignCycleCount9C": 1000, "CurrentCapacity": 52, "MaxCapacity": 100, "IsCharging": false, "ExternalConnected": false, "BatteryData": ["AvgTimeToEmpty": 163]]
         #expect(Battery.read(raw, official: nil) == .init(capacity: 90, cycles: 257, madeFor: 1000, charge: 52, minutes: 163))

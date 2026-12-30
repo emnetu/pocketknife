@@ -131,6 +131,7 @@ import SwiftUI
             for (name, h) in [("battery", Battery.Health(capacity: 91, needsService: false, cycles: 212, madeFor: 1000, charge: 64, minutes: 318)), ("battery-worn", .init(capacity: 72, needsService: true, cycles: 1_043, madeFor: 1000, charge: 38, isCharging: true, isPluggedIn: true, minutes: 52))] {
                 await take(name, { BatteryView.stand = h; model.openTool = Tools.find("battery-health") }, wait: 1); BatteryView.stand = nil; model.openTool = nil; if name.hasPrefix(only) { await settle(0.4) }
             }
+            for (name, unused) in [("startup", true), ("startup-calm", false)] { await take(name, { Fixtures.startup(unused: unused); model.openTool = Tools.find("startup-items") }, wait: 1) }
             Fixtures.week(); await take("activity") { model.go(.activity) }; History.shared.clear()
             for state in Fixtures.Slow.allCases {
                 await take("slow-\(state.rawValue)", { AIModel.shared.stand = state == .explained ? MockProvider { _ in "" } : nil; Fixtures.slow(state); SlowModel.shared.showsList = state == .list || state == .explained; model.openTool = Tools.find("slow-mac") }, wait: 1)
@@ -312,6 +313,18 @@ import SwiftUI
             var now = load; now.available = 0.31; now.pressure = .normal; var o = Quitter.Outcome(); o.quit = left.map(\.name); o.forced = ["Python"]; step = .done(o, before: load, after: now); load = now; d.problem = nil; d.upkeep = []; list = rest
         }
         SlowModel.shared.stage(list, d, load, opening: "You’re working in Cursor and Blender, so those are protected.", step: step, by: state == .explained ? "Claude" : nil)
+    }
+    /// Made-up things that start by themselves. None of them is on this Mac's own list.
+    static func startup(unused: Bool = true) {
+        func one(_ name: String, _ note: String, app: String? = nil, advice: Bool = false, _ megabytes: Double? = nil, _ cores: Double? = nil, state: StartupUse.State = .on, reach: StartupItem.Reach = .you, source: StartupItem.Source = .file) -> StartupUse {
+            let label = "com.example." + name.lowercased().replacingOccurrences(of: " ", with: "-")
+            var item = StartupItem(label: label, program: "/Applications/\(name).app/Contents/MacOS/\(name)", file: URL(fileURLWithPath: "/tmp/\(label).plist"), reach: reach, startsAtLogin: true, isOn: state != .off); item.source = source
+            var use = StartupUse(item: item, name: name, app: app.map { URL(fileURLWithPath: $0) }, state: state, advice: advice ? note : nil, note: note, memory: megabytes.map { Int64($0 * 1e6) }, processor: cores); use.isEstimate = reach == .system; return use
+        }
+        let left = [one("Chess", "Opens at every login, but you haven’t looked at it on the last 23 days you used this Mac.", app: "/System/Applications/Chess.app", advice: true, 412, 0.04), one("Harbour Helper", "You last opened Harbour 5 months ago.", advice: true, 138, 0.002), one("Lantern Updater", "Lantern isn’t on this Mac any more, so this has nothing to do.", advice: true)]
+        let rest = [one("Music", "Open now.", app: "/System/Applications/Music.app", 684, 0.03, source: .openAtLogin), one("Meadow", "Works in the menu bar or in the background.", app: "/System/Applications/Weather.app", 96, 0.31, source: .openAtLogin), one("Cove Sync", "Keeps your files in sync.", 240, 0.012), one("Orchard Database", "Works unseen while you use the Mac.", 58, 0.004, reach: .system), one("Quill helper", "Looks after your passwords.", 31, 0.001, source: .registered), one("Slate Updater", "Keeps Slate up to date.")]
+        let other = [one("Tide", "Part of Tide Maps, which you last opened 12 days ago.", state: .off), one("Pebble Agent", "macOS doesn’t say which app this belongs to.", state: .notStarted), one("Copper Updater", "Keeps Copper up to date.", state: .notStarted)]
+        StartupModel.shared.stage((unused ? left : []) + rest + other)
     }
     static func file(_ path: String, _ megabytes: Double, _ days: Double) -> FoundFile {
         let date = Date.now.addingTimeInterval(-days * 86_400), size = Int64(megabytes * 1_000_000)

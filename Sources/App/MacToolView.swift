@@ -13,6 +13,7 @@ struct MacToolView: View {
         case "uninstall-app": UninstallScreen().frame(maxHeight: .infinity, alignment: .top).paper(Theme.color(.mac))
         case "slow-mac": SlowView()
         case "battery-health": BatteryView().paper(of: tool)
+        case "startup-items": StartupView().paper(of: tool)
         case "clipboard-history": ClipboardScreen(history: MacModel.shared.clipboard, tool: tool)
         default: ToolPage(tool: tool) { screen }
         }
@@ -28,7 +29,6 @@ struct MacToolView: View {
         case "presentation-mode": PresentScreen()
         case "clean-keyboard": CleanKeyboardScreen()
         case "dead-pixels": PixelScreen()
-        case "startup-items": StartupScreen()
         case "damaged-app": DamagedScreen()
         case "reset-permissions": PermissionsScreen()
         case "hidden-settings": HiddenSettingsScreen()
@@ -317,25 +317,6 @@ private struct PixelScreen: View {
             Button("Start") { PixelTest.shared.start() }.main()
         }
     }
-}
-
-private struct StartupScreen: View {
-    @State private var items: [StartupItem]?
-    @State private var problem: String?
-    var body: some View {
-        Rows {
-            Hint("Changes count from your next login. Some newer apps are listed in System Settings instead.")
-            Button("Open Login Items Settings") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension")!) }.main(false)
-            ProblemText(text: problem)
-            if items?.isEmpty == true { Hint("There are none.") }
-            ForEach(items ?? []) { item in
-                Row(title: item.label, detail: "\(item.reach.rawValue)\(item.startsAtLogin ? "" : ", when it's needed"). \(item.program)") {
-                    if item.canSwitch { Toggle("On", isOn: Binding { item.isOn } set: { set(item, $0) }).toggleStyle(.switch).labelsHidden().accessibilityLabel(item.label) } else { Text("Needs an administrator").font(Theme.Text.small).foregroundStyle(Theme.quiet) }
-                }
-            }
-        }.task { items = await StartupItem.all() }
-    }
-    private func set(_ item: StartupItem, _ on: Bool) { Task { do { try await StartupItem.set(item.label, on: on); problem = nil } catch { problem = error.localizedDescription }; items = await StartupItem.all() } }
 }
 
 private struct DamagedScreen: View {
