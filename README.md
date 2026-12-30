@@ -15,6 +15,7 @@ Built with Swift and Blood. Open source, no account, no analytics, no paid tier.
 - **Free up space.** Say how much you need. Pocketknife proposes files, you review the list, and only what you confirm goes to the Trash.
 - **Find out what's slowing your Mac.** It says whether memory, the processor or the graphics is the problem, what each program is, and what's left over from work you've closed. What you're using is never offered.
 - **AI that sets things up for you to approve.** It finds files, picks the right tool and proposes a cleanup. It never deletes, moves or renames anything itself.
+- **Rules that keep going.** Type "keep my Downloads tidy" or "convert any HEIC I download to JPG". You see the rule and what it would do, and turn it on. Every move is shown under the menu bar icon with Undo, and it asks when it isn't sure.
 
 | | |
 | --- | --- |

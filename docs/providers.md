@@ -37,6 +37,7 @@ The CLI also accepts the GitHub CLI's sign-in (`gh`). Signing out would sign the
 - **Free Up Space**, with AI on: name, folder, size and dates of up to 200 files.
 - **What's Slowing My Mac**, with AI on: for up to 60 programs that aren't in use, the name, command line, project name, ports, and how long it has run and been idle. Passwords, keys, addresses and your user name are taken out first. Programs in use aren't sent.
 - **Organize My Mac**, with AI on: name, folder, size, date and kind of up to 260 folders and files, and the notes typed about the plan. A question sends the same about one item and the names around it.
+- **Rules**, with AI on: making a rule sends the sentence and the names of up to 200 folders. A rule that judges also sends the name, folder, size, date and kind of each new file by itself as it arrives, the names of up to 220 folders with the kinds of things in them and up to three file names from each, and your earlier answers for that rule. Its preview sends the same for up to 40 files already there. Rules that always do the same thing, such as a conversion, send nothing when they run.
 - **Summarize** and **Ask a Document:** nothing, unless you pick a provider for that document. Then it gets the document's text, and the screen says so first.
 - **Screenshot Sweep**, name suggestions and every other tool: nothing goes to a provider.
 

@@ -2,6 +2,33 @@
 
 Newest first. Each entry: what was chosen, what was rejected, and why.
 
+## A yes to a rule is a standing yes, for that rule only
+Everywhere else someone confirms each list. A rule would be pointless if it asked every time, so the card stands in for that: which folders, what sets it off, what it does, and what it would do to what's there now. In return every action is shown, can be undone, and is written down before it happens. A rule can move, convert and make copies. It can't delete, and there's no way to ask for it.
+
+## The app watches folders itself and compares lists
+macOS's file events only say "look again". What's new is found by comparing the folder with the last look, by file number and not by name, so nothing is missed when the app was closed or events were joined together. Rejected acting on the events themselves, which can arrive late, twice or not at all. Rejected Shortcuts, Folder Actions and scripts, because Thomas wanted everything inside the app.
+
+## A file is touched only once it's whole
+It has to stay the same for 3 seconds, or 8 for a folder, with no half-downloaded twin beside it, no Git lock in it and no program using it. A finished-looking file next to a stale download from days ago isn't held up.
+
+## Rules that always do the same thing never ask an AI
+A conversion or a fixed folder is plain app logic. Only a rule that has to judge sends anything, and only it and the sentence box carry the sparkle.
+
+## A rule that judges picks among folders that exist
+It gets the same structure as Organize My Mac and answers with a folder's number. A folder it wasn't sent, or no answer, counts as not sure. Not sure means the file stays and the person is asked once. The answer is remembered for that rule. Rejected letting it make folders by itself, which turns a messy Downloads into a messy everything.
+
+## With nothing connected, only the plain cases move
+Sentences are read by simple patterns, and a rule that judges follows names and kinds and asks about the rest. Rejected Apple's model on the Mac for this, because a wrong move made while nobody is looking costs more than a question.
+
+## What someone puts back stays back
+After Undo no rule touches that file again. Undoing a conversion also takes back what another rule did with the result, so the original is really back as it was.
+
+## A rule that fails three times in a row pauses itself
+It says why, in the list and the panel. Turned on again, it tries those files once more and catches up. A rule someone paused by hand leaves what came in meanwhile alone. When a provider doesn't answer, it tries five times over about two hours before it pauses. With no internet it just waits.
+
+## Notices are the app's own
+A small panel under the menu bar icon that never takes the keyboard. Rejected system notifications: they need permission, go quiet in Focus, and can be missed for hours. Several actions at once share one notice.
+
 ## Only what nobody needs is ticked in What's Slowing My Mac
 Leftovers are ticked: dev servers of closed projects, finished agent runs, and helpers of apps that quit. Idle apps are listed and never ticked. Anything that waits, syncs, serves or is scheduled is asked about by itself, and what's in use has no button at all. When it can't tell, a program counts as running on purpose. A dev server on a port still counts as left over when its project is closed, because every dev server listens. Any other listener doesn't.
 
