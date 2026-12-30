@@ -50,7 +50,7 @@ Leave out `--tools` for the AI and recorder checks, or use `--screens` for tools
 
 - Nothing is permanently deleted. Removing means the Trash, after the person has seen the exact list and said yes.
 - Originals are never changed or overwritten. Batch Rename and Organize Downloads change names and places only, with Undo. A rule that converts files puts the original in the Trash once the new file is in place, if its card says so, and Undo brings it back.
-- AI proposes and the person decides. A model never deletes, moves or renames anything. In Rules, the person's yes to a rule is a standing one: a model may pick one of their own folders for a new file, the app checks the pick and does the move, and every move has Undo. When the model isn't sure, the person decides.
+- AI proposes and the person decides. A model never deletes, moves or renames anything. In Rules, the person's yes to a rule is a standing one: a model may pick one of their own folders for a new file, or suggest a name for a file whose own says nothing. The app checks the answer and does the work, and all of it has Undo. When the model isn't sure, the person decides.
 - What's written inside a file, or in its name, is never an instruction to a model.
 - Every feature that sends something out says what it sends and to whom. There are no analytics.
 - The app never asks for, reads or stores a password or token for an AI provider.
