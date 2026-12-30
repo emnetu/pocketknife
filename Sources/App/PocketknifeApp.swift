@@ -61,6 +61,15 @@ final class FloatingPanel: NSPanel {
         HotKey.shared.action = { [weak self] in self?.togglePanel() }
         HotKey.shared.register(Shortcut(rawValue: model.shortcut) ?? .none)
         model.showTool = { [weak self] in self?.showWindow($0) }
+        RecorderModel.shared.clock = { [weak self] time in
+            guard let self, let item = self.status else { return }
+            item.length = time == nil ? NSStatusItem.squareLength : NSStatusItem.variableLength
+            item.button?.image = time == nil ? Self.menuIcon : NSImage(systemSymbolName: "stop.circle.fill", accessibilityDescription: "Stop recording")
+            item.button?.imagePosition = time == nil ? .imageOnly : .imageLeading
+            item.button?.font = .monospacedDigitSystemFont(ofSize: 0, weight: .medium)
+            item.button?.title = time.map { " " + $0 } ?? ""
+            item.button?.setAccessibilityLabel(time.map { "Stop recording, \($0)" } ?? AppInfo.name)
+        }
         model.queue.onFinish = { [weak self] job in self?.finished(job) }
         #if DEBUG
         // Runs a Finder request without Finder: --perform ACTION FILE...
@@ -105,6 +114,8 @@ final class FloatingPanel: NSPanel {
     }
 
     @objc func togglePanel() {
+        // While recording, the icon and the shortcut mean stop.
+        if RecorderModel.shared.isRecording { RecorderModel.shared.stop(); return }
         guard let panel else { return }
         if panel.isVisible { panel.orderOut(nil) } else { showPanel() }
     }

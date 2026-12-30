@@ -27,6 +27,7 @@ public enum Engines {
         case "convert-images": ConvertImages()
         case "convert-video": ConvertVideo()
         case "merge-pdfs": MergePDFs()
+        case "record-screen": SaveRecording()
         default: nil
         }
     }

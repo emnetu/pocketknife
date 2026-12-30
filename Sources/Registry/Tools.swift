@@ -47,7 +47,8 @@ public struct Tool: Identifiable, Sendable {
 
 public enum Tools {
     public static let all: [Tool] = [
-        tool("record-screen", "Record Screen", "Demos that zoom on every click", .video, [], .recorder, [.menuBar, .window], verb: "Record"),
+        tool("record-screen", "Record Screen", "Demos that zoom on every click", .video, [], .recorder, [.menuBar, .window],
+             [Setting("format", "Save as", .choice([.init("mp4", "MP4"), .init("gif", "GIF")]), initial: .text("mp4")), Setting("size", "Size", .choice([.init("hd", "1080p"), .init("4k", "4K")]), initial: .text("hd"))], verb: "Record", .ready),
         tool("compress-video", "Compress Video", "Smaller files that look the same", .video, [.video], .ffmpeg, everywhere, verb: "Compress"),
         tool("convert-video", "Convert Video", "MP4, MOV, WebM or GIF", .video, [.video], .ffmpeg, [.menuBar, .window], [format([.mp4, .mov, .webm, .gif])], verb: "Convert", .ready),
         tool("video-to-gif", "Video to GIF", "A loop, ready to paste", .video, [.video], .ffmpeg, everywhere, verb: "Make GIF"),

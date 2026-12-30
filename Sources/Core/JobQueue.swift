@@ -37,7 +37,9 @@ public final class JobQueue: ObservableObject {
     public func add(_ tool: Tool, inputs: [URL], settings: SettingValues = [:], destination: Destination) throws -> Job {
         let settings = try tool.checked(settings)
         guard Engines.engine(for: tool) != nil else { throw Problem("\(tool.name) isn't ready yet.") }
-        guard tool.takes(inputs.map(FileKind.init(url:))) else { throw Problem("\(tool.name) can't use these files.") }
+        // The recorder saves its own recordings, which no other tool or menu should offer to open.
+        let fits = tool.engine == .recorder ? inputs.count == 1 && (try? Recording(opening: inputs[0])) != nil : tool.takes(inputs.map(FileKind.init(url:)))
+        guard fits else { throw Problem("\(tool.name) can't use these files.") }
         let job = Job(tool: tool, inputs: inputs, settings: settings, destination: destination)
         jobs.insert(job, at: 0)
         startNext()

@@ -12,6 +12,10 @@ import SwiftUI
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("Beach day.png")
         try? photo.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }?.write(to: file)
         let disk = only.isEmpty ? DiskSnapshots() : nil
+        #if DEBUG
+        let take = only.isEmpty || only.hasPrefix("rec") ? RecorderSnapshots.make(screen: folder.appendingPathComponent("home-now-light.png")) : nil
+        defer { if let take { try? FileManager.default.removeItem(at: take.editor.recording.folder) } }
+        #endif
         for (name, look) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             func shoot(_ screen: String, _ size: NSSize?, _ view: some View) { if screen.hasPrefix(only) { save(view.environmentObject(model), size, look, folder.appendingPathComponent("\(screen)-\(name).png")) } }
             model.finderEnabled = false; model.tools = Tools.ready
@@ -31,6 +35,21 @@ import SwiftUI
                 shoot(id, .init(width: id == "confirm" ? 480 : 900, height: id == "confirm" ? 440 : id == "trashed" ? 160 : 620), view.background(Theme.foam))
             } }
             shoot("settings", nil, SettingsView())
+            #if DEBUG
+            if let take {
+                let recorder = RecorderModel.shared
+                recorder.state = .ready
+                shoot("rec-setup", .init(width: 900, height: 600), RecorderView(tool: Tools.find("record-screen")!).background(Theme.foam))
+                take.editor.recording.edit.backdrop = name == "light" ? .green : .orange
+                take.editor.selected = take.editor.recording.edit.zooms.first?.id; take.editor.time = 2.6
+                recorder.state = .editing(take.editor)
+                shoot("rec-editor", .init(width: 1040, height: 680), EditorView(editor: take.editor, queue: model.queue, tool: Tools.find("record-screen")!, still: take.still(2.6)).padding().background(Theme.foam))
+                recorder.state = .countdown(3)
+                shoot("rec-countdown", nil, CountdownView(recorder: recorder))
+                recorder.state = .ready
+                for t in [0.5, 2.5, 6.9] { shoot("rec-frame-\(t)", .init(width: 960, height: 600), Image(nsImage: take.still(t)).resizable()) }
+            }
+            #endif
             for (id, size, view) in AISnapshots.screens() { shoot(id, size, view.background(Theme.foam)) }
             AskModel.shared.stop(); AIModel.shared.stand = nil
         }
@@ -161,3 +180,33 @@ struct AppIcon: View {
         ]
     }
 }
+
+#if DEBUG
+import AVFoundation
+import CoreImage
+
+/// The editor on a made-up recording of this app's own window.
+@MainActor private struct RecorderSnapshots {
+    let editor: EditorModel, screen: CIImage, camera: CIImage?
+    static func make(screen: URL) -> RecorderSnapshots? {
+        guard let data = try? Data(contentsOf: screen), let picture = CIImage(data: data) else { return nil }
+        var made: RecorderSnapshots?, done = false
+        Task {
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("take-\(UUID().uuidString)")
+            if let recording = try? await FakeTake.make(in: folder, picture: data), let editor = try? await EditorModel(recording) {
+                let face = try? await AVAssetImageGenerator(asset: AVURLAsset(url: Recording.camera(folder))).image(at: .zero).image
+                made = .init(editor: editor, screen: picture, camera: face.map { CIImage(cgImage: $0) })
+            }
+            done = true
+        }
+        let limit = Date().addingTimeInterval(20)
+        while !done, Date() < limit { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        return made
+    }
+    func still(_ t: Double) -> NSImage {
+        let stage = Stage(info: editor.recording.info, log: editor.recording.log, edit: editor.recording.edit)
+        let image = stage.draw(screen: screen, camera: camera, at: t)
+        return CIContext().createCGImage(image, from: CGRect(origin: .zero, size: stage.canvas)).map { NSImage(cgImage: $0, size: stage.canvas) } ?? NSImage()
+    }
+}
+#endif

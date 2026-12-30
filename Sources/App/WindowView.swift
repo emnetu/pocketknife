@@ -12,6 +12,7 @@ struct WindowView: View {
             switch model.openTool {
             case let tool? where tool.id == "storage-explorer": StorageView(tool: tool)
             case let tool? where tool.id == "find-duplicates": DuplicatesView(tool: tool)
+            case let tool? where tool.id == "record-screen": RecorderView(tool: tool)
             case let tool? where tool.id == "ask": AskView()
             case let tool? where tool.id == "free-up-space": FreeUpView(tool: tool)
             case let tool? where tool.id == "screenshot-sweep": SweepView(tool: tool)

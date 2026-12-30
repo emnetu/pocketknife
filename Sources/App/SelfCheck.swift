@@ -1,5 +1,6 @@
 #if DEBUG
 import AppKit
+import AVFoundation
 import Core
 import CoreText
 import Registry
@@ -15,7 +16,7 @@ import Registry
         guard let root = Finders.fixture, !FileManager.default.fileExists(atPath: root.path) else { print("FAIL set PK_FIXTURE to a folder that doesn’t exist yet"); return 1 }
         defer { try? FileManager.default.removeItem(at: root) }
         make(root)
-        await freeUp(root); await sweep(root); await ask(root)
+        await freeUp(root); await sweep(root); await ask(root); await record(root)
         return failures == 0 ? 0 : 1
     }
 
@@ -107,6 +108,30 @@ import Registry
         AIModel.shared.stand = nil
     }
 
+    /// Everything after the camera and the screen: open a recording, change it, save it twice.
+    private static func record(_ root: URL) async {
+        let folder = root.appendingPathComponent("Recording test")
+        do {
+            _ = try await FakeTake.make(in: folder, picture: picture(["A recorded window", "Click here"]))
+            let editor = try await EditorModel(Recording(opening: folder))
+            check(editor.recording.edit.zooms.count == 2, "Record Screen: a zoom for each burst of clicks")
+            let first = editor.recording.edit.zooms[0], second = editor.recording.edit.zooms[1]
+            editor.move(first.id, start: first.start + 90, end: first.end + 90)
+            check(editor.recording.edit.zooms[0].end <= second.start + 0.001, "Record Screen: zooms can’t be dragged over each other")
+            editor.selected = second.id; editor.removeZoom()
+            check(editor.recording.edit.zooms.count == 1, "Record Screen: a zoom can be removed")
+            editor.recording.edit.end = 4; editor.recording.edit.backdrop = .blue
+            try? await Task.sleep(for: .milliseconds(200))
+            check(try Recording(opening: folder).edit == editor.recording.edit, "Record Screen: edits are kept on disk")
+            let tool = Tools.find("record-screen")!, out = root.appendingPathComponent("Saved")
+            let jobs = ["mp4", "gif"].compactMap { AppModel.shared.run(tool, [folder], ["format": .text($0)], to: .folder(out)) }
+            check(jobs.count == 2, "Record Screen: both saves start. \(AppModel.shared.notice ?? "")")
+            await wait { jobs.allSatisfy { !$0.isActive } }
+            for job in jobs { check(job.outputs.first.map { exists($0.url) } == true, "Record Screen: \(job.detail)") }
+            if let mp4 = jobs.first?.outputs.first?.url { let long = try await AVURLAsset(url: mp4).load(.duration).seconds; check(abs(long - 4) < 0.1, "Record Screen: trimmed to \(long) s") }
+        } catch { check(false, "Record Screen: \(error)") }
+    }
+
     private static func make(_ root: URL) {
         func put(_ path: String, _ data: Data, daysAgo: Double) {
             let url = root.appendingPathComponent(path)
@@ -133,6 +158,41 @@ import Registry
             CTLineDraw(CTLineCreateWithAttributedString(NSAttributedString(string: line, attributes: [.font: NSFont.systemFont(ofSize: 60), .foregroundColor: NSColor.black])), context)
         }
         return NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])!
+    }
+}
+
+/// A recording as the recorder would leave it, made from one still picture.
+@MainActor enum FakeTake {
+    static func make(in folder: URL, picture: Data, length: Double = 9) async throws -> Recording {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let still = NSBitmapImageRep(data: picture)!.cgImage!, w = still.width / 2 * 2, h = still.height / 2 * 2
+        try await film(Recording.screen(folder), w, h, length) { $0.draw(still, in: CGRect(x: 0, y: 0, width: w, height: h)) }
+        try await film(Recording.camera(folder), 640, 480, length) { c in
+            c.setFillColor(CGColor(srgbRed: 0.75, green: 0.8, blue: 0.82, alpha: 1)); c.fill(CGRect(x: 0, y: 0, width: 640, height: 480))
+            c.setFillColor(CGColor(srgbRed: 0.35, green: 0.4, blue: 0.44, alpha: 1)); c.fillEllipse(in: CGRect(x: 250, y: 200, width: 140, height: 170)); c.fillEllipse(in: CGRect(x: 160, y: -120, width: 320, height: 290))
+        }
+        let log = PointerLog(moves: [.init(t: 0, x: 0.55, y: 0.6), .init(t: 1.2, x: 0.6, y: 0.55), .init(t: 2, x: 0.2, y: 0.32), .init(t: 5.5, x: 0.25, y: 0.35), .init(t: 6.4, x: 0.74, y: 0.62)], clicks: [.init(t: 2.2, x: 0.2, y: 0.32), .init(t: 6.6, x: 0.74, y: 0.62)])
+        let recording = Recording(folder: folder, info: .init(width: w, height: h, length: length, scale: 2, camera: 0), log: log)
+        try recording.save()
+        return recording
+    }
+    private static func film(_ url: URL, _ w: Int, _ h: Int, _ length: Double, draw: (CGContext) -> Void) async throws {
+        let writer = try AVAssetWriter(url: url, fileType: .mov)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: w, AVVideoHeightKey: h])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
+        var made: CVPixelBuffer?
+        CVPixelBufferCreate(nil, w, h, kCVPixelFormatType_32BGRA, nil, &made)
+        guard let buffer = made else { return }
+        CVPixelBufferLockBaseAddress(buffer, [])
+        draw(CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: w, height: h, bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!)
+        CVPixelBufferUnlockBaseAddress(buffer, [])
+        writer.add(input); writer.startWriting(); writer.startSession(atSourceTime: .zero)
+        for i in 0...Int(length * 10) {
+            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(2)) }
+            adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(i), timescale: 10))
+        }
+        input.markAsFinished(); await writer.finishWriting()
+        if let error = writer.error { throw error }
     }
 }
 #endif

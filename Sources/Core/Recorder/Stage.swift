@@ -109,7 +109,7 @@ public final class Stage: @unchecked Sendable {
         return context.makeImage().map { CIImage(cgImage: $0) }
     }
 
-    static func colors(_ backdrop: Edit.Backdrop) -> (UInt32, UInt32) {
+    public static func colors(_ backdrop: Edit.Backdrop) -> (UInt32, UInt32) {
         switch backdrop {
         case .foam: (0xEEF0F0, 0xD3D9DB)
         case .night: (0x2B3135, 0x14171A)
