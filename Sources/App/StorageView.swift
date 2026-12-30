@@ -92,54 +92,52 @@ import SwiftUI
 struct StorageView: View {
     let tool: Tool
     @StateObject var storage = StorageModel()
+    var folder: Binding<URL?> = .constant(nil)
     @EnvironmentObject var model: AppModel
 
     var body: some View {
-        VStack(spacing: 0) {
-            ToolBar(title: tool.name) {
-                if storage.state == .ready { Button("Look somewhere else") { storage.state = .idle }.buttonStyle(MainButton(primary: false)) }
+        Group {
+            switch storage.state {
+            case .idle: FolderPicker(title: "See what’s taking up space", note: "macOS may ask before it opens some folders. Files stay on this Mac, and iCloud files aren’t downloaded.") { MapScene() } start: { folder.wrappedValue = $0; storage.scan($0) }
+            case .scanning: Working(title: "Measuring", note: "\(storage.totals.files.of("file")), \(storage.totals.disk.bytes)") { storage.stop() }
+            case .failed(let why): Message(symbol: "exclamationmark.triangle", title: "That didn’t work", note: why, button: "Try Again") { storage.state = .idle }
+            case .ready: map.toolbar { ToolbarItem { Button { folder.wrappedValue = nil; storage.state = .idle } label: { Label("Look Somewhere Else", systemImage: "folder") }.help("Look somewhere else") } }
             }
-            Group {
-                switch storage.state {
-                case .idle: FolderPicker(tool: tool, title: "Where should I look?", note: "macOS may ask before it opens some folders. Files stay on this Mac, and iCloud files aren’t downloaded.") { storage.scan($0) }
-                case .scanning: Scanning(title: "Measuring", totals: storage.totals) { storage.stop() }
-                case .failed(let why): VStack(spacing: 10) { Text(why).font(Theme.Text.heading).foregroundStyle(Theme.ink); Button("Try again") { storage.state = .idle }.buttonStyle(MainButton()) }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                case .ready: map
-                }
-            }.padding([.horizontal, .bottom], Theme.Space.l)
         }
         .onAppear {
             storage.cleanup.changed = { [weak storage] in storage?.drop($0) }
-            if let folder = model.attached.first { model.attached = []; storage.scan(folder) }
+            if let given = model.attached.first { model.attached = []; folder.wrappedValue = given; storage.scan(given) } else if storage.state == .idle, let known = folder.wrappedValue { storage.scan(known) }
         }
         .modifier(Confirming(cleanup: storage.cleanup))
     }
 
     private var map: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.m) {
+        VStack(alignment: .leading, spacing: 14) {
             CleanupResult(cleanup: storage.cleanup)
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 ForEach(Array(storage.trail.enumerated()), id: \.element) { i, path in
-                    if i > 0 { Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.quiet) }
-                    Button((path as NSString).lastPathComponent) { storage.here = path; storage.chosen = nil }.buttonStyle(.plain)
-                        .font(i == storage.trail.count - 1 ? Theme.Text.strong : Theme.Text.body).foregroundStyle(Theme.ink)
+                    let last = i == storage.trail.count - 1
+                    if i > 0 { Image(systemName: "chevron.compact.right").foregroundStyle(.tertiary) }
+                    Button { storage.here = path; storage.chosen = nil } label: {
+                        HStack(spacing: 5) { Image(systemName: "folder.fill").font(.system(size: 11)).foregroundStyle(Theme.color(.files)); Text((path as NSString).lastPathComponent).fontWeight(last ? .semibold : .regular).foregroundStyle(last ? .primary : .secondary) }.contentShape(.rect)
+                    }.buttonStyle(.plain)
                 }
                 Spacer()
-                Text(nodes.reduce(0) { $0 + $1.size }.bytes).font(Theme.Text.strong).monospacedDigit().foregroundStyle(Theme.ink)
+                Text(nodes.reduce(0) { $0 + $1.size }.bytes).font(.system(size: 20, weight: .bold, design: .rounded)).monospacedDigit()
             }
             GeometryReader { space in
                 let shown = Array(nodes.prefix(40))
-                let frames = Treemap.layout(shown.map { Double($0.size) }, in: CGRect(origin: .zero, size: space.size).insetBy(dx: 6, dy: 6))
+                let frames = Treemap.layout(shown.map { Double($0.size) }, in: CGRect(origin: .zero, size: space.size).insetBy(dx: -3, dy: -3))
                 ZStack(alignment: .topLeading) {
                     ForEach(Array(shown.enumerated()), id: \.element.id) { i, node in
                         Cell(node: node, inside: (storage.children[node.path] ?? []).prefix(24).map { ($0.size, storage.tint($0)) }, size: frames[i].size, chosen: storage.chosen == node) { press(node) }
-                            .frame(width: max(0, frames[i].width - 4), height: max(0, frames[i].height - 4))
-                            .offset(x: frames[i].minX + 2, y: frames[i].minY + 2)
+                            .frame(width: max(0, frames[i].width - 6), height: max(0, frames[i].height - 6))
+                            .offset(x: frames[i].minX + 3, y: frames[i].minY + 3)
                     }
                 }
-            }.recess()
+            }
             detail
-        }
+        }.padding(20)
     }
 
     private var nodes: [StorageModel.Node] { storage.children[storage.here] ?? [] }
@@ -149,20 +147,22 @@ struct StorageView: View {
     }
 
     private var detail: some View {
-        HStack(spacing: Theme.Space.m) {
+        HStack(spacing: 12) {
             if let node = storage.chosen {
+                FileIcon(url: URL(fileURLWithPath: node.path), size: 32)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(node.name).font(Theme.Text.strong).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle)
-                    Text(about(node)).font(Theme.Text.small).foregroundStyle(Theme.quiet)
+                    Text(node.name).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
+                    Text(about(node)).font(.system(size: 11.5)).foregroundStyle(.secondary)
                 }
                 Spacer()
-                if case .rest = node.kind {} else { Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: node.path)]) }.buttonStyle(MainButton(primary: false)) }
-                if case .file(let file) = node.kind, Limits.standard.refusal(file.path) == nil { Button("Move to Trash") { storage.cleanup.ask([file]) }.buttonStyle(MainButton()) }
+                if case .rest = node.kind {} else { Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: node.path)]) } }
+                if case .file(let file) = node.kind, Limits.standard.refusal(file.path) == nil { Button("Move to Trash…") { storage.cleanup.ask([file]) } }
             } else {
-                Text(storage.noPermission > 0 ? "macOS kept \(storage.noPermission.of("folder")) private, so they aren’t counted." : "Click a folder to look inside, or a file to see what it is.").font(Theme.Text.body).foregroundStyle(Theme.quiet)
+                HStack(spacing: 14) { ForEach([("Video", ToolCategory.video), ("Pictures", .images), ("Audio", .audio), ("Documents", .docs), ("Everything else", .files)], id: \.0) { name, c in HStack(spacing: 5) { Circle().fill(Theme.color(c)).frame(width: 8, height: 8); Text(name) } } }.font(.system(size: 11.5)).foregroundStyle(.secondary)
                 Spacer()
+                Text(storage.noPermission > 0 ? "macOS kept \(storage.noPermission.of("folder")) private, so they aren’t counted." : "Click a folder to look inside.").font(.system(size: 11.5)).foregroundStyle(.secondary)
             }
-        }.frame(height: 34)
+        }.frame(height: 36)
     }
 
     private func about(_ node: StorageModel.Node) -> String {
@@ -179,20 +179,22 @@ struct StorageView: View {
     private struct Cell: View {
         let node: StorageModel.Node, inside: [(size: Int64, color: Color)], size: CGSize, chosen: Bool
         let action: () -> Void
+        @State private var over = false
         var body: some View {
+            let shape = RoundedRectangle(cornerRadius: min(10, min(size.width, size.height) / 5), style: .continuous)
             Button(action: action) {
                 ZStack(alignment: .topLeading) {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous).fill(node.kind == .folder ? Theme.raised : node.color)
+                    if isPlain { shape.fill(over ? Theme.lifted : Theme.raised) } else { shape.fill(node.color.gradient); if over { shape.fill(.white.opacity(0.12)) } }
                     if node.kind == .folder { preview }
                     if size.width > 64, size.height > 34 {
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(node.name).font(.system(size: 11.5, weight: .semibold)).lineLimit(1).truncationMode(.middle)
-                            if size.height > 48 { Text(node.size.bytes).font(.system(size: 10.5)).monospacedDigit().opacity(0.8) }
-                        }.foregroundStyle(isPlain ? Theme.ink : Color.black.opacity(0.85)).padding(7)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(node.name).font(.system(size: 12, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                            if size.height > 48 { Text(node.size.bytes).font(.system(size: 11)).monospacedDigit().opacity(0.8) }
+                        }.foregroundStyle(isPlain ? Color.primary : .white).shadow(color: .black.opacity(isPlain ? 0 : 0.25), radius: 1, y: 0.5).padding(9)
                     }
-                    RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(chosen ? Theme.ink : Theme.edge, lineWidth: chosen ? 2.5 : 1)
+                    shape.strokeBorder(chosen ? Color.primary : .clear, lineWidth: 2.5)
                 }.contentShape(.rect)
-            }.buttonStyle(.plain).help("\(node.name), \(node.size.bytes)").accessibilityLabel("\(node.name), \(node.size.bytes)")
+            }.buttonStyle(.plain).onHover { over = $0 }.help("\(node.name), \(node.size.bytes)").accessibilityLabel("\(node.name), \(node.size.bytes)")
         }
         private var isPlain: Bool { if case .rest = node.kind { true } else { node.kind == .folder } }
         /// What's inside, one level down, as unlabelled blocks of colour.
@@ -200,10 +202,10 @@ struct StorageView: View {
             Canvas { context, area in
                 // Beside the label when the block is short, below it when there's room, alone when there's no label.
                 let labelled = area.width > 64 && area.height > 34, short = area.height < 80
-                let left: Double = labelled && short ? min(110, area.width * 0.6) : 6
-                let top: Double = labelled && !short ? 38 : 6
+                let left: Double = labelled && short ? min(110, area.width * 0.6) : 8
+                let top: Double = labelled && !short ? 44 : 6
                 guard area.width - left > 14, area.height - top > 12 else { return }
-                let room = CGRect(x: left, y: top, width: area.width - left - 6, height: area.height - top - 6)
+                let room = CGRect(x: left, y: top, width: area.width - left - 8, height: area.height - top - 8)
                 for (block, frame) in zip(inside, Treemap.layout(inside.map { Double($0.size) }, in: room)) where frame.width > 3 && frame.height > 3 {
                     context.fill(Path(roundedRect: frame.insetBy(dx: 1, dy: 1), cornerRadius: 3), with: .color(block.color))
                 }

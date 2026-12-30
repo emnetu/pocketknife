@@ -164,6 +164,43 @@ private func found(_ path: String, megabytes: Int64) -> FoundFile {
         #expect(FreeUp.judge(file("/Users/a/Documents/Taxes.pdf", daysAgo: 200, now: now), now: now) == nil)
         #expect(try #require(FreeUp.judge(file("/Users/a/Pictures/old.jpg", daysAgo: 900, now: now), now: now)).score < 0.6, "old photos are never a sure thing")
     }
+    @Test func aDiskImageSomeoneMadeIsNeverASureThing() throws {
+        #expect(try #require(FreeUp.judge(file("/Users/a/Documents/Family backup.dmg", daysAgo: 400))).score < 0.6)
+    }
+
+    /// Clean Up ticks a zip only when every file in it is beside it, byte for byte.
+    @Test func aZipIsSafeOnlyWhenEverythingInItIsStillThere() throws {
+        let files = FileManager.default, root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? files.removeItem(at: root) }
+        func write(_ words: String, _ path: String) throws { let url = root.appendingPathComponent(path); try files.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true); try Data(words.utf8).write(to: url) }
+        func zip(_ folder: String, _ name: String, parent: Bool) throws -> String {
+            let out = root.appendingPathComponent(name).path, run = Process(); run.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+            run.arguments = ["-c", "-k"] + (parent ? ["--keepParent"] : []) + [root.appendingPathComponent(folder).path, out]; try run.run(); run.waitUntilExit(); #expect(run.terminationStatus == 0); return out
+        }
+        let judged = { (path: String) in FreeUp.judge(file(path, daysAgo: 60))?.score ?? 0 }
+        try write("one", "Photos/a.txt"); try write("two", "Photos/In here/Åse.txt"); try write("", "Photos/empty.txt")
+        for (name, parent) in [("Photos.zip", true), ("Same.zip", true)] { let path = try zip("Photos", name, parent: parent); #expect(Unpacked.isBeside(path), "\(name)"); #expect(judged(path) > 0.8) }
+        // Several things at the top go in a folder named after the zip, not loose beside it.
+        let loose = try zip("Photos", "Loose.zip", parent: false); #expect(!Unpacked.isBeside(loose))
+        try files.copyItem(at: root.appendingPathComponent("Photos"), to: root.appendingPathComponent("Loose")); #expect(Unpacked.isBeside(loose))
+        let path = root.appendingPathComponent("Photos.zip").path
+        #expect(!Unpacked.isBeside(path, most: 5), "too much to read through is not proven")
+        // Changed since, at the same length.
+        try write("eno", "Photos/a.txt"); #expect(!Unpacked.isBeside(path)); #expect(judged(path) < 0.6)
+        try write("one", "Photos/a.txt"); #expect(Unpacked.isBeside(path))
+        // Half unpacked: the folder is there, with one file in it.
+        try files.removeItem(at: root.appendingPathComponent("Photos/In here")); #expect(!Unpacked.isBeside(path)); #expect(judged(path) < 0.6)
+        // An unrelated folder of the same name.
+        try files.removeItem(at: root.appendingPathComponent("Photos")); try write("mine", "Photos/other.txt"); #expect(!Unpacked.isBeside(path))
+        // A big companion file may be the real contents, so it isn't waved through.
+        try write("x", "Fonts/Old font"); try write(String(repeating: "f", count: 9_000), "Fonts/._Old font"); let fonts = root.appendingPathComponent("Fonts.zip"), plain = Process()
+        plain.executableURL = URL(fileURLWithPath: "/usr/bin/zip"); plain.currentDirectoryURL = root; plain.arguments = ["-q", "-r", fonts.path, "Fonts"]; try plain.run(); plain.waitUntilExit()
+        #expect(try Data(contentsOf: fonts).range(of: Data("Fonts/._Old font".utf8)) != nil); #expect(!Unpacked.isBeside(fonts.path))
+        // Damaged, cut short, or not a zip at all.
+        let whole = try Data(contentsOf: URL(fileURLWithPath: path))
+        for (i, bad) in [Data(), Data("not a zip".utf8), whole.dropLast(30), whole.prefix(40)].enumerated() { let url = root.appendingPathComponent("Bad \(i).zip"); try Data(bad).write(to: url); #expect(Unpacked.entries(of: url.path) == nil && !Unpacked.isBeside(url.path)) }
+        #expect(!Unpacked.isBeside(root.appendingPathComponent("Photos.7z").path))
+    }
     @Test func candidatesOutsideTheLimitsAreDropped() {
         #expect(FreeUp.candidates([file("/System/Library/x.dmg", daysAgo: 900)]).isEmpty)
     }

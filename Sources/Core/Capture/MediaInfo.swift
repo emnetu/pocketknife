@@ -57,7 +57,7 @@ public enum MediaInfo {
         var rows = [TextResult("Kind", file.pathExtension.lowercased() == "jpg" ? "JPEG" : file.pathExtension.uppercased()), TextResult("Dimensions", "\(turned ? h : w) × \(turned ? w : h), \((Double(w * h) / 1_000_000).formatted(.number.precision(.fractionLength(0...1)))) megapixels")]
         if CGImageSourceGetCount(source) > 1 { rows.append(TextResult("Pictures inside", "\(CGImageSourceGetCount(source))")) }
         if let dpi = info[kCGImagePropertyDPIWidth] as? Double { rows.append(TextResult("Resolution", "\(Int(dpi.rounded())) dots per inch")) }
-        if let color = info[kCGImagePropertyProfileName] as? String { rows.append(TextResult("Colours", color)) }
+        if let color = info[kCGImagePropertyProfileName] as? String { rows.append(TextResult("Colors", color)) }
         if let clear = info[kCGImagePropertyHasAlpha] as? Bool, clear { rows.append(TextResult("See-through", "Yes")) }
         let maker = camera[kCGImagePropertyTIFFMake] as? String, model = camera[kCGImagePropertyTIFFModel] as? String
         if let model { rows.append(TextResult("Camera", maker.map { model.hasPrefix($0) ? model : "\($0) \(model)" } ?? model)) }

@@ -36,6 +36,9 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
             if next is NSSecureTextField || (next.accessibilitySubrole?() as NSAccessibility.Subrole??)??.rawValue == "AXSecureTextField" { said.append("Password field"); continue }
             for text in ["accessibilityLabel", "accessibilityTitle", "accessibilityValue"].compactMap({ read(next, $0) }) where !text.isEmpty { said.append(text) }
             left += ((next.accessibilityChildren?() ?? nil) ?? []).map { $0 as AnyObject }
+            // A list hands its rows over only to something really listening, so they're read from the table itself.
+            if let list = next as? NSTableView { list.enumerateAvailableRowViews { row, _ in left.append(row) } }
+            if let row = next as? NSTableRowView { left += row.subviews }
         }
         return said
     }
@@ -82,7 +85,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
 
     private static func mac(_ window: NSWindow, _ root: URL, _ pictures: URL?) async {
         // Each screen opens and says what it should. Nothing here changes a setting of this Mac.
-        let shows = ["battery-health": "Charge cycles", "network-speed": "Apple's servers", "disk-speed": "1 GB file", "keep-awake": "Keep the screen on too", "eject-disks": "ejected", "wifi-qr": "Get the saved one", "clipboard-history": "Remember what I copy", "uninstall-app": "Choose an app", "presentation-mode": "Presenting", "clean-keyboard": "Turn the keyboard off",
+        let shows = ["battery-health": "Charge cycles", "network-speed": "Apple's servers", "disk-speed": "1 GB file", "keep-awake": "Keep the screen on too", "eject-disks": "ejected", "wifi-qr": "Get the Saved One", "clipboard-history": "Remember what I copy", "uninstall-app": "Choose an app", "presentation-mode": "Presenting", "clean-keyboard": "Turn the Keyboard Off",
                      "dead-pixels": "Fills the screen", "startup-items": "Programs that start", "damaged-app": "marks apps from the internet", "reset-permissions": "asks again", "hidden-settings": "Show hidden files", "display-control": "Every size", "mouse-fixes": "The trackpad keeps"]
         let only = ProcessInfo.processInfo.environment["PK_ONLY"]
         for tool in Tools.ready where tool.engine == .mac && (only == nil || tool.id == only) {
@@ -93,8 +96,8 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         }
         guard only == nil else { return }
         let mac = MacModel.shared
-        await open(window, "keep-awake"); await press(window, "Keep awake")
-        let awake = await sees(window, "Awake until"); check(awake && mac.isAwake, "Keep Awake starts"); await press(window, "Turn off"); check(!mac.isAwake, "Keep Awake ends")
+        await open(window, "keep-awake"); await press(window, "Keep Awake")
+        let awake = await sees(window, "Awake until"); check(awake && mac.isAwake, "Keep Awake starts"); await press(window, "Turn Off"); check(!mac.isAwake, "Keep Awake ends")
         await open(window, "disk-speed"); await press(window, "Start")
         let measured = await sees(window, "MB/s", seconds: 40); check(measured, "Disk Speed Test finishes: \(words(window).filter { $0.contains("MB/s") })"); photo(window, "disk-speed-done", pictures)
         // Over in an instant: this Mac's real screen is covered while it runs.
@@ -113,7 +116,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         let told = await sees(window, "Nobody has signed this app"); check(told, "Fix “App Is Damaged” explains"); photo(window, "damaged-app-held", pictures)
         await press(window, "Let “Harbour” through")
         let asked = await waitFor { window.attachedSheet != nil }; check(asked && getxattr(app.path, "com.apple.quarantine", nil, 0, 0, 0) > 0, "It asks before changing anything")
-        if let sheet = window.attachedSheet { await press(sheet, "Let it through") }
+        if let sheet = window.attachedSheet { await press(sheet, "Let It Through") }
         let through = await waitFor { getxattr(app.path, "com.apple.quarantine", nil, 0, 0, 0) < 0 }; check(through, "Then lets this one app through")
         await open(window, "uninstall-app", [app])
         let listed = await sees(window, "com.example.harbour.plist"); check(listed, "Uninstall App lists the app and its files"); photo(window, "uninstall-app-list", pictures)
@@ -145,12 +148,17 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
     /// A real press, drag and release, given to this window alone.
     private static func drag(_ window: NSWindow, _ from: CGPoint, _ to: CGPoint) async {
         func send(_ type: NSEvent.EventType, _ at: CGPoint) { if let e = NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { window.sendEvent(e) } }
+        // The split view holds a view of its own that refuses a first press while the app is behind others, as this one always is.
+        if let hit = window.contentView?.superview?.hitTest(from) {
+            let yes: @convention(block) (AnyObject, NSEvent?) -> Bool = { _, _ in true }
+            class_replaceMethod(Swift.type(of: hit), #selector(NSView.acceptsFirstMouse(for:)), imp_implementationWithBlock(yes), "c@:@")
+        }
         send(.leftMouseDown, from); try? await Task.sleep(for: .milliseconds(30))
         for i in 1...6 { let t = Double(i) / 6; send(.leftMouseDragged, CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t)); try? await Task.sleep(for: .milliseconds(16)) }
         send(.leftMouseUp, to); try? await Task.sleep(for: .milliseconds(80))
     }
     /// Presses Save and waits for the file.
-    private static func saved(_ window: NSWindow, _ id: String, _ button: String = "Save a copy") async -> URL? {
+    private static func saved(_ window: NSWindow, _ id: String, _ button: String = "Save a Copy") async -> URL? {
         let before = Set(AppModel.shared.queue.jobs.map(\.id))
         await press(window, button)
         var job: Job? { AppModel.shared.queue.jobs.first { $0.tool.id == id && !before.contains($0.id) } }
@@ -200,8 +208,8 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         }
         if wants("redact") { await open(window, "redact", [paper]) }
         if wants("redact"), await place(window, "Page 1") != nil {
-            await press(window, "Find emails, phones and cards"); let none = await sees(window, "Nothing like that"); check(none, "Redact: says when nothing was found")
-            await press(window, "Next page")
+            await press(window, "Find Emails, Phones and Cards"); let none = await sees(window, "Nothing like that"); check(none, "Redact: says when nothing was found")
+            await press(window, "Next Page")
             if let r = await place(window, "Page 2") {
                 // Over the second line, by hand.
                 await drag(window, .init(x: r.minX + r.width * 0.1, y: r.minY + r.height * 0.85), .init(x: r.minX + r.width * 0.6, y: r.minY + r.height * 0.79)); photo(window, "redact", pictures)
@@ -211,13 +219,13 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         if wants("organize-pdf") { await open(window, "organize-pdf", [paper]) }
         if wants("organize-pdf"), let r = await place(window, "Page 2, was page 2") {
             await drag(window, .init(x: r.midX, y: r.midY), .init(x: r.midX, y: r.midY)); let chosen = await sees(window, "1 of 3 chosen"); check(chosen, "Organize PDF: a click chooses a page")
-            await press(window, "Turn right"); await press(window, "Move earlier"); photo(window, "organize-pdf", pictures)
+            await press(window, "Turn Right"); await press(window, "Move Earlier"); photo(window, "organize-pdf", pictures)
             if let out = await saved(window, "organize-pdf"), let d = PDFDocument(url: out) { check(d.pageCount == 3 && d.page(at: 0)?.string?.contains("Seagull99") == true && d.page(at: 0)?.rotation == 90, "Organize PDF: the page moved and turned") }
-            if let out = await saved(window, "organize-pdf", "Save chosen as a new PDF") { check(PDFDocument(url: out)?.pageCount == 1, "Organize PDF: one page on its own") }
+            if let out = await saved(window, "organize-pdf", "Save Chosen as a New PDF") { check(PDFDocument(url: out)?.pageCount == 1, "Organize PDF: one page on its own") }
         }
         if wants("fill-sign") { await open(window, "fill-sign", [paper]) }
         if wants("fill-sign"), await place(window, "Page 1") != nil {
-            await press(window, "Next page")
+            await press(window, "Next Page")
             if let r = await place(window, "tenant") {
                 // A click in a text field waits for a real mouse to let go, so this puts the cursor there directly.
                 var left = window.contentView.map { [$0] } ?? [], field: NSTextField?
@@ -267,11 +275,11 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
             await open(window, tool.id, tool.id == "media-info" ? [clip] : [])
             switch tool.id {
             case "screenshot":
-                await press(window, "Take screenshot"); let ok = await sees(window, "Show in Finder"); check(ok && made("Screenshot 20") != nil && board.data(forType: .png) != nil, "Screenshot: saved and copied")
-                await press(window, "Mark up"); let next = await sees(window, "Save a copy"); check(next, "Screenshot: opens in Mark Up"); await open(window, tool.id)
-            case "capture-text": await press(window, "Choose part of the screen"); let ok = await sees(window, "Harbour opens at nine", seconds: 15); check(ok && board.string(forType: .string) == "Harbour opens at nine", "Capture Text: read and copied")
+                await press(window, "Take Screenshot"); let ok = await sees(window, "Show in Finder"); check(ok && made("Screenshot 20") != nil && board.data(forType: .png) != nil, "Screenshot: saved and copied")
+                await press(window, "Mark Up"); let next = await sees(window, "Save a Copy"); check(next, "Screenshot: opens in Mark Up"); await open(window, tool.id)
+            case "capture-text": await press(window, "Choose Part of the Screen"); let ok = await sees(window, "Harbour opens at nine", seconds: 15); check(ok && board.string(forType: .string) == "Harbour opens at nine", "Capture Text: read and copied")
             case "coordinate-picker":
-                await press(window, "Point at the screen")
+                await press(window, "Point at the Screen")
                 if let glass = SpotPicker.shared.first, let view = glass.contentView {
                     func mouse(_ type: NSEvent.EventType, _ p: CGPoint) -> NSEvent { NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: 0, windowNumber: glass.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)! }
                     let top = view.bounds.height
@@ -282,7 +290,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
                 type(window, "http://localhost:\(port)/"); await press(window, "Save as PDF"); let ok = await sees(window, "Harbour news.pdf", seconds: 20); check(ok && made("Harbour news").flatMap { PDFDocument(url: $0)?.string }?.contains("Open at nine") == true, "Web Page to PDF: saved\(ok ? "" : ": \(self.words(window).prefix(8))")")
             case "download-video": type(window, "http://localhost:\(port)/Trip.mp4"); await press(window, "Download"); let ok = await sees(window, "Show in Finder", seconds: 25); check(ok && made("Trip") != nil, "Download Video: \(ok ? "saved" : "\(self.words(window).prefix(10))")")
             case "media-info": let ok = await sees(window, "H.264, 320 × 180"); check(ok, "Media Info: says what's inside")
-            default: let ok = await sees(window, tool.id == "record-audio" ? "Start recording" : "Pick a colour"); check(ok, "\(tool.name): opens. Using it needs a person")
+            default: let ok = await sees(window, tool.id == "record-audio" ? "Start Recording" : "Pick a Color"); check(ok, "\(tool.name): opens. Using it needs a person")
             }
             photo(window, tool.id, pictures)
         }
@@ -305,8 +313,10 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
             await press(window, "Undo"); let back = await sees(window, "put back"); check(back && there() == before, "Batch Rename: Undo puts the names back")
             if Writer.macProblem == nil {
                 let scan = root.appendingPathComponent("Scan 14.txt"); try? Data("Lease agreement between Åse Reed and Harbour Homes, starting June 2027. The rent is 9,400 kronor a month.".utf8).write(to: scan)
-                await open(window, "batch-rename", [scan]); await press(window, "Suggest names"); let ok = await sees(window, "Names from the words inside", seconds: 25)
-                check(ok && words(window).contains { $0.contains("Lease") && $0.contains(".txt") }, "Batch Rename: a name from inside. \(words(window).first { $0.contains("Scan 14.txt") } ?? "")"); photo(window, "batch-rename-ideas", pictures)
+                await open(window, "batch-rename", [scan]); await press(window, "Suggest Names"); let ok = await sees(window, "Names from the words inside", seconds: 25)
+                let new = await sees(window, ", Lease ")
+                // The list is worked out again after the names arrive, so it's waited for on its own.
+                let said = words(window), right = ok && new && said.contains { $0.contains("Lease") && $0.contains(".txt") }; check(right, "Batch Rename: a name from inside. \(said.first { $0.contains("Scan 14.txt") } ?? "")" + (right ? "" : ". On screen: \(said.prefix(40))")); photo(window, "batch-rename-ideas", pictures)
             }
         }
         if only != "batch-rename" {
@@ -347,7 +357,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         check(model.search("uuid").map(\.id) == ["uuid-generator"], "Developer: search finds a tab by name")
         if let box = editors(window).first { window.makeFirstResponder(box); box.insertText("{\"kept\":1}", replacementRange: NSRange(location: 0, length: 0)) }
         let typed = await sees(window, "\"kept\": 1"); photo(window, "developer", pictures)
-        await press(window, "UUID Generator"); let moved = await sees(window, "Make another")
+        await press(window, "UUID Generator"); let moved = await sees(window, "Make Another")
         await press(window, "JSON Formatter"); let back = await sees(window, "\"kept\": 1")
         check(typed && moved && back, "Developer: changing tabs keeps what was typed. \(typed) \(moved) \(back)")
         model.openTool = nil; try? await Task.sleep(for: .milliseconds(200))
@@ -369,8 +379,8 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         tips.folders = (down, desk); model.attached = []; model.openTool = nil
         var opened: Tool?; model.showTool = { opened = $0 }
         window.contentView = CheckHost(rootView: AnyView(PanelView(queue: model.queue, open: { _ in }).environmentObject(model))); window.orderBack(nil)
-        let asks = await sees(window, "No thanks"); check(asks && tips.shown.isEmpty, "Suggestions: asks first, and does nothing until then")
-        await press(window, "Turn on"); let said = await sees(window, "45 loose files in Downloads", seconds: 20); check(said, "Suggestions: says what it found"); photo(window, "suggestions", pictures)
+        let asks = await sees(window, "No Thanks"); check(asks && tips.shown.isEmpty, "Suggestions: asks first, and does nothing until then")
+        await press(window, "Turn On"); let said = await sees(window, "45 loose files in Downloads", seconds: 20); check(said, "Suggestions: says what it found"); photo(window, "suggestions", pictures)
         check(!tips.notifies, "Suggestions: no notifications unless asked for")
         if let first = tips.shown.first { tips.open(first, in: model); check(opened?.id == "organize-downloads" && model.attached == [down], "Suggestions: opens the right tool on that folder"); tips.hide(first); check(tips.shown.isEmpty, "Suggestions: hidden when asked") }
         model.attached = []
@@ -389,19 +399,19 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
             if ["summarize", "ask-document"].contains(tool.id), let why = Writer.macProblem { let said = await sees(window, why); check(said, "\(tool.name): says why it can't run here"); continue }
             switch tool.id {
             case "summarize":
-                await press(window, tool.verb); let ok = await sees(window, "Written by a model", seconds: 25); check(ok && self.words(window).contains { $0.contains("9,400") }, "Summarize: a summary with the rent in it")
-                await press(window, "Save as text"); _ = await sees(window, "Show in Finder"); check(fresh("Lease summary") != nil, "Summarize: saved as text")
+                await press(window, tool.verb); let ok = await sees(window, "Written by a model", seconds: 25); let rent = await sees(window, "9,400", seconds: 3); if !rent { print("     it said:", self.words(window).joined(separator: " | ").prefix(900)) }; check(ok && rent, "Summarize: a summary with the rent in it")
+                await press(window, "Save as Text"); _ = await sees(window, "Show in Finder"); check(fresh("Lease summary") != nil, "Summarize: saved as text")
             case "ask-document":
                 var left = window.contentView.map { [$0] } ?? [], field: NSTextField?
                 while let view = left.popLast() { if let f = view as? NSTextField, f.isEditable { field = f }; left += view.subviews }
                 if let field, window.makeFirstResponder(field), let typed = window.firstResponder as? NSTextView { typed.insertText("When does the lease end?", replacementRange: typed.selectedRange()) } else { check(false, "Ask a Document: no box for the question") }
-                await press(window, tool.verb); let ok = await sees(window, "From the text", seconds: 25); check(ok && self.words(window).contains { $0.contains("2027") }, "Ask a Document: an answer and where it came from")
+                await press(window, tool.verb); let ok = await sees(window, "From the text", seconds: 25); let said = self.words(window), right = ok && said.contains { $0.contains("2027") }; check(right, "Ask a Document: an answer and where it came from" + (right ? "" : ". On screen: \(said.prefix(40))"))
             case "translate":
                 await press(window, tool.verb); let ok = await sees(window, "Åse", seconds: 25), said = self.words(window); check(ok && said.contains { $0.contains("2027") && !$0.contains("The lease") }, "Translate: \(said.first { $0.contains("Åse") }?.prefix(90) ?? self.words(window).suffix(8).joined(separator: "|").prefix(300))")
-                await press(window, "Save as text"); _ = await sees(window, "Show in Finder"); check(fresh("Lease in") != nil, "Translate: saved as text")
+                await press(window, "Save as Text"); _ = await sees(window, "Show in Finder"); check(fresh("Lease in") != nil, "Translate: saved as text")
             default:
                 // Saved, not played: this shouldn't make a sound.
-                await press(window, "Save as sound"); _ = await sees(window, "Show in Finder", seconds: 25)
+                await press(window, "Save as Sound"); _ = await sees(window, "Show in Finder", seconds: 25)
                 let long = if let sound = fresh("Lease.m4a") { (try? await AVURLAsset(url: sound).load(.duration).seconds) ?? 0 } else { 0.0 }
                 check(long > 4, "\(tool.name): \(long) s of speech saved")
             }

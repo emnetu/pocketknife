@@ -29,6 +29,11 @@ public final class Job: ObservableObject, Identifiable {
 public final class JobQueue: ObservableObject {
     @Published public private(set) var jobs: [Job] = []
     public var onFinish: ((Job) -> Void)?
+    public var onUndo: ((Job) -> Void)?
+    #if DEBUG
+    /// Seconds each job takes at the least, so a picture can be taken of one under way.
+    public static var pace = 0.0
+    #endif
     private let limit: Int
 
     public init(limit: Int = 2) { self.limit = limit }
@@ -58,6 +63,7 @@ public final class JobQueue: ObservableObject {
         guard job.state == .done else { return }
         for output in job.outputs { try output.trash() }
         job.state = .undone
+        onUndo?(job)
     }
 
     public func clearFinished() { jobs.removeAll { !$0.isActive } }
@@ -85,6 +91,9 @@ public final class JobQueue: ObservableObject {
             let work = Work(inputs: job.inputs, settings: job.settings, workspace: space) { value in
                 Task { @MainActor in if job.state == .running { job.progress = max(job.progress, value) } }
             }
+            #if DEBUG
+            if pace > 0 { for step in 1...24 { job.progress = Double(step) / 26; try await Task.sleep(for: .seconds(pace / 24)) } }
+            #endif
             let made = try await engine.run(work)
             try Task.checkCancellation()
             var outputs: [Output] = []

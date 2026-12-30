@@ -48,6 +48,11 @@ final class FloatingPanel: NSPanel {
             exit(0)
         }
         #if DEBUG
+        if let at = CommandLine.arguments.firstIndex(of: "--find") {
+            for phrase in CommandLine.arguments.dropFirst(at + 1) { print(phrase, "→", Finding.missing(phrase).map { "(no tool for \($0.wanted); nearest \($0.nearest.map(\.id)))" } ?? Finding.hits(phrase).prefix(6).map { $0.tool.id + ($0.settings["format"]?.text.map { " [\($0)]" } ?? "") }.joined(separator: ", ")) }
+            exit(0)
+        }
+        if let i = CommandLine.arguments.firstIndex(of: "--shots") { let a = CommandLine.arguments; Task { await Shots.run(to: URL(fileURLWithPath: a[i + 1]), only: a.count > i + 2 ? a[i + 2] : ""); exit(0) }; return }
         if CommandLine.arguments.contains("--self-check") { Task { let code = await SelfCheck.run(); fflush(stdout); exit(code) }; return }
         #endif
         SuggestionModel.shared.start()
@@ -76,7 +81,8 @@ final class FloatingPanel: NSPanel {
             item.button?.title = time.map { " " + $0 } ?? ""
             item.button?.setAccessibilityLabel(time.map { "Stop recording, \($0)" } ?? AppInfo.name)
         }
-        model.queue.onFinish = { [weak self] job in self?.finished(job) }
+        model.queue.onFinish = { [weak self] job in History.shared.add(job); self?.finished(job) }
+        model.queue.onUndo = { History.shared.forget($0.id) }
         #if DEBUG
         // Runs a Finder request without Finder: --perform ACTION FILE...
         if let i = CommandLine.arguments.firstIndex(of: "--perform"), CommandLine.arguments.count > i + 2 {
@@ -93,18 +99,7 @@ final class FloatingPanel: NSPanel {
     func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool { showWindow(nil); return false }
     func applicationDidBecomeActive(_ notification: Notification) { model.checkFinder() }
 
-    static var menuIcon: NSImage {
-        let image = NSImage(size: .init(width: 18, height: 18), flipped: true) { _ in
-            let shape = Cutout.of("knife")
-            guard let context = NSGraphicsContext.current?.cgContext else { return false }
-            context.scaleBy(x: 0.18, y: 0.18)
-            context.addPath(shape.cut.subtracting(shape.ridge).cgPath)
-            context.fillPath()
-            return true
-        }
-        image.isTemplate = true
-        return image
-    }
+    static var menuIcon: NSImage { AppIcon.menu }
 
     // MARK: Panel
 
@@ -114,7 +109,7 @@ final class FloatingPanel: NSPanel {
         host.sizingOptions = .preferredContentSize
         let panel = FloatingPanel(contentViewController: host)
         panel.styleMask = [.borderless, .nonactivatingPanel]
-        panel.level = .popUpMenu
+        panel.hidesOnDeactivate = false; panel.level = .popUpMenu
         panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.animationBehavior = .utilityWindow
@@ -147,15 +142,23 @@ final class FloatingPanel: NSPanel {
 
     // MARK: Window
 
+    #if DEBUG
+    /// A window off screen that checks use, so they never take the keyboard from someone at work.
+    var aside: NSWindow? { didSet { window = aside } }
+    #endif
+
     func showWindow(_ tool: Tool?) {
         model.openTool = tool
+        #if DEBUG
+        if let aside { aside.orderFrontRegardless(); return }
+        #endif
         if window == nil {
-            let made = NSWindow(contentRect: .init(x: 0, y: 0, width: 900, height: 620), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-            made.titlebarAppearsTransparent = true; made.titleVisibility = .hidden; made.title = AppInfo.name
+            let made = NSWindow(contentRect: .init(x: 0, y: 0, width: 1060, height: 720), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+            made.title = AppInfo.name; made.toolbarStyle = .unified; made.titlebarAppearsTransparent = true
             made.isReleasedWhenClosed = false; made.delegate = self
-            let host = NSHostingView(rootView: WindowView().ignoresSafeArea().environmentObject(model))
+            let host = NSHostingView(rootView: WindowView().environmentObject(model))
             // Long text would otherwise stretch the window to fit it.
-            host.sizingOptions = []; made.contentMinSize = .init(width: 780, height: 520)
+            host.sizingOptions = []; host.sceneBridgingOptions = [.toolbars, .title]; made.contentMinSize = .init(width: 860, height: 560)
             made.contentView = host
             made.center(); made.setFrameAutosaveName("Main")
             window = made

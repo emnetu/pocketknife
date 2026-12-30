@@ -68,16 +68,20 @@ struct SuggestionsView: View {
     @ObservedObject private var tips = SuggestionModel.shared
     @EnvironmentObject var model: AppModel
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             if !tips.asked {
-                Text("Want a quiet word here when Downloads or the Desktop fill up? \(AppInfo.name) looks every few hours, on this Mac only.").font(Theme.Text.small).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
-                HStack { Button("Turn on") { tips.turn(on: true) }; Button("No thanks") { tips.turn(on: false) } }.controlSize(.small)
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("\(AppInfo.name) can say so here when Downloads or the Desktop fill up. It looks every few hours, and nothing leaves this Mac.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    HStack { Button("Turn On") { tips.turn(on: true) }; Button("No Thanks") { tips.turn(on: false) } }.controlSize(.small)
+                }.padding(.horizontal, 4).frame(maxWidth: .infinity, alignment: .leading)
             }
             ForEach(tips.shown) { one in
-                HStack {
-                    Button { tips.open(one, in: model) } label: { Text(one.text).font(Theme.Text.body).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }.buttonStyle(.plain)
-                    Button { tips.hide(one) } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)) }.buttonStyle(.plain).foregroundStyle(Theme.quiet).help("Hide for a month").accessibilityLabel("Hide \(one.text)")
-                }.padding(10).card()
+                HStack(spacing: 10) {
+                    Button { tips.open(one, in: model) } label: {
+                        HStack(spacing: 10) { ToolIcon(id: one.tool, category: .files, size: 28); Text(one.text).font(.system(size: 13, weight: .medium)).lineLimit(2).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading) }.contentShape(.rect)
+                    }.buttonStyle(.plain).accessibilityLabel(one.text)
+                    Button { tips.hide(one) } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).frame(width: 20, height: 20).contentShape(.rect) }.buttonStyle(.plain).foregroundStyle(.tertiary).help("Hide for a month").accessibilityLabel("Hide \(one.text)")
+                }.padding(.horizontal, 12).padding(.vertical, 10).card()
             }
         }.onAppear { tips.lookIfDue() }.onReceive(NotificationCenter.default.publisher(for: .panelOpened)) { _ in tips.lookIfDue() }
     }

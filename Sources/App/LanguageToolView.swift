@@ -48,19 +48,14 @@ struct LanguageToolView: View {
     private var voices: [Speak.Voice] { Speak.voices(spoken) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.l) {
-            Button { model.openTool = nil } label: { Label("All tools", systemImage: "chevron.left") }.keyboardShortcut(.cancelAction)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(tool.name).font(Theme.Text.title)
-                Text(tool.summary).font(Theme.Text.body).foregroundStyle(Theme.quiet)
-            }
-            Notice()
-            HStack(alignment: .top, spacing: Theme.Space.l) {
-                VStack(alignment: .leading, spacing: Theme.Space.m) { input; options; buttons }.frame(maxWidth: .infinity, alignment: .topLeading)
-                ScrollView { result.frame(maxWidth: .infinity, alignment: .topLeading) }.frame(maxWidth: .infinity)
-            }
+        Panes(tool: tool) { input; Rows { options; buttons } } right: {
+            if answer.isEmpty, saved == nil, problem == nil, progress == nil {
+                VStack(spacing: 12) {
+                    ToolScene(tool: tool).frame(width: 190, height: 118).clipShape(.rect(cornerRadius: 14, style: .continuous))
+                    Text(tool.summary).foregroundStyle(.secondary)
+                }.frame(maxWidth: .infinity, maxHeight: .infinity).background { RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.well) }
+            } else { ScrollView { result.padding(2) }.scrollBounceBehavior(.basedOnSize).padding(-2) }
         }
-        .padding(Theme.Space.l).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onAppear { if let first = model.attached.first { open(first); model.attached = [] } }
         .onDisappear { work?.cancel(); speaker.stop() }
         .onDrop(of: [.fileURL], isTargeted: $targeted) { load($0) { if let first = $0.first { open(first) } } }
@@ -80,55 +75,44 @@ struct LanguageToolView: View {
     private struct Heard: Equatable { let text: String, file: URL? }
 
     private var input: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("Text or a file").font(Theme.Text.small).foregroundStyle(Theme.quiet)
-                Spacer()
-                Button("Choose a file") { if let first = chooseFiles(for: tool).first { open(first) } }
-                Button("Paste") { if let words = NSPasteboard.general.string(forType: .string) { file = nil; text = words } }
-            }
-            if let file {
-                HStack { FileIcon(url: file); Text(file.lastPathComponent).lineLimit(1).truncationMode(.middle); Spacer(); Button("Remove") { self.file = nil } }.padding(10).card()
-            } else {
-                TextEditor(text: $text).font(Theme.Text.body).scrollContentBackground(.hidden)
-                    .overlay(alignment: .topLeading) { if text.isEmpty { Text("Type, paste or drop a file").foregroundStyle(Theme.quiet).padding(.leading, 5).allowsHitTesting(false) } }
-                    .padding(8).frame(minHeight: 120, maxHeight: .infinity).recess(active: targeted).accessibilityLabel("Text or a file")
-            }
+        WordBox(title: "Text or a file", hint: "Type, paste or drop a file", text: $text, active: targeted, file: file, clear: { file = nil }) {
+            Button("Choose a File") { if let first = chooseFiles(for: tool).first { open(first) } }
+            Button("Paste") { if let words = Board.current.string(forType: .string) { file = nil; text = words } }
         }
     }
 
     @ViewBuilder private var options: some View {
         switch tool.id {
         case "summarize":
-            Picker("Length", selection: $length) { Text("One line").tag(Summary.Length.line); Text("Short").tag(Summary.Length.short); Text("Main points").tag(Summary.Length.full) }.pickerStyle(.segmented)
+            Pick("Length", selection: $length) { Text("One line").tag(Summary.Length.line); Text("Short").tag(Summary.Length.short); Text("Main points").tag(Summary.Length.full) }.pickerStyle(.segmented)
             reader
         case "ask-document":
-            TextField("Your question", text: $question).textFieldStyle(.roundedBorder).onSubmit { if ready { start() } }
+            TextField("Your question", text: $question).textFieldStyle(.plain).font(.system(size: 15)).onSubmit { if ready { start() } }
             reader
         case "translate":
-            Picker("Into", selection: $language) { ForEach(languages, id: \.minimalIdentifier) { Text(name($0)).tag($0.minimalIdentifier) } }
+            Pick("Into", selection: $language) { ForEach(languages, id: \.minimalIdentifier) { Text(name($0)).tag($0.minimalIdentifier) } }
         default:
             Picker("Voice", selection: $voice) { Text("Best for this text").tag(""); ForEach(voices) { Text("\($0.name), \(Locale.current.localizedString(forIdentifier: $0.language) ?? $0.language)").tag($0.id) } }
             Slider(value: $speed, in: 0.6...1.6) { Text("Speed") }
-            Picker("Save as", selection: $format) { Text("M4A").tag(Format.m4a); Text("MP3").tag(Format.mp3) }.pickerStyle(.segmented)
+            Pick("Save as", selection: $format) { Text("M4A").tag(Format.m4a); Text("MP3").tag(Format.mp3) }.pickerStyle(.segmented)
         }
     }
 
     @ViewBuilder private var reader: some View {
         if let provider = ai.provider {
-            Picker("Read by", selection: $online) { Text("This Mac").tag(false); Text(provider.name).tag(true) }.pickerStyle(.segmented)
-            Text(online ? "This sends the words of your text or file to \(provider.name)." : "Nothing leaves your Mac.").font(Theme.Text.small).foregroundStyle(online ? Theme.alert : Theme.quiet).fixedSize(horizontal: false, vertical: true)
-        } else { Text("Read by Apple's model. Nothing leaves your Mac.").font(Theme.Text.small).foregroundStyle(Theme.quiet) }
-        if let blocked { Text(blocked).font(Theme.Text.small).foregroundStyle(Theme.alert).fixedSize(horizontal: false, vertical: true) }
+            Pick("Read by", selection: $online) { Text("This Mac").tag(false); Text(provider.name).tag(true) }.pickerStyle(.segmented)
+            Text(online ? "This sends the words of your text or file to \(provider.name)." : "Nothing leaves your Mac.").font(.system(size: 12)).foregroundStyle(online ? Theme.alert : Theme.quiet).fixedSize(horizontal: false, vertical: true).isNote()
+        } else { Hint("Read by Apple's model. Nothing leaves your Mac.") }
+        if let blocked { ProblemText(text: blocked) }
     }
 
-    private var buttons: some View {
-        HStack {
+    @ViewBuilder private var buttons: some View {
+        Group {
             if tool.id == "text-to-speech" {
-                Button(speaker.speaking ? "Stop" : "Listen") { speaker.speaking ? speaker.stop() : start() }.buttonStyle(MainButton()).disabled(!ready)
-                Button("Save as sound") { save() }.buttonStyle(MainButton(primary: false)).disabled(!ready || progress != nil)
-            } else if progress != nil { Button("Stop") { work?.cancel(); translating = nil; progress = nil }.buttonStyle(MainButton(primary: false)) }
-            else { Button(tool.verb, action: start).buttonStyle(MainButton()).keyboardShortcut(.defaultAction).disabled(!ready) }
+                Button(speaker.speaking ? "Stop" : "Listen") { speaker.speaking ? speaker.stop() : start() }.main().disabled(!ready)
+                Button("Save as Sound") { save() }.main(false).disabled(!ready || progress != nil)
+            } else if progress != nil { Button("Stop") { work?.cancel(); translating = nil; progress = nil }.main(false) }
+            else { Button(tool.verb, action: start).main().keyboardShortcut(.defaultAction).disabled(!ready) }
         }
     }
 
@@ -138,7 +122,7 @@ struct LanguageToolView: View {
             if let problem { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.alert).fixedSize(horizontal: false, vertical: true) }
             if !answer.isEmpty {
                 TextResultView(result: TextResult(tool.id == "ask-document" ? "Answer" : tool.id == "translate" ? "Translation" : "Summary", answer))
-                if tool.id != "ask-document" { Button("Save as text", action: saveText).buttonStyle(MainButton(primary: false)) }
+                if tool.id != "ask-document" { Button("Save as Text", action: saveText).main(false) }
                 if needsModel { Text("Written by a model, which can be wrong. Check anything important.").font(Theme.Text.small).foregroundStyle(Theme.quiet) }
             }
             ForEach(from) { passage in
@@ -148,7 +132,7 @@ struct LanguageToolView: View {
                 }.padding(Theme.Space.m).frame(maxWidth: .infinity, alignment: .leading).card()
             }
             if let saved {
-                HStack { FileIcon(url: saved); Text(saved.lastPathComponent).lineLimit(1).truncationMode(.middle); Spacer(); Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([saved]) } }.padding(10).card()
+                HStack { FileIcon(url: saved); Text(saved.lastPathComponent).lineLimit(1).truncationMode(.middle); Spacer(); Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([saved]) } }.padding(.horizontal, 14).padding(.vertical, 12).card()
             }
         }
     }
@@ -191,7 +175,7 @@ struct LanguageToolView: View {
             answer = ""
             run {
                 let words = try await words(), into = Locale.Language(identifier: language)
-                guard let found = Reading.language(of: words) else { throw Problem("The language of this text couldn't be recognised.") }
+                guard let found = Reading.language(of: words) else { throw Problem("The language of this text couldn't be recognized.") }
                 let source = Locale.Language(identifier: found)
                 guard source.languageCode != into.languageCode || source.script != into.script else { throw Problem("This is already in \(name(into)).") }
                 guard await LanguageAvailability().status(from: source, to: into) != .unsupported else { throw Problem("macOS can't translate from \(name(source)) to \(name(into)).") }

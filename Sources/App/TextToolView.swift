@@ -19,32 +19,27 @@ struct TextToolView: View {
     private struct Work: Equatable { var text: [String], values: SettingValues, file: URL?, round: Int }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.l) {
-            Button { model.openTool = nil } label: { Label("All tools", systemImage: "chevron.left") }.keyboardShortcut(.cancelAction)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(tool.name).font(Theme.Text.title)
-                Text(tool.summary).font(Theme.Text.body).foregroundStyle(Theme.quiet)
-            }
-            Notice()
-            HStack(alignment: .top, spacing: Theme.Space.l) {
-                if !boxes.isEmpty || !tool.settings.isEmpty {
-                    VStack(alignment: .leading, spacing: Theme.Space.m) {
-                        ForEach(Array(boxes.enumerated()), id: \.offset) { i, box in input(i, box) }
-                        ForEach(tool.settings) { setting in
-                            SettingControl(setting: setting, color: Theme.color(tool.category), value: Binding { values[setting.id] ?? setting.initial } set: { values[setting.id] = $0 })
-                        }
-                        if boxes.isEmpty { Button("Make another") { round += 1 }.buttonStyle(MainButton()).keyboardShortcut(.defaultAction) }
-                    }.frame(maxWidth: .infinity, alignment: .topLeading)
+        Group {
+            if boxes.isEmpty {
+                // Nothing to put in, so the answer comes first and its choices sit under it.
+                ToolPage(tool: tool) {
+                    answers
+                    Rows { settings; Button("Make Another") { round += 1 }.main().keyboardShortcut(.defaultAction) }
                 }
-                ScrollView {
-                    VStack(alignment: .leading, spacing: Theme.Space.m) {
-                        if let problem { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.alert).fixedSize(horizontal: false, vertical: true) }
-                        ForEach(results) { TextResultView(result: $0) }
-                    }.frame(maxWidth: .infinity, alignment: .topLeading)
-                }.frame(maxWidth: .infinity)
+            } else {
+                Panes(tool: tool) {
+                    ForEach(Array(boxes.enumerated()), id: \.offset) { i, box in input(i, box) }
+                    if !tool.settings.isEmpty { Rows { settings } }
+                } right: {
+                    if results.isEmpty, problem == nil {
+                        VStack(spacing: 12) {
+                            ToolScene(tool: tool).frame(width: 190, height: 118).clipShape(.rect(cornerRadius: 14, style: .continuous))
+                            Text("Results appear as you type").foregroundStyle(.secondary)
+                        }.frame(maxWidth: .infinity, maxHeight: .infinity).background { RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.well) }
+                    } else { ScrollView { answers.padding(2) }.scrollBounceBehavior(.basedOnSize).padding(-2) }
+                }
             }
         }
-        .padding(Theme.Space.l).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onAppear {
             let draft = DeveloperView.drafts[tool.id]
             text = draft?.text ?? boxes.map { _ in "" }; file = draft?.file
@@ -56,22 +51,23 @@ struct TextToolView: View {
         .task(id: Work(text: text, values: values, file: file, round: round)) { await run() }
     }
 
-    @ViewBuilder private func input(_ i: Int, _ box: TextTools.Box) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(box.title).font(Theme.Text.small).foregroundStyle(Theme.quiet)
-                Spacer()
-                if i == 0, !tool.accepts.isEmpty { Button("Choose a file") { if let first = chooseFiles(for: tool).first { open(first) } } }
-                Button("Paste") { if let words = NSPasteboard.general.string(forType: .string) { file = nil; set(i, words) } }
-            }
-            if i == 0, let file {
-                HStack { FileIcon(url: file); Text(file.lastPathComponent).lineLimit(1).truncationMode(.middle); Spacer(); Button("Remove") { self.file = nil; set(0, "") } }.padding(10).card()
-            } else {
-                TextEditor(text: Binding { i < text.count ? text[i] : "" } set: { set(i, $0) }).font(.system(size: 13, design: tool.category == .developer ? .monospaced : .default)).scrollContentBackground(.hidden)
-                    .overlay(alignment: .topLeading) { if i >= text.count || text[i].isEmpty { Text(box.hint).foregroundStyle(Theme.quiet).padding(.leading, 5).allowsHitTesting(false) } }
-                    .padding(8).frame(minHeight: tool.id == "regex-tester" && i == 0 ? 34 : 120, maxHeight: tool.id == "regex-tester" && i == 0 ? 50 : .infinity).recess(active: targeted).accessibilityLabel(box.title)
-            }
+    private var settings: some View {
+        ForEach(tool.settings) { setting in
+            SettingControl(setting: setting, value: Binding { values[setting.id] ?? setting.initial } set: { values[setting.id] = $0 })
         }
+    }
+    private var answers: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ProblemText(text: problem)
+            ForEach(results) { TextResultView(result: $0) }
+        }.frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    private func input(_ i: Int, _ box: TextTools.Box) -> some View {
+        WordBox(title: box.title, hint: box.hint, text: Binding { i < text.count ? text[i] : "" } set: { set(i, $0) }, code: tool.category == .developer, active: targeted, file: i == 0 ? file : nil, clear: { file = nil; set(0, "") }) {
+            if i == 0, !tool.accepts.isEmpty { Button("Choose a File") { if let first = chooseFiles(for: tool).first { open(first) } } }
+            Button("Paste") { if let words = Board.current.string(forType: .string) { file = nil; set(i, words) } }
+        }.frame(maxHeight: tool.id == "regex-tester" && i == 0 ? 96 : .infinity)
     }
 
     private func set(_ i: Int, _ words: String) { while text.count <= i { text.append("") }; text[i] = words }
@@ -103,16 +99,16 @@ struct TextResultView: View {
     @State private var copied = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(result.title).font(Theme.Text.small).foregroundStyle(Theme.quiet)
+                Text(result.title).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.quiet)
                 Spacer()
-                Button(copied ? "Copied" : "Copy", action: copy).accessibilityLabel("Copy \(result.title)")
+                if result.title != "Strength" { Button(action: copy) { Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc").contentTransition(.symbolEffect(.replace)) }.controlSize(.small).accessibilityLabel("Copy \(result.title)") }
             }
             switch result.style {
-            case .words: Text(result.text).textSelection(.enabled)
-            case .code, .secret: Text(result.text).font(.system(size: result.style == .secret ? 17 : 12, design: .monospaced)).textSelection(.enabled)
-            case .picture(let data): if let image = NSImage(data: data) { Image(nsImage: image).resizable().interpolation(.none).scaledToFit().frame(maxWidth: 280).draggable(Image(nsImage: image)).accessibilityLabel(result.title) }
+            case .words: Text(result.text).font(.system(size: result.text.count < 24 ? 26 : 14, weight: result.text.count < 24 ? .bold : .regular, design: result.text.count < 24 ? .rounded : .default)).lineSpacing(2).textSelection(.enabled)
+            case .code, .secret: Text(result.text).font(.system(size: result.style == .secret ? 24 : result.text.count < 40 ? 16 : 13, weight: result.style == .secret ? .semibold : .regular, design: .monospaced)).textSelection(.enabled)
+            case .picture(let data): if let image = NSImage(data: data) { Image(nsImage: image).resizable().interpolation(.none).scaledToFit().frame(maxWidth: 300).padding(14).background(.white, in: .rect(cornerRadius: 12, style: .continuous)).frame(maxWidth: .infinity).draggable(Image(nsImage: image)).accessibilityLabel(result.title) }
             case .changes(let lines):
                 VStack(alignment: .leading, spacing: 1) {
                     ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
@@ -121,11 +117,11 @@ struct TextResultView: View {
                     }
                 }.textSelection(.enabled)
             }
-        }.padding(Theme.Space.m).frame(maxWidth: .infinity, alignment: .leading).card()
+        }.padding(.horizontal, 16).padding(.top, 11).padding(.bottom, 14).frame(maxWidth: .infinity, alignment: .leading).card()
     }
 
     private func copy() {
-        let board = NSPasteboard.general
+        let board = Board.current
         board.clearContents()
         if case .picture(let data) = result.style { board.setData(data, forType: .png) } else { board.setString(result.text, forType: .string) }
         // Asks clipboard managers not to remember a password.

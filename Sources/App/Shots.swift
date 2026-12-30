@@ -1,0 +1,220 @@
+#if DEBUG
+import AppKit
+import AVFoundation
+import Core
+import Registry
+import SwiftUI
+
+/// Pictures of the real window, with its real toolbar and materials, taken off screen. --shots FOLDER [only]
+@MainActor enum Shots {
+    final class Aside: NSWindow { override func constrainFrameRect(_ r: NSRect, to screen: NSScreen?) -> NSRect { r }
+        // Drawn as the window in front, without taking the keyboard from anyone.
+        override var isKeyWindow: Bool { true }
+        override var isMainWindow: Bool { true }
+        @objc func hasKeyAppearance() -> Bool { true }
+        @objc func hasMainAppearance() -> Bool { true }
+        @objc func _hasActiveAppearance() -> Bool { true }
+        @objc func _hasActiveControls() -> Bool { true }
+    }
+    typealias Grab = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+    static let grab: Grab? = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage").map { unsafeBitCast($0, to: Grab.self) }
+
+    static func settle(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
+    /// A window of its own for each made-up screen, so one can't leave marks on the next.
+    private static func stage(_ view: NSView) -> NSWindow {
+        let made = Aside(contentRect: .init(x: -4000, y: 200, width: 1060, height: 720), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        made.isReleasedWhenClosed = false; made.toolbarStyle = .unified; made.titlebarAppearsTransparent = true; made.appearance = NSApp.appearance; made.contentView = view; made.setContentSize(.init(width: 1060, height: 720)); made.setFrameOrigin(.init(x: -4000, y: 200)); made.orderFrontRegardless()
+        return made
+    }
+    static func shoot(_ window: NSWindow, _ name: String, _ folder: URL) {
+        guard let image = grab?(.null, 8, UInt32(window.windowNumber), 1)?.takeRetainedValue() else { print("no picture of \(name)"); return }
+        try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent(name + ".png"))
+    }
+
+    static func run(to folder: URL, only: String) async {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let model = AppModel.shared, samples = folder.deletingLastPathComponent().appendingPathComponent("samples")
+        let files = ((try? FileManager.default.contentsOfDirectory(at: samples, includingPropertiesForKeys: nil)) ?? []).sorted { $0.path < $1.path }
+        func named(_ n: String) -> [URL] { files.filter { $0.lastPathComponent.hasPrefix(n) } }
+        let window = Aside(contentRect: .init(x: -4000, y: 200, width: 1060, height: 720), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        window.toolbarStyle = .unified; window.titlebarAppearsTransparent = true; window.title = AppInfo.name
+        let host = NSHostingView(rootView: WindowView().environmentObject(model).environment(\.controlActiveState, .key)); host.sizingOptions = []; host.sceneBridgingOptions = [.toolbars, .title]
+        window.contentView = host; window.setFrameOrigin(.init(x: -4000, y: 200)); window.orderFrontRegardless()
+        model.finderEnabled = true; model.tools = Tools.all; await settle(1)
+        if let photo = named("Hills").first {
+            let out = folder.deletingLastPathComponent().appendingPathComponent("made")
+            for (id, set) in [("convert-images", ["format": .text("heic")]), ("compress-images", [:]), ("images-to-pdf", [:])] as [(String, SettingValues)] { if let t = Tools.find(id) { model.run(t, [photo], set, to: .folder(out)) } }
+            await settle(4)
+        }
+        if "icon".hasPrefix(only) {
+            AppIcon.write(to: folder.appendingPathComponent("icon.png"))
+            if let bar = AppIcon.menu.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:)) { try? bar.representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent("menu-icon.png")) }
+        }
+        for (look, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            NSApp.appearance = NSAppearance(named: appearance); window.appearance = NSApp.appearance; await settle(0.3)
+            func take(_ name: String, _ set: () -> Void, wait: Double = 0.7) async { guard name.hasPrefix(only) else { return }; set(); await settle(wait); shoot(window, "\(name)-\(look)", folder) }
+            await take("home", { Recents.shared.refresh(); model.go(.home) }, wait: 2)
+            // The pretend Mac's downloads are tiny, so the picture is given an ordinary Mac's.
+            if "home-room".hasPrefix(only) { let free = CleanUp.shared.free, plan = FreeUpPlan(target: .max, picked: Fixtures.picked, others: Fixtures.others, by: nil); free.state = .ready(FreeUpModel.review(plan), FreeUpModel.note(plan)); await take("home-room", { model.go(.home) }); AIModel.shared.stand = MockProvider { _ in "" }; await take("home-room-ai", { model.go(.activity); model.go(.home) }); AIModel.shared.stand = nil; free.state = .idle }
+            for (name, state) in [("home-first", Recents.Access.unasked), ("home-refused", .refused)] { await take(name, { model.go(.home); Recents.shared.access = state }) }
+            Recents.shared.access = .allowed
+            if "home-drag".hasPrefix(only) || only == "home-drag" {
+                let over = NSHostingView(rootView: NavigationSplitView { Sidebar(queue: model.queue).navigationSplitViewColumnWidth(214) } detail: { HomeView(queue: model.queue).navigationTitle("Home").overlay { Unfolded(held: Array(files.prefix(1))) } }.environmentObject(model).environment(\.controlActiveState, .key))
+                over.sizingOptions = []; over.sceneBridgingOptions = [.toolbars, .title]; let stage = Self.stage(over); await settle(1.6); shoot(stage, "home-drag-\(look)", folder); stage.orderOut(nil)
+            }
+            await take("home-files", { model.attached = named("IMG_2041") }, wait: 4)
+            model.attached = []
+            for (name, words) in [("search", ""), ("search-jpg", "heic to jpg"), ("search-missing", "pdf to excel"), ("search-smaller", "smaller")] where name.hasPrefix(only) {
+                let over = NSHostingView(rootView: WindowView().overlay { SearchOverlay(text: words) }.environmentObject(model).environment(\.controlActiveState, .key))
+                over.sizingOptions = []; over.sceneBridgingOptions = [.toolbars, .title]; model.go(.home); let stage = Self.stage(over); await settle(1.6); shoot(stage, "\(name)-\(look)", folder); stage.orderOut(nil)
+            }
+            await take("category") { model.go(.category(.images)) }
+            if only.hasPrefix("kinds") { for c in ToolCategory.allCases where c != .developer { await take("kinds-\(c)") { model.go(.category(c)) } } }
+            // Every picture at once, resting above and under the pointer below.
+            if only.hasPrefix("scenes") {
+                for on in [false, true] {
+                    let all = VStack(spacing: 14) { ForEach(ToolCategory.allCases, id: \.self) { c in
+                        LazyVGrid(columns: Array(repeating: GridItem(.fixed(200), spacing: 10), count: 9), alignment: .leading, spacing: 10) { ForEach(Tools.working.filter { $0.category == c }) { ToolScene(tool: $0, on: on).frame(width: 200, height: 124).clipShape(.rect(cornerRadius: 12)) } }
+                    } }.padding(20).background(Theme.pair(0xFFFFFF, 0x242427))
+                    let view = NSHostingView(rootView: AnyView(all)); view.frame.size = view.fittingSize; let stage = Self.stage(view); await settle(0.8); shoot(stage, "scenes-\(on ? "over" : "rest")-\(look)", folder); stage.orderOut(nil)
+                }
+            }
+            // Every tool as it opens. `page` takes them all, `page-json-formatter` just one.
+            if only.hasPrefix("page") {
+                let one = only.dropFirst(5)
+                for tool in Tools.working where one.isEmpty || one.split(separator: ",").contains(where: { $0 == tool.id }) {
+                    model.go(.home); model.openTool = tool; await settle(tool.engine == .mac ? 1.4 : 0.8); shoot(window, "page-\(tool.id)-\(look)", folder)
+                }
+                model.openTool = nil
+            }
+            DeveloperView.drafts["json-formatter"] = .init(text: ["{\"trip\":\"Copenhagen\",\"nights\":3,\"seats\":[\"12A\",\"12B\"],\"paid\":true}"], values: [:], file: nil)
+            await take("developer", { model.openTool = Tools.find("json-formatter") }, wait: 1)
+            Fixtures.week(); await take("activity") { model.go(.activity) }; History.shared.clear()
+            await take("tool-empty") { model.openTool = Tools.find("compress-video") }
+            let out = folder.deletingLastPathComponent().appendingPathComponent("made")
+            for (name, set) in [("tool-single", Array(named("Hills").prefix(1))), ("tool-many", files)] where name.hasPrefix(only) || only.hasPrefix(name) {
+                ClickThrough.ready(); try? FileManager.default.removeItem(at: out)
+                let kept = model.resultsFolder; model.resultsFolder = out.path; defer { model.resultsFolder = kept }
+                model.openTool = nil; await settle(0.3); model.attached = set; model.openTool = Tools.find("convert-images"); await settle(4); shoot(window, "\(name)-\(look)", folder)
+                JobQueue.pace = 4; _ = await ClickThrough.click(window, "Convert"); await settle(2.2); shoot(window, "\(name)-during-\(look)", folder)
+                JobQueue.pace = 0; await settle(12); shoot(window, "\(name)-after-\(look)", folder)
+            }
+            model.openTool = nil
+            // Pages with a file in them and the work done.
+            for (name, id, file, press) in [("done-redact", "redact", "Downloads/Lease 2026.pdf", "Find Emails, Phones and Cards"), ("done-trim", "trim-video", "Downloads/Conference talk.mov", ""), ("done-summarize", "summarize", "Downloads/Lease 2026.pdf", "Summarize")] where name.hasPrefix(only) || only.hasPrefix(name) {
+                guard let root = Finders.fixture, let tool = Tools.find(id) else { continue }
+                ClickThrough.ready(); model.openTool = nil; await settle(0.3); model.attached = [root.appending(path: file)]; model.openTool = tool; await settle(3)
+                if !press.isEmpty { _ = await ClickThrough.click(window, press); await settle(id == "summarize" ? 14 : 3) }
+                shoot(window, "\(name)-\(look)", folder); model.openTool = nil
+            }
+            if "also".hasPrefix(only) || only == "also" {
+                let free = CleanUp.shared.free, plan = FreeUpPlan(target: .max, picked: Array(Fixtures.picked.prefix(2)), others: [], by: nil), finder = URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app")
+                free.state = .ready(FreeUpModel.review(plan), FreeUpModel.note(plan))
+                AlsoUsing.shared.items = [.init(name: "Xcode", note: "Build files and simulators. Clear them in Xcode’s settings.", size: 21_400_000_000, button: "Open Xcode", app: URL(fileURLWithPath: "/Applications/Xcode.app"), open: finder), .init(name: "App caches", note: "Apps make these again by themselves, and macOS clears them when it needs room.", size: 3_200_000_000, button: "Show in Finder", app: nil, open: finder), .init(name: "Trash", note: "Still takes up room until you empty it.", size: nil, button: "Open Trash", app: nil, open: finder)]
+                await take("also", { model.openTool = Tools.find("free-up-space") }, wait: 1.5); model.openTool = nil; free.state = .idle; AlsoUsing.shared.items = []
+            }
+            await take("free-up") { model.openTool = Tools.find("free-up-space") }
+            await take("sweep") { model.openTool = Tools.find("screenshot-sweep") }
+            await take("storage") { model.openTool = Tools.find("storage-explorer") }
+            await take("duplicates") { model.openTool = Tools.find("find-duplicates") }
+            await take("ask") { model.openTool = Tools.find("ask") }
+            await take("record") { model.openTool = Tools.find("record-screen") }
+            for (name, title, view) in Fixtures.screens(folder) where name.hasPrefix(only) {
+                let id = ["review": "free-up-space", "grid": "screenshot-sweep", "map": "storage-explorer", "copies": "find-duplicates", "answer": "ask"][String(name.prefix { $0 != "-" })]
+                let staged = NSHostingView(rootView: NavigationSplitView { Sidebar(queue: model.queue).navigationSplitViewColumnWidth(214) } detail: { view.background(Theme.page).navigationTitle(title) }.environmentObject(model).environment(\.controlActiveState, .key))
+                staged.frame = host.frame; staged.sizingOptions = []; staged.sceneBridgingOptions = [.toolbars, .title]; model.openTool = id.flatMap(Tools.find); let stage = Self.stage(staged); await settle(1.2); if stage.frame.height > 760 { print("\(name) grew the window to \(stage.frame.size)") }
+                shoot(stage, "\(name)-\(look)", folder); stage.orderOut(nil); model.openTool = nil
+            }
+            for (name, view) in [("settings-general", AnyView(SettingsView())), ("settings-ai", AnyView(AISettings())), ("confirm", Fixtures.confirm)] where name.hasPrefix(only) {
+                let stood = AIModel.shared.stand; AIModel.shared.stand = MockProvider { _ in "" }; AIModel.shared.statuses = ["claude": .signedIn(as: nil), "chatgpt": .signedOut, "copilot": .missing]
+                let small = NSHostingView(rootView: view.environmentObject(model).environment(\.controlActiveState, .key)), box = Aside(contentRect: .init(origin: .zero, size: small.fittingSize), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+                box.appearance = NSApp.appearance; box.contentView = small; box.title = name == "confirm" ? "" : "Settings"; box.setFrameOrigin(.init(x: -4000, y: 100)); box.orderFrontRegardless(); await settle(0.8)
+                shoot(box, "\(name)-\(look)", folder); box.orderOut(nil); AIModel.shared.stand = stood
+            }
+            if "editor".hasPrefix(only) || only.hasPrefix("editor"), let data = try? Data(contentsOf: folder.appendingPathComponent("home-\(look).png")), let picture = CIImage(data: data) {
+                let take = folder.deletingLastPathComponent().appendingPathComponent("take-\(UUID().uuidString)")
+                if let recording = try? await FakeTake.make(in: take, picture: data), let editor = try? await EditorModel(recording) {
+                    let face = try? await AVAssetImageGenerator(asset: AVURLAsset(url: Recording.camera(take))).image(at: .zero).image
+                    let made = RecorderSnapshots(editor: editor, screen: picture, camera: face.map { CIImage(cgImage: $0) })
+                    editor.recording.edit.backdrop = .blue; editor.selected = editor.recording.edit.zooms.first?.id; editor.time = 2.6
+                    await editor.loadFrames(); RecorderModel.shared.state = .editing(editor)
+                    let view = NSHostingView(rootView: NavigationSplitView(columnVisibility: .constant(.detailOnly)) { Sidebar(queue: model.queue).navigationSplitViewColumnWidth(214) } detail: { RecorderView(tool: Tools.find("record-screen")!, still: made.still(2.6)).background(Theme.page).navigationTitle("Record Screen") }.environmentObject(model).environment(\.controlActiveState, .key))
+                    view.sizingOptions = []; view.sceneBridgingOptions = [.toolbars, .title]; window.contentView = view; model.openTool = Tools.find("record-screen"); await settle(1)
+                    shoot(window, "editor-\(look)", folder); RecorderModel.shared.state = .ready; window.contentView = host; model.openTool = nil
+                }
+                try? FileManager.default.removeItem(at: take)
+            }
+            for (name, set) in [("panel", []), ("panel-files", Array(named("Hills").prefix(1)))] as [(String, [URL])] where name.hasPrefix(only) {
+                model.attached = set; Recents.shared.refresh(); await settle(0.5)
+                let view = NSHostingController(rootView: PanelView(queue: model.queue) { _ in }.environmentObject(model).environment(\.controlActiveState, .key)); view.sizingOptions = .preferredContentSize
+                let panel = FloatingPanel(contentViewController: view); panel.styleMask = [.borderless, .nonactivatingPanel]; panel.hidesOnDeactivate = false; panel.isOpaque = false; panel.backgroundColor = .clear; panel.appearance = NSApp.appearance
+                panel.setFrameOrigin(.init(x: -3000, y: 300)); panel.orderFrontRegardless(); await settle(0.8)
+                panel.setFrameOrigin(.init(x: -3000, y: 300)); await settle(0.2)
+                shoot(panel, "\(name)-\(look)", folder); panel.orderOut(nil); model.attached = []
+            }
+        }
+    }
+}
+
+/// Made-up files, for the screens that only fill up after a real search.
+@MainActor enum Fixtures {
+    /// A week's work, made from files that exist in the pretend Mac.
+    static func week() {
+        guard let root = Finders.fixture else { return }
+        let all = ["Desktop", "Downloads"].flatMap { (try? FileManager.default.contentsOfDirectory(at: root.appending(path: $0), includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? [] }.filter { ["jpg", "png", "heic", "pdf", "mov", "mp4"].contains($0.pathExtension.lowercased()) }.sorted { $0.path < $1.path }
+        let ago = [0.02, 0.05, 1, 1.05, 1.1, 1.2, 2, 3, 3.1, 3.3, 5, 5.1, 5.2, 5.3]
+        for (i, day) in ago.enumerated() where !all.isEmpty {
+            let url = all[i % all.count], kind = FileKind(url: url), size = Int64(1_200_000 + (i * 7_919_003) % 9_000_000)
+            guard let output = try? Output(url) else { continue }
+            History.shared.add(.init(tool: kind == .pdf ? "compress-pdf" : kind == .video ? "compress-video" : i % 3 == 0 ? "convert-images" : "compress-images", name: url.lastPathComponent, date: .now - day * 86_400, before: size * 3, after: size, outputs: [output]))
+        }
+    }
+    static func file(_ path: String, _ megabytes: Double, _ days: Double) -> FoundFile {
+        let date = Date.now.addingTimeInterval(-days * 86_400), size = Int64(megabytes * 1_000_000)
+        return FoundFile(path: path.hasPrefix("/") ? path : NSHomeDirectory() + "/" + path, size: size, disk: size, modified: date, opened: date, hardLinks: 1, inCloud: false, frees: size)
+    }
+    /// Small files that exist in the pretend Mac, so they have pictures, given the sizes real ones have.
+    private static func made(_ name: String, _ megabytes: Double, _ days: Double, _ reason: String, sure: Bool) -> Proposal {
+        Proposal(file: file(Finders.fixture.map { $0.appendingPathComponent(name).path } ?? name, megabytes, days), reason: reason, sure: sure)
+    }
+static let picked = [("Downloads/Installer 4.2.dmg", 8_400.0, 240.0, "An installer you can download again."), ("Downloads/Studio 11.pkg", 3_100, 410, "An installer you can download again."), ("Downloads/Fonts backup.zip", 940, 320, "Everything in it is already unpacked beside it.")]
+        .map { made($0.0, $0.1, $0.2, $0.3, sure: true) }
+    static let others = [("Downloads/Holiday photos.zip", 6_100.0, 190.0, "A download not opened in 6 months."), ("Downloads/Conference talk.mov", 5_200, 400, "A download not opened in a year."), ("Downloads/Poster large.jpg", 310, 150, "A download not opened in 5 months."), ("Movies/Beach day.mov", 12_000.0, 800.0, "A video not opened in 2 years."), ("Documents/Archive 2023.zip", 2_300, 760, "Not opened in 2 years."), ("Music/Live set.wav", 1_700, 740, "Not opened in 2 years.")]
+        .map { made($0.0, $0.1, $0.2, $0.3, sure: false) }
+    static var confirm: AnyView { let c = Cleanup(); c.ask(picked.map(\.file)); return AnyView(ConfirmRemoval(cleanup: c)) }
+
+    private static var measured: StorageModel?
+    static func screens(_ shots: URL) -> [(String, String, AnyView)] {
+        func tool(_ id: String) -> Tool { Tools.find(id)! }
+        let free = FreeUpModel(), plan = FreeUpPlan(target: .max, picked: picked, others: others, by: nil)
+        free.state = .ready(FreeUpModel.review(plan), FreeUpModel.note(plan))
+        let pictures = ((try? FileManager.default.contentsOfDirectory(at: shots, includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "png" && $0.lastPathComponent.contains("light") && !$0.lastPathComponent.hasPrefix("grid") }.sorted { $0.path < $1.path }
+        let shotsOf = pictures.enumerated().map { i, url in Proposal(file: file(url.path, 0.4 + Double(i % 5) * 0.5, i < 8 ? 380 + Double(i * 9) : 20 + Double(i)), reason: ["Other", "Error message", "Code", "Receipt", "Chat"][i % 5], sure: i < 8 && i % 5 != 3) }
+        let sweep = SweepModel()
+        sweep.review = Review([.init(title: "Over a year old", items: Array(shotsOf.prefix(8))), .init(title: "Last six months", items: Array(shotsOf.dropFirst(8).prefix(8)))], removing: []); sweep.state = .ready
+        let copies = DuplicatesModel()
+        copies.groups = [["Pictures/Trip/Harbour.heic", "Downloads/Harbour.heic", "Desktop/Harbour copy.heic"], ["Documents/Home/Lease signed.pdf", "Downloads/Lease signed.pdf"], ["Movies/Beach day.mov", "Downloads/Beach day.mov"]].enumerated().map { i, paths in DuplicateGroup(paths.map { file($0, [6.2, 1.4, 840][i], 60) }) }
+        copies.state = .ready
+        if measured == nil {
+            let root = shots.deletingLastPathComponent().appendingPathComponent("Sample/Home")
+            for (path, size) in [("Movies/Beach day.mov", 9), ("Movies/Interview.mov", 5), ("Movies/Exports/Cut 3.mp4", 4), ("Pictures/Trip/IMG_2041.heic", 2), ("Pictures/Trip/IMG_2042.heic", 2), ("Pictures/Poster.png", 3), ("Music/Demo.wav", 4), ("Music/Mix.aiff", 2), ("Documents/Lease.pdf", 2), ("Documents/Book.pdf", 3), ("Downloads/Installer.dmg", 6), ("Downloads/Clip.mov", 3), ("Archive.zip", 5), ("Holiday.mov", 7)] {
+                let url = root.appendingPathComponent(path)
+                try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                if !FileManager.default.fileExists(atPath: url.path) { try? Data(count: size << 20).write(to: url) }
+            }
+            measured = StorageModel(); measured?.scan(root)
+        }
+        func asked(_ words: String, _ state: AskModel.State) -> AnyView { let m = AskModel(); m.asked = words; m.state = state; return AnyView(AskView(ask: m).paper(Theme.color(.files))) }
+        let found = [("Downloads/Lease 2026.pdf", 2.1, 31.0), ("Documents/Home/Lease signed.pdf", 1.4, 40)].map { file($0.0, $0.1, $0.2) }.map { IndexedFile(path: $0.path, size: $0.size, added: $0.modified, modified: $0.modified, lastUsed: $0.opened) }
+        let trash = URL.homeDirectory.appending(path: ".Trash"), finder = URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app")
+        AlsoUsing.shared.items = [.init(name: "App caches", note: "Apps make these again by themselves, and macOS clears them when it needs room.", size: 14_200_000_000, button: "Show in Finder", app: finder, open: trash), .init(name: "Trash", note: "Still takes up room until you empty it.", size: nil, button: "Open Trash", app: nil, open: trash)]
+        let clean = CleanUp(free: free, sweep: sweep, copies: copies, map: measured!)
+        let installers = picked.filter { $0.reason.hasPrefix("An installer") }
+        return [("review", "Clean Up", AnyView(CleanUpView(opening: "free-up-space", clean: clean))), ("grid", "Clean Up", AnyView(CleanUpView(opening: "screenshot-sweep", clean: clean))),
+            ("map", "Clean Up", AnyView(CleanUpView(opening: "storage-explorer", clean: clean))), ("copies", "Clean Up", AnyView(CleanUpView(opening: "find-duplicates", clean: clean))),
+            ("answer-found", "Ask", asked("Find the lease I downloaded last month", .answer(.found("Your lease", found, byName: false)))),
+            ("answer-plan", "Ask", asked("Clear out old installers", .answer(.plan("Old installers", "These can all be downloaded again.", Review([.init(title: "Old installers", items: installers)], removing: Set(installers.map(\.id))))))),
+            ("answer-action", "Ask", asked("Make these small enough to email", .answer(.action(tool("convert-images"), ["Beach.png", "Harbour.png"].map { URL(fileURLWithPath: NSHomeDirectory() + "/Desktop/" + $0) }, ["format": .text("jpeg"), "quality": .number(0.6)], "JPEG at a lower quality is small enough to email."))))]
+    }
+}
+#endif

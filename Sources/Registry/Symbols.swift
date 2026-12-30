@@ -11,14 +11,14 @@ extension Tool {
         "extract-audio": "waveform", "trim-audio": "scissors", "convert-audio": "music.note", "clean-audio": "waveform.badge.magnifyingglass",
         // Images
         "mark-up": "pencil.tip.crop.circle", "convert-images": "photo.on.rectangle.angled", "compress-images": "arrow.down.right.and.arrow.up.left", "remove-background": "person.and.background.dotted", "resize-images": "arrow.up.left.and.arrow.down.right",
-        "rotate-images": "rotate.right", "remove-metadata": "location.slash", "blur-faces": "face.dashed", "beautify-screenshot": "sparkles.rectangle.stack", "watermark": "signature",
+        "rotate-images": "rotate.right", "remove-metadata": "location.slash", "blur-faces": "face.dashed", "beautify-screenshot": "macwindow.on.rectangle", "watermark": "signature",
         "screenshot-sweep": "camera.viewfinder",
         // Documents
         "merge-pdfs": "doc.on.doc", "organize-pdf": "square.grid.2x2", "fill-sign": "signature", "redact": "eye.slash.fill", "images-to-pdf": "photo.on.rectangle", "pdf-to-images": "photo.stack", "convert-documents": "arrow.triangle.2.circlepath", "word-to-pdf": "doc.badge.arrow.up",
         "extract-text": "text.viewfinder", "office-to-pdf": "chart.bar.doc.horizontal", "compress-pdf": "arrow.down.right.and.arrow.up.left", "split-pdf": "scissors", "searchable-pdf": "doc.text.magnifyingglass", "pdf-to-word": "doc.richtext",
         "crop-pdf": "crop", "scan-document": "doc.viewfinder", "lock-pdf": "lock.fill", "unlock-pdf": "lock.open.fill",
         // Files
-        "storage-explorer": "internaldrive", "find-duplicates": "square.on.square", "free-up-space": "wand.and.sparkles", "ask": "sparkle.magnifyingglass",
+        "storage-explorer": "internaldrive", "find-duplicates": "square.on.square", "free-up-space": "trash", "ask": "sparkle.magnifyingglass",
         "screenshot": "camera.viewfinder", "color-picker": "eyedropper", "capture-text": "text.magnifyingglass", "record-audio": "mic.fill", "download-video": "arrow.down.to.line",
         "media-info": "info.circle", "web-to-pdf": "globe", "coordinate-picker": "scope",
         "batch-rename": "character.cursor.ibeam", "organize-downloads": "tray.and.arrow.down",

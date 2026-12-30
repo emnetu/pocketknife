@@ -15,14 +15,16 @@ enum SmallAsk {
         if let why = Writer.macProblem { throw AIFailure.said(why) }
         let session = LanguageModelSession(model: SystemLanguageModel(guardrails: .permissiveContentTransformations), instructions: how)
         let form = try GenerationSchema(root: .init(name: "Answer", properties: parts), dependencies: [])
-        do { return try await session.respond(to: "Request: \(text)", schema: form, options: .init(sampling: .greedy)).content }
+        do { return try await session.respond(to: "Request: \(text)", schema: form, options: brief).content }
         catch is CancellationError { throw CancellationError() }
         catch {
             // Harmless requests are sometimes turned away for how they're worded, so it's put another way once.
             let again = LanguageModelSession(model: SystemLanguageModel(guardrails: .permissiveContentTransformations), instructions: how)
-            if let made = try? await again.respond(to: "Someone using a file converter typed this into its search box: “\(text)”. Fill in the form for it.", schema: form, options: .init(sampling: .greedy)).content { return made }
+            if let made = try? await again.respond(to: "Someone using a file converter typed this into its search box: “\(text)”. Fill in the form for it.", schema: form, options: brief).content { return made }
             throw AIFailure.said("Apple's model couldn't answer that. Try other words, or connect another provider in Settings.") }
     }
+    /// Now and then it never stops writing by itself. No answer here needs more than this.
+    private static var brief: GenerationOptions { .init(sampling: .greedy, maximumResponseTokens: 500) }
     private static func one(_ name: String, _ of: [String], _ about: String) -> DynamicGenerationSchema.Property { .init(name: name, description: about, schema: .init(name: name, anyOf: of)) }
 
     /// Nothing attached: look for files, or offer some for clearing out.

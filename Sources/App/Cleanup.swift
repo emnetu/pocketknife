@@ -43,37 +43,40 @@ import SwiftUI
     }
 }
 
-extension Int64 { var bytes: String { self == 0 ? "0 KB" : formatted(.byteCount(style: .file)) } }
+extension Int64 { var bytes: String { self == 0 ? "0 KB" : formatted(.byteCount(style: .file)).replacingOccurrences(of: "kB", with: "KB") } }
 extension Int { func of(_ one: String) -> String { "\(formatted()) \(self == 1 ? one : one + "s")" } }
 
 struct ConfirmRemoval: View {
     @ObservedObject var cleanup: Cleanup
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.m) {
-            Text("Move \(cleanup.files.count.of("file")) to the Trash?").font(Theme.Text.title).foregroundStyle(Theme.ink)
-            Text("\(cleanup.total.bytes) in all. The space comes back when the Trash is emptied\(cleanup.frees == 0 ? ", though these share storage with other files, so it may be very little" : cleanup.frees < cleanup.total ? ", at least \(cleanup.frees.bytes) of it. Some of these share storage with other files" : "").")
-                .font(Theme.Text.body).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
+        VStack(spacing: 16) {
+            VStack(spacing: 8) {
+                Image(nsImage: NSImage(named: NSImage.trashFullName) ?? NSImage()).resizable().frame(width: 60, height: 60).accessibilityHidden(true)
+                Text("Move \(cleanup.files.count.of("file")) to the Trash?").font(.system(size: 17, weight: .bold))
+                Text("\(cleanup.total.bytes) in all. The space comes back when the Trash is emptied\(cleanup.frees == 0 ? ", though these share storage with other files, so it may be very little" : cleanup.frees < cleanup.total ? ", at least \(cleanup.frees.bytes) of it. Some of these share storage with other files" : "").")
+                    .foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            }
             ScrollView {
-                LazyVStack(spacing: 2) {
+                LazyVStack(spacing: 0) {
                     ForEach(cleanup.files) { file in
                         HStack(spacing: 10) {
-                            FileIcon(url: file.url, size: 24)
+                            FileIcon(url: file.url, size: 26)
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(file.url.lastPathComponent).font(Theme.Text.body.weight(.medium)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle)
-                                Text(file.url.place).font(Theme.Text.small).foregroundStyle(Theme.quiet).lineLimit(1).truncationMode(.head)
+                                Text(file.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                                Text(file.url.place).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
                             }
                             Spacer()
-                            Text(file.size.bytes).font(Theme.Text.body).monospacedDigit().foregroundStyle(Theme.ink)
-                        }.padding(.horizontal, 10).padding(.vertical, 5)
+                            Text(file.size.bytes).monospacedDigit().foregroundStyle(.secondary)
+                        }.padding(.horizontal, 12).padding(.vertical, 6)
+                        if file.id != cleanup.files.last?.id { Divider().padding(.leading, 48) }
                     }
-                }.padding(.vertical, 6)
-            }.frame(height: 260).recess()
-            HStack {
-                Spacer()
-                Button("Cancel") { cleanup.step = .idle }.buttonStyle(MainButton(primary: false)).keyboardShortcut(.cancelAction)
-                Button("Move to Trash") { cleanup.confirm() }.buttonStyle(MainButton())
-            }
-        }.padding(Theme.Space.l).frame(width: 480).background(Theme.foam)
+                }.padding(.vertical, 4)
+            }.frame(height: min(270, Double(cleanup.files.count) * 47 + 8)).card(12)
+            HStack(spacing: 10) {
+                Button { cleanup.step = .idle } label: { Text("Cancel").frame(maxWidth: .infinity) }.keyboardShortcut(.cancelAction)
+                Button { cleanup.confirm() } label: { Text("Move to Trash").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent)
+            }.controlSize(.large)
+        }.padding(20).frame(width: 440)
     }
 }
 
@@ -84,108 +87,113 @@ struct CleanupResult: View {
     var body: some View {
         switch cleanup.step {
         case .idle, .confirming: EmptyView()
-        case .moving: card { Text("Moving to the Trash").font(Theme.Text.heading); ProgressView().controlSize(.small) }
+        case .moving: card { ProgressView().controlSize(.small); Text("Moving to the Trash").font(Theme.Text.heading) }
         case .done(let removal):
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: Theme.Space.xl) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 14) {
+                    Image(systemName: removal.moved.isEmpty ? "exclamationmark.circle.fill" : "checkmark.circle.fill").font(.system(size: 28)).foregroundStyle(removal.moved.isEmpty ? .orange : .green).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(removal.moved.isEmpty ? "Nothing was moved" : "Moved \(removal.moved.count.of("file")) to the Trash").font(Theme.Text.heading)
+                        if !removal.moved.isEmpty { Text("The space comes back once they’re deleted from the Trash.").font(.system(size: 12)).foregroundStyle(.secondary) }
+                    }
+                    Spacer()
                     figure("In Trash", removal.inTrash.bytes)
                     figure("Freed", Int64(0).bytes)
-                    Spacer()
+                }
+                ForEach(removal.refused.prefix(4), id: \.path) { item in
+                    Text("Left \(URL(fileURLWithPath: item.path).lastPathComponent) alone. \(item.why)").font(.system(size: 11.5)).foregroundStyle(Theme.alert)
+                }
+                if removal.refused.count > 4 { Text("And \((removal.refused.count - 4).of("other file")) left alone.").font(.system(size: 11.5)).foregroundStyle(Theme.alert) }
+                HStack {
                     if !removal.moved.isEmpty {
-                        Button("Undo") { cleanup.undo(removal) }.buttonStyle(MainButton())
-                        Button("Delete for good") { asking = true }.buttonStyle(MainButton(primary: false))
+                        Button { cleanup.undo(removal) } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
+                        Button("Delete for Good…") { asking = true }
                     }
+                    Spacer()
                     close
                 }
-                Text(removal.moved.isEmpty ? "Nothing was moved." : "Moved \(removal.moved.count.of("file")). The space comes back once they’re deleted from the Trash.").font(Theme.Text.body).foregroundStyle(Theme.quiet)
-                ForEach(removal.refused.prefix(4), id: \.path) { item in
-                    Text("Left \(URL(fileURLWithPath: item.path).lastPathComponent) alone. \(item.why)").font(Theme.Text.small).foregroundStyle(Theme.alert)
-                }
-                if removal.refused.count > 4 { Text("And \((removal.refused.count - 4).of("other file")) left alone.").font(Theme.Text.small).foregroundStyle(Theme.alert) }
             }
-            .padding(Theme.Space.l).card()
+            .padding(16).card()
             .confirmationDialog("Delete \(removal.moved.count.of("file")) for good?", isPresented: $asking) {
                 Button("Delete for Good", role: .destructive) { cleanup.empty(removal) }
             } message: { Text("This can’t be undone. It deletes only the files you just moved, not everything in the Trash.") }
         case .restored(let count, let failed):
-            card { Text("Put back \(count.of("file"))\(failed > 0 ? ". \(failed) couldn’t be put back and may still be in the Trash" : "")").font(Theme.Text.heading); Spacer(); close }
+            card {
+                Image(systemName: failed > 0 ? "exclamationmark.circle.fill" : "arrow.uturn.backward.circle.fill").font(.system(size: 24)).foregroundStyle(failed > 0 ? .orange : .accentColor).accessibilityHidden(true)
+                Text("Put back \(count.of("file"))\(failed > 0 ? ". \(failed) couldn’t be put back and may still be in the Trash" : "")").font(Theme.Text.heading); Spacer(); close
+            }
         case .emptied(let freed, let left):
             card {
+                Image(systemName: "checkmark.circle.fill").font(.system(size: 28)).foregroundStyle(.green).accessibilityHidden(true)
                 figure("Freed", freed.bytes)
-                if left > 0 { Text("\(left.of("file")) had already left the Trash or couldn’t be deleted.").font(Theme.Text.body).foregroundStyle(Theme.quiet) }
+                if left > 0 { Text("\(left.of("file")) had already left the Trash or couldn’t be deleted.").foregroundStyle(.secondary) }
                 Spacer(); close
             }
         }
     }
-    private var close: some View { Button("Done") { cleanup.step = .idle }.buttonStyle(MainButton(primary: false)) }
+    private var close: some View { Button("Done") { cleanup.step = .idle } }
     private func figure(_ label: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(label).font(Theme.Text.small).foregroundStyle(Theme.quiet)
-            Text(value).font(.system(size: 20, weight: .bold)).monospacedDigit().foregroundStyle(Theme.ink)
+        VStack(alignment: .trailing, spacing: 1) {
+            Text(value).font(.system(size: 19, weight: .bold, design: .rounded)).monospacedDigit()
+            Text(label).font(.system(size: 11)).foregroundStyle(.secondary)
         }.accessibilityElement(children: .combine)
     }
     private func card(@ViewBuilder _ content: () -> some View) -> some View {
-        HStack(spacing: Theme.Space.m) { content() }.foregroundStyle(Theme.ink).frame(maxWidth: .infinity, alignment: .leading).padding(Theme.Space.l).card()
+        HStack(spacing: 14) { content() }.frame(maxWidth: .infinity, alignment: .leading).padding(16).card()
     }
 }
 
 extension URL {
     /// The folder, the way people say it.
-    var place: String { (deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath }
+    var place: String {
+        #if DEBUG
+        if let root = Finders.fixture, path.hasPrefix(root.path) { return "~" + deletingLastPathComponent().path.dropFirst(root.path.count) }
+        #endif
+        return (deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath
+    }
 }
 
 /// Asks which folder to look in. Shared by the tools that read the disk.
-struct FolderPicker: View {
-    let tool: Tool
+struct FolderPicker<Scene: View>: View {
     let title: String, note: String
+    @ViewBuilder var scene: Scene
     let start: (URL) -> Void
     @State private var targeted = false
     var body: some View {
-        VStack(spacing: 6) {
-            CutoutView(id: tool.id, color: Theme.color(tool.category), size: 132, surface: Theme.sunk)
-            Text(title).font(Theme.Text.heading).foregroundStyle(Theme.ink)
-            Text(note).font(Theme.Text.body).foregroundStyle(Theme.quiet).multilineTextAlignment(.center).frame(maxWidth: 400)
-            HStack {
-                Button("Home folder") { start(.homeDirectory) }.buttonStyle(MainButton())
-                Button("Downloads") { start(.downloadsDirectory) }.buttonStyle(MainButton(primary: false))
-                Button("Choose folder") {
-                    let panel = NSOpenPanel(); panel.canChooseFiles = false; panel.canChooseDirectories = true
-                    if panel.runModal() == .OK, let url = panel.url { start(url) }
-                }.buttonStyle(MainButton(primary: false))
-            }.padding(.top, 8)
+        Welcome(title: title, note: note) { scene } controls: {
+            VStack(spacing: 14) {
+                HStack(spacing: 10) {
+                    place("Home", "house", .homeDirectory)
+                    place("Downloads", "arrow.down.circle", .downloadsDirectory)
+                    place("Desktop", "menubar.dock.rectangle", .desktopDirectory)
+                    Tile(title: "Other…", symbol: "folder.badge.plus") {
+                        let panel = NSOpenPanel(); panel.canChooseFiles = false; panel.canChooseDirectories = true
+                        if panel.runModal() == .OK, let url = panel.url { start(url) }
+                    }
+                }.frame(maxWidth: 480)
+                Text("Or drop a folder here.").font(.system(size: 11.5)).foregroundStyle(.secondary)
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity).recess(active: targeted)
+        .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(targeted ? Color.accentColor : .clear, lineWidth: 2).padding(10).allowsHitTesting(false) }
         .onDrop(of: [.fileURL], isTargeted: $targeted) { load($0) { if let url = $0.first(where: { FileKind(url: $0) == .folder || $0.hasDirectoryPath }) { start(url) } } }
     }
-}
+    private func place(_ name: String, _ symbol: String, _ url: URL) -> some View { Tile(title: name, symbol: symbol) { start(url) } }
 
-struct Scanning: View {
-    let title: String
-    let totals: ScanTotals
-    let cancel: () -> Void
-    var body: some View {
-        VStack(spacing: 8) {
-            ProgressView().controlSize(.large)
-            Text(title).font(Theme.Text.heading).foregroundStyle(Theme.ink).padding(.top, 6)
-            Text("\(totals.files.of("file")), \(totals.disk.bytes)").font(Theme.Text.body).monospacedDigit().foregroundStyle(Theme.quiet)
-            Button("Stop", action: cancel).buttonStyle(MainButton(primary: false)).padding(.top, 6)
-        }.frame(maxWidth: .infinity, maxHeight: .infinity).recess()
+    private struct Tile: View {
+        let title: String, symbol: String, action: () -> Void
+        @State private var over = false
+        var body: some View {
+            Button(action: action) {
+                VStack(spacing: 8) { Image(systemName: symbol).font(.system(size: 22)).foregroundStyle(Color.accentColor).frame(height: 26); Text(title).font(.system(size: 12.5, weight: .medium)) }
+                    .frame(maxWidth: .infinity).padding(.vertical, 14).card(14, over: over).contentShape(.rect)
+            }.buttonStyle(.plain).onHover { over = $0 }
+        }
     }
 }
 
-/// The bar at the top of a tool that fills the window.
+/// Puts a tool's own buttons in the window's toolbar.
 struct ToolBar<Trailing: View>: View {
     let title: String
     @ViewBuilder var trailing: Trailing
-    @EnvironmentObject var model: AppModel
-    var body: some View {
-        HStack(spacing: Theme.Space.m) {
-            Spacer().frame(width: 56)
-            Button { model.openTool = nil } label: { Image(systemName: "chevron.left").font(Theme.Text.strong).foregroundStyle(Theme.ink).frame(width: 28, height: 28).contentShape(.rect) }
-                .buttonStyle(.plain).help("All tools").accessibilityLabel("All tools")
-            Text(title).font(Theme.Text.heading).foregroundStyle(Theme.ink)
-            Spacer()
-            trailing
-        }.padding(.horizontal, Theme.Space.l).frame(height: 52)
-    }
+    var body: some View { Color.clear.frame(height: 0).toolbar { ToolbarItem { trailing } } }
 }

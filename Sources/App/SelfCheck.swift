@@ -42,30 +42,32 @@ import Registry
     }
 
     private static func freeUp(_ root: URL) async {
-        let free = FreeUpModel()
-        free.gigabytes = 0.005
+        let free = FreeUpModel(), settled = { if case .ready = free.state { free.asking == nil } else if case .failed = free.state { true } else { false } }
         for (name, stand) in [("rules", nil), ("AI", MockProvider { prompt in
             struct File: Decodable { let id: Int, name: String }
             let files = try JSONDecoder().decode([String: [File]].self, from: Data(prompt.data.utf8))["files"] ?? []
             return #"{"remove":[\#(files.filter { $0.name.hasSuffix(".dmg") }.map { #"{"id":\#($0.id),"reason":"An installer."}"# }.joined(separator: ","))],"unsure":[]}"#
         })] as [(String, MockProvider?)] {
-            AIModel.shared.stand = stand; free.useAI = stand != nil
-            if stand == nil, AIModel.shared.provider != nil { free.useAI = false }
-            free.start()
-            await wait { if case .ready = free.state { true } else if case .failed = free.state { true } else { false } }
+            free.start(); await Self.wait(30, settled)
+            if let stand, case .ready(let review, _) = free.state { free.choose(with: stand, from: review); await Self.wait(30, settled) }
             guard case .ready(let review, let note) = free.state else { check(false, "Free Up Space, \(name): \(free.state)"); continue }
             print("    ", note, review.picked.map(\.url.lastPathComponent))
             check(!review.picked.contains { $0.path.contains("Taxes") }, "Free Up Space, \(name): recent papers left alone")
             let before = review.total
             if let first = review.sections.first?.items.first { review.set([first], removing: false); check(review.total < before, "Free Up Space, \(name): total drops when a file is kept"); review.set([first], removing: true) }
+            // The bar takes less or more, and never picks a doubtful file by itself.
+            let doubtful = Set(review.sections.flatMap(\.items).filter { !$0.sure }.map(\.id)), sure = review.removing
+            review.reach(0); check(review.picked.isEmpty, "Free Up Space, \(name): the bar goes down to nothing")
+            review.reach(review.all); check(review.removing == sure && review.removing.isDisjoint(with: doubtful), "Free Up Space, \(name): the bar goes back up to the sure ones only")
             await remove(review, "Free Up Space, \(name)")
         }
         // An AI that invents a file must not be believed.
-        AIModel.shared.stand = MockProvider { _ in #"{"remove":[{"id":999,"reason":"x"}],"unsure":[]}"# }; free.useAI = true
-        free.start()
-        await wait { if case .ready = free.state { true } else { false } }
-        if case .ready(let review, let note) = free.state { check(note.contains("rules on this Mac") && !review.picked.isEmpty, "Free Up Space: a made-up file means the rules decide instead") } else { check(false, "Free Up Space: bad reply") }
-        AIModel.shared.stand = nil
+        free.start(); await Self.wait(30, settled)
+        if case .ready(let review, _) = free.state {
+            let sure = review.removing
+            free.choose(with: MockProvider { _ in #"{"remove":[{"id":999,"reason":"x"}],"unsure":[]}"# }, from: review); await Self.wait(30, settled)
+            if case .ready(let after, let note) = free.state { check(after === review && after.removing == sure && note.contains("as it was"), "Free Up Space: a made-up file changes nothing") }
+        } else { check(false, "Free Up Space: bad reply") }
     }
 
     private static func sweep(_ root: URL) async {
@@ -73,9 +75,11 @@ import Registry
         sweep.start()
         await wait { if case .ready = sweep.state { true } else if case .failed = sweep.state { true } else { false } }
         guard case .ready = sweep.state else { check(false, "Screenshot Sweep: \(sweep.state)"); return }
+        check(sweep.review.picked.isEmpty, "Screenshot Sweep: nothing is picked for you")
+        sweep.review.set(sweep.review.visible.flatMap(\.items).filter(\.sure), removing: true)
         let picked = Set(sweep.review.picked.map(\.url.lastPathComponent))
         check(sweep.review.visible.flatMap(\.items).count == 4, "Screenshot Sweep: found the 4 screenshots and nothing else")
-        check(picked == ["Screenshot 2024-03-01 at 10.00.00.png"], "Screenshot Sweep: picks only the old one that isn’t a receipt: \(picked)")
+        check(picked == ["Screenshot 2024-03-01 at 10.00.00.png"], "Screenshot Sweep: Pick Old Ones takes only the old one that isn’t a receipt: \(picked)")
         sweep.byPurpose = true
         let receipts = sweep.review.visible.first { $0.title == ScreenshotPurpose.receipts.title }?.items.map(\.file.url.lastPathComponent)
         check(receipts == ["Screenshot 2024-02-01 at 09.00.00.png"], "Screenshot Sweep: read the receipt: \(receipts ?? [])")
@@ -215,7 +219,7 @@ import Registry
         put("Desktop/Screenshot 2024-02-01 at 09.00.00.png", picture(["Receipt", "Order number 5521", "Subtotal $41.00", "Tax $3.20", "Total $44.20 paid"]), daysAgo: 600)
         put("Desktop/Screenshot 2024-03-01 at 10.00.00.png", picture(["Holiday ideas", "Blue house by the sea"]), daysAgo: 580)
         put("Desktop/Screenshot 2026-11-01 at 10.00.00.png", picture(["Meeting notes"]), daysAgo: 58)
-        put("Desktop/Screenshot 2026-12-20 at 10.00.00.png", picture(["Colours"]), daysAgo: 9)
+        put("Desktop/Screenshot 2026-12-20 at 10.00.00.png", picture(["Colors"]), daysAgo: 9)
     }
 
     static func picture(_ lines: [String]) -> Data {

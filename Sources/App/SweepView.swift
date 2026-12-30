@@ -38,7 +38,8 @@ import SwiftUI
                     while let shot = try await group.next() { done.append(shot); state = .reading(done.count, files.count); add() }
                     return done.sorted { $0.0 < $1.0 }.map(\.1)
                 }
-                review = Review([], removing: Set(shots.filter(\.proposal.sure).map(\.proposal.id)))
+                // A screenshot can't be got back, so none is picked for anyone.
+                review = Review([], removing: [])
                 arrange(); state = .ready
             } catch is CancellationError { state = .idle }
             catch { state = .failed(error.localizedDescription) }
@@ -55,73 +56,66 @@ struct SweepView: View {
     let tool: Tool
     @StateObject var sweep = SweepModel()
     var body: some View {
-        VStack(spacing: 0) {
-            ToolBar(title: tool.name) {
-                if case .ready = sweep.state {
-                    SettingControl(setting: Setting("group", "Group by", .choice([.init("age", "By age"), .init("purpose", "By purpose")]), initial: .text("age")), color: Theme.color(.files),
-                                   value: Binding { .text(sweep.byPurpose ? "purpose" : "age") } set: { sweep.byPurpose = $0.text == "purpose" }, titled: false).frame(width: 190)
+        Group {
+            switch sweep.state {
+            case .idle:
+                Welcome(title: "Clear out old screenshots", note: "Finds them across your Mac and sorts them by age and what they were for. It all happens on this Mac.") { SweepScene() } controls: {
+                    Button { sweep.start() } label: { Text(tool.verb.titled).padding(.horizontal, 20) }.buttonStyle(.borderedProminent).controlSize(.extraLarge).keyboardShortcut(.defaultAction)
                 }
+            case .looking: Working(title: "Looking for screenshots") { sweep.stop() }
+            case .reading(let done, let all): Working(title: "Sorting your screenshots", note: "\(done.formatted()) of \(all.formatted())", part: Double(done) / Double(max(all, 1))) { sweep.stop() }
+            case .ready:
+                SweepGrid(review: sweep.review).toolbar {
+                    ToolbarItem { Picker("Group by", selection: $sweep.byPurpose) { Text("Age").tag(false); Text("Purpose").tag(true) }.pickerStyle(.segmented) }
+                }
+            case .nothing: Message(symbol: "camera.viewfinder", title: "No screenshots found", note: "Either there aren’t any, or Spotlight is still catching up.", button: "Look Again") { sweep.start() }
+            case .failed(let why): Message(symbol: "exclamationmark.triangle", title: "That didn’t work", note: "\(why) Nothing was changed.", button: "Try Again") { sweep.start() }
             }
-            Group {
-                switch sweep.state {
-                case .idle: start("Clear out old screenshots", "Finds them across your Mac and sorts them by age and what they were for. It all happens on this Mac.", tool.verb)
-                case .looking: working("Looking for screenshots", nil)
-                case .reading(let done, let all): working("Sorting \(all.of("screenshot"))", Double(done) / Double(max(all, 1)))
-                case .ready: SweepGrid(review: sweep.review)
-                case .nothing: start("No screenshots found", "Either there aren’t any, or Spotlight is still catching up.", "Look again")
-                case .failed(let why): start(why, "Nothing was changed.", "Try again")
-                }
-            }.padding([.horizontal, .bottom], Theme.Space.l)
         }
-    }
-    private func start(_ title: String, _ note: String, _ verb: String) -> some View {
-        VStack(spacing: 6) {
-            CutoutView(id: tool.id, color: Theme.color(tool.category), size: 132, surface: Theme.sunk)
-            Text(title).font(Theme.Text.heading).foregroundStyle(Theme.ink)
-            Text(note).font(Theme.Text.body).foregroundStyle(Theme.quiet).multilineTextAlignment(.center).frame(maxWidth: 400)
-            Button(verb) { sweep.start() }.buttonStyle(MainButton()).keyboardShortcut(.defaultAction).padding(.top, 8)
-        }.frame(maxWidth: .infinity, maxHeight: .infinity).recess()
-    }
-    private func working(_ title: String, _ part: Double?) -> some View {
-        VStack(spacing: 10) {
-            if let part { ProgressView(value: part).progressViewStyle(Bar(color: Theme.color(.files))).frame(width: 260) } else { ProgressView().controlSize(.large) }
-            Text(title).font(Theme.Text.heading).foregroundStyle(Theme.ink)
-            Button("Stop") { sweep.stop() }.buttonStyle(MainButton(primary: false))
-        }.frame(maxWidth: .infinity, maxHeight: .infinity).recess()
+        .onAppear { if case .idle = sweep.state, Recents.shared.access != .unasked { sweep.start() } }
     }
 }
 
 struct SweepGrid: View {
     @ObservedObject var review: Review
+    @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.m) {
-            CleanupResult(cleanup: review.cleanup)
-            if review.visible.isEmpty { Text("All clear.").font(Theme.Text.heading).foregroundStyle(Theme.quiet).frame(maxWidth: .infinity, maxHeight: .infinity).recess() }
+        VStack(spacing: 0) {
+            CleanupResult(cleanup: review.cleanup).padding(.horizontal, 20).padding(.top, 12)
+            if review.visible.isEmpty { Message(symbol: "checkmark.circle", title: "All clear") }
             else {
-                ReviewHeader(review: review, note: "Receipts, bookings and anything from the last six months start as kept. Click a picture to change it.")
+                let old = review.visible.flatMap(\.items).filter(\.sure)
+                ReviewHeader(review: review, note: "Nothing goes until you pick it. Pick Old Ones takes everything over six months old, except receipts and bookings.") {
+                    Button("Pick Old Ones") { review.set(old, removing: true) }.controlSize(.extraLarge).disabled(old.allSatisfy { review.removing.contains($0.id) })
+                }
+                Divider()
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 8) {
+                    LazyVStack(alignment: .leading, spacing: 10) {
                         ForEach(review.visible) { section in
-                            SectionHeader(review: review, section: section)
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 138), spacing: 10)], spacing: 10) { ForEach(section.items) { shot($0) } }.padding(.horizontal, 6)
+                            SectionHeader(review: review, section: section).padding(.top, 8)
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 16)], spacing: 16) { ForEach(section.items) { shot($0) } }
                         }
-                    }.padding(10)
-                }.recess()
+                    }.padding(.horizontal, 24).padding(.bottom, 24)
+                }
             }
         }.modifier(Confirming(cleanup: review.cleanup))
     }
     private func shot(_ item: Proposal) -> some View {
-        let removing = review.removing.contains(item.id)
+        let removing = review.removing.contains(item.id), shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         return Button { review.set([item], removing: !removing) } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                Color.clear.frame(height: 88).overlay { Preview(url: item.file.url) }.clipShape(.rect(cornerRadius: 7, style: .continuous)).opacity(removing ? 0.45 : 1)
-                    .overlay(alignment: .topTrailing) {
-                        if removing { Image(systemName: "trash.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.foam).frame(width: 24, height: 24).background(Theme.ink, in: .circle).padding(6) }
+            VStack(alignment: .leading, spacing: 6) {
+                Color.clear.frame(height: 100).overlay { Preview(url: item.file.url).opacity(removing ? 0.5 : 1) }.clipShape(shape)
+                    .overlay { shape.strokeBorder(Theme.edge) }
+                    .overlay(alignment: .bottomTrailing) {
+                        Image(systemName: "trash.fill").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white).frame(width: 25, height: 25).background(Theme.alert.gradient, in: .circle).overlay(Circle().strokeBorder(.white, lineWidth: 1.5)).padding(6)
+                            .scaleEffect(removing ? 1 : 0.4).opacity(removing ? 1 : 0)
                     }
-                Text(item.file.modified.formatted(date: .abbreviated, time: .omitted)).font(Theme.Text.small.weight(.medium)).foregroundStyle(Theme.ink)
-                Text("\(item.reason), \(item.file.size.bytes)").font(.system(size: 10.5)).foregroundStyle(Theme.quiet).lineLimit(1)
-            }.padding(7).card(11).contentShape(.rect)
-        }.buttonStyle(.plain)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(item.file.modified.formatted(date: .abbreviated, time: .omitted)).font(.system(size: 12, weight: .medium))
+                    Text("\(item.reason), \(item.file.size.bytes)").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                }.padding(.horizontal, 2)
+            }.contentShape(.rect)
+        }.buttonStyle(.plain).animation(still ? nil : Theme.quick, value: removing)
         .accessibilityLabel("\(item.file.url.lastPathComponent), \(removing ? "to be removed" : "kept")")
         .contextMenu { Button("Open") { NSWorkspace.shared.open(item.file.url) }; Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.file.url]) } }
     }
@@ -132,7 +126,7 @@ struct Preview: View {
     let url: URL
     @State private var image: CGImage?
     var body: some View {
-        ZStack { Theme.sunkDeep; if let image { Image(decorative: image, scale: 2).resizable().aspectRatio(contentMode: .fill) } }
+        ZStack { Theme.well; if let image { Image(decorative: image, scale: 2).resizable().aspectRatio(contentMode: .fill) } }
             .task(id: url) {
                 image = await Task.detached {
                     CGImageSourceCreateWithURL(url as CFURL, nil).flatMap { CGImageSourceCreateThumbnailAtIndex($0, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 360] as CFDictionary) }
