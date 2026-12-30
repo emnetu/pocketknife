@@ -63,10 +63,11 @@ struct AISettings: View {
             Section("What gets sent") {
                 fact("sparkle.magnifyingglass", "Ask", "Your words, and the names, kinds and sizes of files you attach.")
                 fact("sparkles", "Free Up Space", "The names, folders, sizes and dates of up to 200 files.")
-                fact("lock", "Never sent", "What’s inside your files. Every other tool works on this Mac alone.")
+                fact("doc.text", "Summarize and Ask a Document", "Nothing, unless you turn it on for a document. Then the text in it.")
+                fact("lock", "Everything else", "Nothing. No other tool sends anything to a provider.")
             }
         }
-        .formStyle(.grouped).frame(width: 520, height: 500)
+        .formStyle(.grouped).frame(width: 520, height: 550)
         .task { if ai.stand == nil { await ai.refresh() } }
     }
 

@@ -213,7 +213,7 @@ public enum Kept {
     nonisolated(unsafe) public static let store: UserDefaults = {
         guard Finders.fixture != nil else { return .standard }
         let name = "pk-checks-\(ProcessInfo.processInfo.processIdentifier)"
-        atexit { let name = "pk-checks-\(ProcessInfo.processInfo.processIdentifier)"; Kept.store.removePersistentDomain(forName: name); unlink(NSHomeDirectory() + "/Library/Preferences/\(name).plist") }
+        atexit { let name = "pk-checks-\(ProcessInfo.processInfo.processIdentifier)"; Kept.store.removePersistentDomain(forName: name); Kept.store.synchronize(); unlink(NSHomeDirectory() + "/Library/Preferences/\(name).plist") }
         return UserDefaults(suiteName: name) ?? .standard
     }()
 }
