@@ -20,17 +20,18 @@
 
 ## Install
 
-There's no download yet, so you build it yourself. You need an Apple silicon Mac, macOS 15 or later, Xcode 27 or later, and `pkg-config` (`brew install pkgconf`).
+There's no download yet, so you build it from source in Xcode. You need an Apple silicon Mac, macOS 15 or later, and Xcode 27 or later.
 
-```bash
-git clone https://github.com/emnetu/pocketknife.git && cd pocketknife
-```
+1. Get the code:
 
-```bash
-Scripts/build-ffmpeg.sh && Scripts/build-upscaler.sh && Scripts/build-app.sh
-```
+   ```bash
+   git clone https://github.com/emnetu/pocketknife.git
+   ```
 
-Then open `build/Pocketknife.app` and follow the card that turns on the Finder menu. [More about building](CONTRIBUTING.md)
+2. Open `Pocketknife.xcodeproj` in Xcode and choose Product, then Build. The first build also makes the video and upscaling helpers, so it takes several minutes.
+3. Open `Pocketknife.app` in the `build` folder, and follow the card that turns on the Finder menu.
+
+An app you built yourself opens without a warning from macOS. [More about building](CONTRIBUTING.md)
 
 ## AI and privacy
 

@@ -6,13 +6,21 @@ Thanks for helping. Small, finished changes are easiest to accept: one tool or o
 
 You need an Apple silicon Mac, macOS 15 or later, and Xcode 27 or later.
 
+The first time, build `Pocketknife.xcodeproj` in Xcode, or run the script it uses:
+
+```bash
+Scripts/build.sh
+```
+
+That makes the two helpers the app needs, then the app itself. The app lands in `build/`. While you work, this is quicker, and it's the build the checks below need:
+
 ```bash
 Scripts/build-app.sh debug
 ```
 
-The app lands in `build/`. Three helpers are built separately, once each:
+Each helper has its own script, if you change one:
 
-- `Scripts/build-ffmpeg.sh` for most video and sound tools. It downloads official source and checks it against saved checksums. It needs `pkg-config` (`brew install pkgconf`).
+- `Scripts/build-ffmpeg.sh` for most video and sound tools. It downloads official source and checks it against saved checksums.
 - `Scripts/build-upscaler.sh` for Upscale Image. It fetches the bundled model and MLX's GPU programs, and checks both against saved checksums.
 - `Scripts/build-blood.sh` for the disk scanner. Skip it if you don't have [Blood](https://blood-lang.org): the app falls back to its Swift scanner.
 
