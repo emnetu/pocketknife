@@ -15,11 +15,26 @@ enum System {
 }
 
 public enum Battery {
-    public static func report() async throws -> [TextResult] {
+    /// Whatever the Mac says about it. What it doesn't say stays empty.
+    public struct Health: Equatable, Sendable {
+        /// How much it holds, out of 100 when it was new.
+        public var capacity: Int?
+        /// macOS's own verdict.
+        public var needsService: Bool?
+        public var cycles: Int?, madeFor: Int?
+        public var charge: Int?, isCharging = false, isPluggedIn = false
+        /// Until it's full or empty.
+        public var minutes: Int?
+        public init(capacity: Int? = nil, needsService: Bool? = nil, cycles: Int? = nil, madeFor: Int? = nil, charge: Int? = nil, isCharging: Bool = false, isPluggedIn: Bool = false, minutes: Int? = nil) {
+            self.capacity = capacity; self.needsService = needsService; self.cycles = cycles; self.madeFor = madeFor; self.charge = charge; self.isCharging = isCharging; self.isPluggedIn = isPluggedIn; self.minutes = minutes
+        }
+    }
+
+    public static func report() async throws -> Health {
         guard let raw = properties() else { throw Problem("This Mac has no battery.") }
         // The same figure System Settings shows, which is smoothed. The battery's own reading jumps about.
         let text = try? await System.output("/usr/sbin/system_profiler", ["SPPowerDataType", "-json"])
-        return describe(raw, official: text.flatMap(official))
+        return read(raw, official: text.flatMap(official))
     }
 
     static func properties() -> [String: Any]? {
@@ -36,21 +51,21 @@ public enum Battery {
         return info.map { ($0["sppower_battery_health"] as? String, $0["sppower_battery_health_maximum_capacity"] as? String) }
     }
 
-    static func describe(_ raw: [String: Any], official: (health: String?, capacity: String?)?) -> [TextResult] {
+    static func read(_ raw: [String: Any], official: (health: String?, capacity: String?)?) -> Health {
         func number(_ key: String) -> Double? { (raw[key] as? NSNumber)?.doubleValue ?? ((raw["BatteryData"] as? [String: Any])?[key] as? NSNumber)?.doubleValue }
-        var out: [TextResult] = []
+        var out = Health()
         let design = number("DesignCapacity"), now = number("NominalChargeCapacity") ?? number("AppleRawMaxCapacity")
         let measured = design.flatMap { d in now.map { min(100, Int((max(0, $0) / max(d, 1) * 100).rounded())) } }
-        if let share = official?.capacity ?? measured.map({ "\($0)%" }) { out.append(.init("Health", "Holds \(share) of what it did when new")) }
-        if let health = official?.health { out.append(.init("macOS says", ["Good": "Normal", "Fair": "Service recommended", "Poor": "Service recommended", "Check Battery": "Service recommended"][health] ?? health)) }
-        if let cycles = number("CycleCount") { out.append(.init("Charge cycles", "\(Int(cycles))" + (number("DesignCycleCount9C").map { $0 > 0 ? " of about \(Int($0).formatted()) it's made for" : "" } ?? ""))) }
+        out.capacity = official?.capacity.flatMap { Int($0.filter(\.isNumber)) }.map { min(100, $0) } ?? measured
+        out.needsService = official?.health.flatMap { ["Good": false, "Fair": true, "Poor": true, "Check Battery": true][$0] }
+        out.cycles = number("CycleCount").map { Int($0) }
+        out.madeFor = number("DesignCycleCount9C").flatMap { $0 > 0 ? Int($0) : nil }
         if let charge = number("CurrentCapacity"), let most = number("MaxCapacity"), most > 0 {
-            let charging = raw["IsCharging"] as? Bool ?? false, plugged = raw["ExternalConnected"] as? Bool ?? false
-            let minutes = number(charging ? "AvgTimeToFull" : "AvgTimeToEmpty").map(Int.init) ?? 0
-            let left = minutes > 0 && minutes < 6_000 && (charging || !plugged) ? ", about \(minutes / 60) h \(minutes % 60) min \(charging ? "until full" : "left")" : ""
-            out.append(.init("Now", "\(Int(charge / most * 100))%" + (charging ? ", charging" : plugged ? ", plugged in" : ", on battery") + left))
+            out.charge = min(100, max(0, Int(charge / most * 100)))
+            out.isCharging = raw["IsCharging"] as? Bool ?? false; out.isPluggedIn = raw["ExternalConnected"] as? Bool ?? false
+            let minutes = number(out.isCharging ? "AvgTimeToFull" : "AvgTimeToEmpty").map { Int($0) } ?? 0
+            if minutes > 0 && minutes < 6_000 && (out.isCharging || !out.isPluggedIn) { out.minutes = minutes }
         }
-        if let t = number("Temperature"), t > 0 { out.append(.init("Temperature", Measurement(value: t / 100, unit: UnitTemperature.celsius).formatted(.measurement(width: .abbreviated, numberFormatStyle: .number.precision(.fractionLength(0)))))) }
         return out
     }
 }

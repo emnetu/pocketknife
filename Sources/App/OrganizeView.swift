@@ -94,7 +94,8 @@ private struct OrganizePlan: View {
                 TreeCard(title: "Now", note: left, more: map.leftAlone().prefix(30).joined(separator: ", "), rows: before, selected: organize.selected, pick: organize.pick) { row in BeforeRow(organize: organize, map: map, plan: plan, settled: settled, row: row) }
                 TreeCard(title: "After", note: settled.gone.isEmpty ? nil : "\(settled.gone.count.of("empty folder")) to the Trash", rows: after, selected: organize.selected, pick: organize.pick) { row in AfterRow(organize: organize, map: map, plan: plan, settled: settled, row: row) }
             }
-            HStack(alignment: .top, spacing: Theme.Space.m) { about; changes }.frame(height: 122)
+            // What was picked has room of its own only once something is.
+            if organize.selected.flatMap({ settled.nodes[$0] }) != nil { HStack(alignment: .top, spacing: Theme.Space.m) { about; changes }.frame(height: 122) } else { change }
             footer
         }
         .padding(.horizontal, 16).padding(.bottom, 14).padding(.top, 4)
@@ -108,6 +109,7 @@ private struct OrganizePlan: View {
             if let by = plan.by { MadeBy(by, "Suggested", size: 14, strong: true) } else { Text("Suggested structure").font(Theme.Text.heading) }
             if let note = organize.note { Text(note).font(Theme.Text.small).foregroundStyle(Theme.quiet).lineLimit(2).help(note) }
             Spacer(minLength: 8)
+            if organize.selected == nil { Text("Click anything to see why it moves").font(Theme.Text.small).foregroundStyle(Theme.quiet).lineLimit(1) }
             if !plan.refused.isEmpty { Button("\(plan.refused.count) left out") { showsRefused = true }.buttonStyle(.link).font(Theme.Text.small).help("Suggestions that didn’t pass the app’s checks").popover(isPresented: $showsRefused) { list("These didn’t pass the app’s own checks, so they aren’t in the plan.", plan.refused.map { r in (r.id.flatMap { map.holds($0) ? map[$0].name : nil } ?? "A new folder", r.why) }) } }
             if plan.by == nil {
                 if let ready = ai.provider { Button { organize.again(with: ready) } label: { AILabel("Ask \(ready.name)", ready, size: 13) }.help("Sends the names, folders, sizes, dates and kinds of up to 260 folders and files to \(ready.name), and nothing inside them.") }
@@ -157,14 +159,10 @@ private struct OrganizePlan: View {
                 }
                 ScrollView { Text(said(id, node)).font(.system(size: 12)).foregroundStyle(Theme.ink.opacity(0.85)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading) }.scrollBounceBehavior(.basedOnSize)
                 HStack(spacing: 6) {
-                    TextField("Ask about this", text: $question, prompt: Text("Ask about this")).textFieldStyle(.roundedBorder).focused($asking).onSubmit { ask(id) }.accessibilityLabel("Ask about this")
+                    TextField("Ask about this", text: $question, prompt: Text(provider.map { "Ask \($0.name) about this" } ?? "Ask about this")).textFieldStyle(.roundedBorder).focused($asking).onSubmit { ask(id) }.accessibilityLabel("Ask about this")
                     if organize.answering == id { ProgressView().controlSize(.small).frame(width: 40) }
-                    else { Button { ask(id) } label: { if let provider { AILabel("Ask", provider, size: 12) } else { Text("Ask") } }.disabled(question.isEmpty).help(provider.map { "Sends the question, and the names, sizes and dates in and around this item, to \($0.name)" } ?? "Answered from what the app knows. Nothing is sent.") }
+                    else { Button { ask(id) } label: { Text("Ask") }.disabled(question.isEmpty).help(provider.map { "Sends the question, and the names, sizes and dates in and around this item, to \($0.name)" } ?? "Answered from what the app knows. Nothing is sent.") }
                 }
-            } else {
-                Spacer(minLength: 0)
-                Text("Click anything above to see why it moves, or to ask about it.").foregroundStyle(Theme.quiet).multilineTextAlignment(.center).frame(maxWidth: .infinity)
-                Spacer(minLength: 0)
             }
         }.padding(10).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).card(12)
     }
@@ -184,13 +182,23 @@ private struct OrganizePlan: View {
             Text("Change the plan").font(Theme.Text.strong)
             ScrollView {
                 if organize.wishes.isEmpty { Text(provider == nil ? "Untick what should stay, or name a folder to leave alone." : "Untick what should stay, or say what you’d like instead.").font(.system(size: 12)).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading) }
-                else { VStack(alignment: .leading, spacing: 3) { ForEach(organize.wishes, id: \.self) { text in HStack(spacing: 5) { Button { organize.drop(text, with: provider) } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.borderless).foregroundStyle(Theme.quiet).accessibilityLabel("Drop “\(text)”"); Text(text).font(.system(size: 12)).lineLimit(1).truncationMode(.tail) } } }.frame(maxWidth: .infinity, alignment: .leading) }
+                else { wishes }
             }.scrollBounceBehavior(.basedOnSize)
-            HStack(spacing: 6) {
-                TextField("Change the plan", text: $wish, prompt: Text(provider == nil ? "Keep my Desktop as it is" : "Such as “fewer folders”")).textFieldStyle(.roundedBorder).onSubmit(redo).accessibilityLabel("What to change")
-                Button(action: redo) { if let provider { AILabel("Regenerate", provider, size: 12) } else { Text("Regenerate") } }.disabled(wish.isEmpty && organize.off.isEmpty)
-            }
+            wishing
         }.padding(10).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).card(12)
+    }
+    private var wishes: some View {
+        VStack(alignment: .leading, spacing: 3) { ForEach(organize.wishes, id: \.self) { text in HStack(spacing: 5) { Button { organize.drop(text, with: provider) } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.borderless).foregroundStyle(Theme.quiet).accessibilityLabel("Drop “\(text)”"); Text(text).font(.system(size: 12)).lineLimit(1).truncationMode(.tail) } } }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+    private var wishing: some View {
+        HStack(spacing: 6) {
+            TextField("Change the plan", text: $wish, prompt: Text(provider == nil ? "Change the plan, such as “keep my Desktop as it is”" : "Change the plan, such as “fewer folders”")).textFieldStyle(.roundedBorder).onSubmit(redo).accessibilityLabel("What to change")
+            Button(action: redo) { if let provider { AILabel("Regenerate", provider, size: 12) } else { Text("Regenerate") } }.disabled(wish.isEmpty && organize.off.isEmpty)
+        }
+    }
+    /// The same in one line, with what was asked for so far above it.
+    private var change: some View {
+        VStack(alignment: .leading, spacing: 6) { if !organize.wishes.isEmpty { wishes.frame(maxHeight: 44).fixedSize(horizontal: false, vertical: true) }; wishing }.padding(8).card(12)
     }
     private func redo() { guard !(wish.isEmpty && organize.off.isEmpty) else { return }; organize.again(with: provider, wish: wish); wish = "" }
 

@@ -99,12 +99,14 @@ import Testing
         let items = StartupItem.read([(f.folder, .you)], off: off)
         #expect(items.map(\.label) == ["com.example.a", "com.example.b", "com.example.c"]); #expect(items.map(\.isOn) == [false, true, true]); #expect(items.map(\.startsAtLogin) == [true, true, false]); #expect(items[0].program == "/usr/bin/true")
     }
-    @Test func batteryIsDescribed() throws {
-        let out = Battery.describe(["DesignCapacity": 8579, "NominalChargeCapacity": 7726, "CycleCount": 257, "DesignCycleCount9C": 1000, "CurrentCapacity": 52, "MaxCapacity": 100, "IsCharging": false, "ExternalConnected": false, "BatteryData": ["AvgTimeToEmpty": 163]], official: nil)
-        let said = Dictionary(uniqueKeysWithValues: out.map { ($0.title, $0.text) })
-        #expect(said["Health"] == "Holds 90% of what it did when new"); #expect(said["Charge cycles"] == "257 of about 1,000 it's made for"); #expect(said["Now"] == "52%, on battery, about 2 h 43 min left")
-        let real = #"{"SPPowerDataType":[{"_name":"spbattery_information","sppower_battery_health_info":{"sppower_battery_cycle_count":257,"sppower_battery_health":"Good","sppower_battery_health_maximum_capacity":"90%"}}]}"#
-        #expect(Battery.official(real)?.capacity == "90%")
+    @Test func batteryIsRead() throws {
+        let raw: [String: Any] = ["DesignCapacity": 8579, "NominalChargeCapacity": 7726, "CycleCount": 257, "DesignCycleCount9C": 1000, "CurrentCapacity": 52, "MaxCapacity": 100, "IsCharging": false, "ExternalConnected": false, "BatteryData": ["AvgTimeToEmpty": 163]]
+        #expect(Battery.read(raw, official: nil) == .init(capacity: 90, cycles: 257, madeFor: 1000, charge: 52, minutes: 163))
+        let real = #"{"SPPowerDataType":[{"_name":"spbattery_information","sppower_battery_health_info":{"sppower_battery_cycle_count":257,"sppower_battery_health":"Good","sppower_battery_health_maximum_capacity":"87%"}}]}"#
+        let normal = Battery.read(raw, official: Battery.official(real)); #expect(normal.capacity == 87 && normal.needsService == false)
+        #expect(Battery.read(raw, official: ("Fair", "61%")).needsService == true)
+        // Plugged in and full, the time left on battery means nothing.
+        #expect(Battery.read(raw.merging(["ExternalConnected": true]) { $1 }, official: nil).minutes == nil); #expect(Battery.read([:], official: nil) == .init())
     }
     @Test func diskSpeedLeavesNothingBehind() async throws {
         let f = try Fixture(), result = try await DiskSpeed.measure(in: f.folder, megabytes: 64)

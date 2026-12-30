@@ -7,6 +7,7 @@ import SwiftUI
 struct SearchOverlay: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject private var ask = AskModel.shared
+    @Environment(\.colorScheme) private var scheme
     @ObservedObject private var ai = AIModel.shared
     @State var text = ""
     @State private var chosen = 0
@@ -86,7 +87,7 @@ struct SearchOverlay: View {
                 FileIcon(url: file.url, size: 32).frame(width: 60)
                 VStack(alignment: .leading, spacing: 1) { Text(file.url.lastPathComponent).font(.system(size: 14, weight: .medium)).lineLimit(1).truncationMode(.middle); Text(file.url.place).font(.system(size: 12)).opacity(0.7).lineLimit(1) }
             case .ask:
-                Group { if on { Image(systemName: "sparkles").font(.system(size: 17)) } else { ProviderMark(name: ai.provider?.name, size: 19) } }.frame(width: 60)
+                ProviderMark(name: ai.provider?.name, size: 19).environment(\.colorScheme, on ? .light : scheme).frame(width: 30, height: 30).background(on ? AnyShapeStyle(.white) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 8, style: .continuous)).frame(width: 60)
                 VStack(alignment: .leading, spacing: 1) { Text("Ask \(ai.provider?.name ?? "")").font(.system(size: 14, weight: .medium)); Text("“\(trimmed)”").font(.system(size: 12)).opacity(0.7).lineLimit(1) }
             }
             if case .turn = row {} else { Spacer(minLength: 0) }

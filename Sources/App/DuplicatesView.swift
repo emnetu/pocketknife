@@ -102,7 +102,7 @@ struct DuplicatesView: View {
                 HStack(spacing: 20) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(duplicates.extras.count == 1 ? "1 extra copy" : "\(duplicates.extras.count.formatted()) extra copies").font(.system(size: 26, weight: .bold, design: .rounded)).monospacedDigit()
-                        Text("Every file in a group is identical, byte for byte. \(freeing)").font(.system(size: 12)).foregroundStyle(.secondary)
+                        Text("Identical, byte for byte. The likeliest original is kept. \(freeing)").font(.system(size: 12)).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Button("Keep One of Each") { duplicates.resolve() }.buttonStyle(.borderedProminent).controlSize(.large)
@@ -140,9 +140,9 @@ struct DuplicatesView: View {
                                     Text(file.url.place).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
                                 }
                                 Spacer()
-                                Text(kept ? (file.path == group.files[0].path ? "Keep. \(group.reason)" : "Keep. You chose it.") : "Extra").font(.system(size: 11.5)).foregroundStyle(kept ? .primary : .secondary)
+                                Text(kept ? "Keep" : "Extra").font(.system(size: 11.5)).foregroundStyle(kept ? .primary : .secondary)
                             }.padding(.vertical, 8).contentShape(.rect)
-                        }.buttonStyle(.plain).help("Keep this one").accessibilityLabel("Keep \(file.url.lastPathComponent) in \(file.url.place)").accessibilityAddTraits(kept ? .isSelected : [])
+                        }.buttonStyle(.plain).help(kept ? (file.path == group.files[0].path ? group.reason : "You chose it.") : "Keep this one").accessibilityLabel("Keep \(file.url.lastPathComponent) in \(file.url.place)").accessibilityAddTraits(kept ? .isSelected : [])
                         if file.id != group.files.last?.id { Divider().padding(.leading, 28) }
                     }
                     if group.sharesStorage { Text("They share storage, so removing them frees \(group.frees == 0 ? "little or nothing" : "less").").font(.system(size: 11)).foregroundStyle(.secondary).padding(.top, 6) }

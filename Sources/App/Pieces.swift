@@ -118,11 +118,12 @@ struct JobRow: View {
 
 struct Bar: ProgressViewStyle {
     let color: Color
+    var height = 6.0
     func makeBody(configuration: Configuration) -> some View {
         GeometryReader { space in
             Capsule().fill(.quaternary)
             Capsule().fill(color.gradient).frame(width: max(5, space.size.width * (configuration.fractionCompleted ?? 0)))
-        }.frame(height: 6)
+        }.frame(height: height)
     }
 }
 

@@ -174,22 +174,25 @@ struct SlowPick<Chooser: View>: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(slow.going) you can quit").font(.system(size: 16, weight: .semibold))
-                    Text(going.contains { $0.group == .idle } ? "What nobody seems to need, and what you ticked." : "Nobody seems to need \(going.count == 1 ? "it" : "them") any more.").foregroundStyle(.secondary)
+                    if let by = slow.answer?.by, let finding = slow.finding { HStack(alignment: .firstTextBaseline, spacing: 6) { ProviderMark(name: by, size: 13); Text(finding).fixedSize(horizontal: false, vertical: true) }.foregroundStyle(.secondary).accessibilityElement(children: .ignore).accessibilityLabel("\(by) says: \(finding)") }
+                    else { Text(going.contains { $0.group == .idle } ? "What nobody seems to need, and what you ticked." : "Nobody seems to need \(going.count == 1 ? "it" : "them") any more.").foregroundStyle(.secondary) }
                 }
                 Spacer(minLength: 12)
                 Text(slow.goingSize.bytes).font(.system(size: 22, weight: .bold, design: .rounded)).monospacedDigit().accessibilityLabel("Using \(slow.goingSize.bytes)")
             }
-            HStack(alignment: .top, spacing: 10) {
+            VStack(spacing: 10) {
                 ForEach(shown) { one in
-                    HStack(spacing: 8) {
+                    HStack(spacing: 10) {
                         ProgramIcon(one: one, size: 26)
-                        VStack(alignment: .leading, spacing: 0) { Text(one.name).font(.system(size: 12, weight: .medium)).lineLimit(1).truncationMode(.middle); Text(one.memory.bytes).font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary) }
-                    }.frame(maxWidth: .infinity, alignment: .leading).help(one.reason).accessibilityElement(children: .combine)
+                        VStack(alignment: .leading, spacing: 0) { Text(one.name).font(.system(size: 13, weight: .medium)).lineLimit(1).truncationMode(.middle); Text(one.reason).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1) }
+                        Spacer(minLength: 8)
+                        Text(one.memory.bytes).font(.system(size: 12, weight: .medium)).monospacedDigit().foregroundStyle(.secondary)
+                    }.help(one.reason).accessibilityElement(children: .combine)
                 }
-                if going.count > shown.count { Text("+\(going.count - shown.count)").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary).frame(height: 28) }
+                if going.count > shown.count { Text("and \(going.count - shown.count) more").font(.system(size: 12)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 36) }
             }
             Divider()
-            HStack(spacing: 10) { if let by = slow.answer?.by { MadeBy(by, "Reviewed") }; Spacer(minLength: 8); if slow.answer == nil { chooser }; SlowButton(slow: slow) }.controlSize(.large)
+            HStack(spacing: 10) { if let by = slow.answer?.by, slow.finding == nil { MadeBy(by, "Reviewed") }; Spacer(minLength: 8); if slow.answer == nil { chooser }; SlowButton(slow: slow) }.controlSize(.large)
         }.padding(18).card()
     }
 }

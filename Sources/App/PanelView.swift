@@ -7,10 +7,12 @@ struct PanelView: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject var queue: JobQueue
     @ObservedObject var ask = AskModel.shared
+    @ObservedObject private var rules = RulesModel.shared
+    @ObservedObject private var slow = SlowModel.shared
     @ObservedObject var ai = AIModel.shared
     @ObservedObject private var recents = Recents.shared
     var open: (Tool?) -> Void
-    @State private var text = ""
+    @State var text = ""
     @State private var targeted = false
     @FocusState private var typing: Bool
 
@@ -31,7 +33,7 @@ struct PanelView: View {
                     if model.attached.isEmpty { quick }
                     Notice()
                     if !queue.jobs.isEmpty { recent }
-                    if model.attached.isEmpty { SuggestionsView(steps: steps.filter { step in !step.files.contains { $0 == recents.items.first?.url } }) }
+                    if model.attached.isEmpty { SuggestionsView(quiet: !rules.state.questions.isEmpty || slow.isReady && slow.load.pressure >= .high, steps: steps.filter { step in !step.files.contains { $0 == recents.items.first?.url } }) }
                 }
             }.padding(12)
             Divider()
@@ -68,7 +70,7 @@ struct PanelView: View {
 
     private var results: some View {
         VStack(alignment: .leading, spacing: 1) {
-            PanelRow(title: ai.provider.map { "Ask \($0.name)" } ?? (ai.asker == nil ? "Find files by name" : "Ask"), note: ai.provider == nil ? "Stays on this Mac" : model.attached.isEmpty ? "Sends only these words" : "Sends these words and the file names", icon: ToolIcon(id: "ask", category: .files, size: 30)) { send() }
+            PanelRow(title: ai.provider.map { "Ask \($0.name)" } ?? (ai.asker == nil ? "Find files by name" : "Ask"), note: ai.provider == nil ? "Stays on this Mac" : model.attached.isEmpty ? "Sends only these words" : "Sends these words and the file names", icon: Group { if let name = ai.provider?.name { ProviderMark(name: name, size: 22).frame(width: 30, height: 30) } else { ToolIcon(id: "ask", category: .files, size: 30) } }) { send() }
             ForEach(model.search(text).prefix(5)) { tool in PanelRow(title: tool.name, note: tool.summary, icon: ToolIcon(tool, size: 30)) { open(tool); text = "" } }
         }.padding(.horizontal, -4)
     }
@@ -178,8 +180,8 @@ private struct Newest: View {
     }
 }
 
-private struct PanelRow: View {
-    let title: String, note: String, icon: ToolIcon
+private struct PanelRow<Icon: View>: View {
+    let title: String, note: String, icon: Icon
     let action: () -> Void
     @State private var over = false
     var body: some View {

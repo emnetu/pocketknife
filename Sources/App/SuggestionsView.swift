@@ -109,6 +109,8 @@ struct StepRow: View {
 
 /// One or two quiet lines in the menu bar panel. A new file's next step comes before tidying.
 struct SuggestionsView: View {
+    /// Something more pressing is asking already, so the offer waits.
+    var quiet = false
     var steps: [NextStep] = []
     @ObservedObject private var tips = SuggestionModel.shared
     @EnvironmentObject var model: AppModel
@@ -116,7 +118,7 @@ struct SuggestionsView: View {
         let few = Array(steps.prefix(tips.shown.isEmpty ? 2 : 1))
         VStack(alignment: .leading, spacing: 8) {
             ForEach(few) { StepCard(step: $0).transition(.opacity) }
-            if !tips.asked {
+            if !tips.asked, !quiet {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("\(AppInfo.name) can tell you here when Downloads or the Desktop fill up.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     HStack { Button("Turn On") { tips.turn(on: true) }; Button("No Thanks") { tips.turn(on: false) } }.controlSize(.small)

@@ -22,7 +22,7 @@ import SwiftUI
     @Published var reviewing = false
     private(set) var files: [URL] = []
     /// The provider that answers this one. Nil when it stays on this Mac.
-    private(set) var by: String?
+    var by: String?
     private var task: Task<Void, Never>?
     var finder: FileFinder = Finders.standard
 

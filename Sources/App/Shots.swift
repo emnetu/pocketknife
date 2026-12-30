@@ -67,7 +67,8 @@ import SwiftUI
                 let organize = OrganizeModel.shared, tool = Tools.find("organize-mac"); AIModel.shared.stand = PretendHome.provider()
                 model.openTool = tool; await settle(1.2); shoot(window, "organize-start-\(look)", folder)
                 organize.look(with: AIModel.shared.provider); await settle(2.5); shoot(window, "organize-plan-\(look)", folder)
-                if let id = organize.map?.items.first(where: { $0.name == "website" })?.id { organize.pick(id); organize.ask("What’s in here?", about: id, with: AIModel.shared.provider) }
+                window.setContentSize(.init(width: 860, height: 560)); await settle(1.2); shoot(window, "organize-plan-small-\(look)", folder); window.setContentSize(.init(width: 1060, height: 720)); await settle(0.5)
+                if let id = organize.map?.items.first(where: { $0.name == "website" })?.id { organize.pick(id); organize.ask("What’s in here?", about: id, with: AIModel.shared.provider) }; await settle(1.2); shoot(window, "organize-picked-\(look)", folder)
                 window.setContentSize(.init(width: 860, height: 560)); await settle(1.5); shoot(window, "organize-small-\(look)", folder); window.setContentSize(.init(width: 1060, height: 720))
                 organize.isConfirming = true; await settle(1.5); if let sheet = window.attachedSheet { shoot(sheet, "organize-confirm-\(look)", folder) }
                 organize.apply(); await settle(3); shoot(window, "organize-done-\(look)", folder)
@@ -92,7 +93,8 @@ import SwiftUI
             }
             await take("home-files", { model.attached = named("IMG_2041") }, wait: 4)
             model.attached = []
-            for (name, words) in [("search", ""), ("search-jpg", "heic to jpg"), ("search-missing", "pdf to excel"), ("search-smaller", "smaller")] where name.hasPrefix(only) {
+            for (name, words) in [("search", ""), ("search-jpg", "heic to jpg"), ("search-missing", "pdf to excel"), ("search-smaller", "smaller"), ("search-claude", "how do I make a gif")] where name.hasPrefix(only) {
+                if name == "search-claude" { AIModel.shared.stand = MockProvider { _ in "" } }; defer { AIModel.shared.stand = nil }
                 let over = NSHostingView(rootView: WindowView().overlay { SearchOverlay(text: words) }.environmentObject(model).environment(\.controlActiveState, .key))
                 over.sizingOptions = []; over.sceneBridgingOptions = [.toolbars, .title]; model.go(.home); let stage = Self.stage(over); await settle(1.6); shoot(stage, "\(name)-\(look)", folder); stage.orderOut(nil)
             }
@@ -117,6 +119,9 @@ import SwiftUI
             }
             DeveloperView.drafts["json-formatter"] = .init(text: ["{\"trip\":\"Copenhagen\",\"nights\":3,\"seats\":[\"12A\",\"12B\"],\"paid\":true}"], values: [:], file: nil)
             await take("developer", { model.openTool = Tools.find("json-formatter") }, wait: 1)
+            for (name, h) in [("battery", Battery.Health(capacity: 91, needsService: false, cycles: 212, madeFor: 1000, charge: 64, minutes: 318)), ("battery-worn", .init(capacity: 72, needsService: true, cycles: 1_043, madeFor: 1000, charge: 38, isCharging: true, isPluggedIn: true, minutes: 52))] {
+                await take(name, { BatteryView.stand = h; model.openTool = Tools.find("battery-health") }, wait: 1); BatteryView.stand = nil; model.openTool = nil; if name.hasPrefix(only) { await settle(0.4) }
+            }
             Fixtures.week(); await take("activity") { model.go(.activity) }; History.shared.clear()
             for state in Fixtures.Slow.allCases {
                 await take("slow-\(state.rawValue)", { AIModel.shared.stand = state == .explained ? MockProvider { _ in "" } : nil; Fixtures.slow(state); SlowModel.shared.showsList = state == .list || state == .explained; model.openTool = Tools.find("slow-mac") }, wait: 1)
@@ -248,10 +253,11 @@ import SwiftUI
                 }
                 try? FileManager.default.removeItem(at: take)
             }
-            for (name, set) in [("panel", []), ("slow-panel", []), ("slow-panel-after", []), ("steps-panel", []), ("panel-files", Array(named("Hills").prefix(1)))] as [(String, [URL])] where name.hasPrefix(only) {
+            for (name, set) in [("panel", []), ("slow-panel", []), ("slow-panel-after", []), ("steps-panel", []), ("panel-claude", []), ("panel-files", Array(named("Hills").prefix(1)))] as [(String, [URL])] where name.hasPrefix(only) {
                 model.attached = set; Recents.shared.refresh(); await settle(0.5)
                 if name.hasPrefix("slow") { Fixtures.slow(name.hasSuffix("after") ? .after : .memory) }; defer { SlowModel.shared.unstage() }
-                let view = NSHostingController(rootView: PanelView(queue: model.queue) { _ in }.environmentObject(model).environment(\.controlActiveState, .key)); view.sizingOptions = .preferredContentSize
+                if name == "panel-claude" { AIModel.shared.stand = MockProvider { _ in "" } }; defer { if name == "panel-claude" { AIModel.shared.stand = nil } }
+                let view = NSHostingController(rootView: PanelView(queue: model.queue, text: name == "panel-claude" ? "smaller video" : "") { _ in }.environmentObject(model).environment(\.controlActiveState, .key)); view.sizingOptions = .preferredContentSize
                 let panel = FloatingPanel(contentViewController: view); panel.styleMask = [.borderless, .nonactivatingPanel]; panel.hidesOnDeactivate = false; panel.isOpaque = false; panel.backgroundColor = .clear; panel.appearance = NSApp.appearance
                 panel.setFrameOrigin(.init(x: -3000, y: 300)); panel.orderFrontRegardless(); await settle(0.8)
                 panel.setFrameOrigin(.init(x: -3000, y: 300)); await settle(0.2)
@@ -357,7 +363,7 @@ static let picked = [("Downloads/Installer 4.2.dmg", 8_400.0, 240.0, "An install
             }
             measured = StorageModel(); measured?.scan(root)
         }
-        func asked(_ words: String, _ state: AskModel.State) -> AnyView { let m = AskModel(); m.asked = words; m.state = state; return AnyView(AskView(ask: m).paper(Theme.color(.files))) }
+        func asked(_ words: String, _ state: AskModel.State, by: String? = nil) -> AnyView { let m = AskModel(); m.by = by; m.asked = words; m.state = state; return AnyView(AskView(ask: m).paper(Theme.color(.files))) }
         let found = [("Downloads/Lease 2026.pdf", 2.1, 31.0), ("Documents/Home/Lease signed.pdf", 1.4, 40)].map { file($0.0, $0.1, $0.2) }.map { IndexedFile(path: $0.path, size: $0.size, added: $0.modified, modified: $0.modified, lastUsed: $0.opened) }
         let trash = URL.homeDirectory.appending(path: ".Trash"), finder = URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app")
         AlsoUsing.shared.items = [.init(name: "App caches", note: "Apps make these again by themselves, and macOS clears them when it needs room.", size: 14_200_000_000, button: "Show in Finder", app: finder, open: trash), .init(name: "Trash", note: "Still takes up room until you empty it.", size: nil, button: "Open Trash", app: nil, open: trash)]
@@ -368,6 +374,7 @@ static let picked = [("Downloads/Installer 4.2.dmg", 8_400.0, 240.0, "An install
         return [("review", "Clean Up", AnyView(CleanUpView(opening: "free-up-space", clean: clean))), ("review-ai", "Clean Up", AnyView(CleanUpView(opening: "free-up-space", clean: CleanUp(free: byClaude, sweep: sweep, copies: copies, map: measured!)))), ("grid", "Clean Up", AnyView(CleanUpView(opening: "screenshot-sweep", clean: clean))),
             ("map", "Clean Up", AnyView(CleanUpView(opening: "storage-explorer", clean: clean))), ("copies", "Clean Up", AnyView(CleanUpView(opening: "find-duplicates", clean: clean))), ("projects", "Clean Up", AnyView(CleanUpView(opening: "archive-projects", clean: CleanUp(free: free, sweep: sweep, copies: copies, projects: oldProjects, map: measured!)))),
             ("answer-found", "Ask", asked("Find the lease I downloaded last month", .answer(.found("Your lease", found, byName: false)))),
+            ("answer-claude", "Ask", asked("Find the lease I downloaded last month", .answer(.found("Your lease", found, byName: false)), by: "Claude")),
             ("answer-plan", "Ask", asked("Clear out old installers", .answer(.plan("Old installers", "These can all be downloaded again.", Review([.init(title: "Old installers", items: installers)], removing: Set(installers.map(\.id))))))),
             ("answer-action", "Ask", asked("Make these small enough to email", .answer(.action(tool("convert-images"), ["Beach.png", "Harbour.png"].map { URL(fileURLWithPath: NSHomeDirectory() + "/Desktop/" + $0) }, ["format": .text("jpeg"), "quality": .number(0.6)], "JPEG at a lower quality is small enough to email."))))]
     }

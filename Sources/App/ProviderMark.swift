@@ -37,7 +37,7 @@ struct ProviderMark: View {
 }
 
 /// The words on a button that uses AI. The logo of the connected provider says where the work goes before it's pressed.
-/// On a filled button it's a white sparkle, since a logo may not be recoloured.
+/// A filled button has no symbol, since a logo may not be recoloured and the sparkle only ever offers to connect one. Its title names the provider, and the logo stands in the line below.
 struct AILabel: View {
     let title: String
     let provider: AIProvider?
@@ -45,7 +45,7 @@ struct AILabel: View {
     init(_ title: String, _ provider: AIProvider?, filled: Bool = false, size: Double = 14) { self.title = title; self.provider = provider; self.filled = filled; self.size = size }
     var body: some View {
         HStack(spacing: 6) {
-            if filled { Image(systemName: "sparkles").font(.system(size: size - 1, weight: .semibold)).accessibilityHidden(true) } else { ProviderMark(name: provider?.name, size: size) }
+            if !filled { ProviderMark(name: provider?.name, size: size) }
             Text(title)
         }
     }

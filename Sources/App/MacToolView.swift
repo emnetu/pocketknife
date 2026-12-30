@@ -12,6 +12,7 @@ struct MacToolView: View {
         switch tool.id {
         case "uninstall-app": UninstallScreen().frame(maxHeight: .infinity, alignment: .top).paper(Theme.color(.mac))
         case "slow-mac": SlowView()
+        case "battery-health": BatteryView().paper(of: tool)
         case "clipboard-history": ClipboardScreen(history: MacModel.shared.clipboard, tool: tool)
         default: ToolPage(tool: tool) { screen }
         }
@@ -19,7 +20,6 @@ struct MacToolView: View {
 
     @ViewBuilder private var screen: some View {
         switch tool.id {
-        case "battery-health": BatteryScreen()
         case "network-speed": NetworkScreen()
         case "disk-speed": DiskSpeedScreen()
         case "keep-awake": AwakeScreen()
@@ -89,17 +89,6 @@ private struct AppPicker: View {
         Text("Choose an app").tag(InstalledApp?.none)
         if let app, !apps.contains(app) { Text(app.name).tag(InstalledApp?.some(app)) }
         ForEach(apps) { Text($0.name).tag(InstalledApp?.some($0)) }
-    }
-}
-
-private struct BatteryScreen: View {
-    @StateObject private var run = Runner<[TextResult]>()
-    var body: some View {
-        Rows {
-            ProblemText(text: run.problem)
-            ForEach(run.value ?? []) { line in Row(title: line.title, detail: "") { Text(line.text).textSelection(.enabled) } }
-            if run.isBusy { ProgressView().isBare() } else { Button("Check Again") { run.run { try await Battery.report() } }.main(false) }
-        }.onAppear { run.run { try await Battery.report() } }
     }
 }
 

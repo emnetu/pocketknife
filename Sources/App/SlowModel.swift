@@ -16,6 +16,10 @@ import SwiftUI
     /// The provider that's explaining, while it does, and the one that has.
     @Published private(set) var asking: String?
     @Published private(set) var answer: SlowAI.Answer?
+    /// The leftovers the provider's sentence was about.
+    private var foundAbout: Set<String> = []
+    /// What the provider found, while the same things are still there to quit.
+    var finding: String? { answer.flatMap { $0.finding.isEmpty || foundAbout != Set(chosen.map(\.id)) ? nil : $0.finding } }
     @Published var problem: String?
     /// The whole list rather than the summary. The card in the menu bar panel opens straight to it.
     @Published var showsList = false
@@ -123,7 +127,7 @@ import SwiftUI
         let list = list
         question = Task {
             defer { asking = nil }
-            do { let said = try await SlowAI.ask(list, provider: provider); try Task.checkCancellation(); answer = said; self.list = SlowAI.apply(said, to: self.list) }
+            do { let said = try await SlowAI.ask(list, provider: provider); try Task.checkCancellation(); answer = said; self.list = SlowAI.apply(said, to: self.list); foundAbout = Set(chosen.map(\.id)) }
             catch is CancellationError {} catch { problem = "\(error.localizedDescription) The list is as it was." }
         }
     }
@@ -133,7 +137,7 @@ import SwiftUI
     /// Made-up programs, for pictures.
     func stage(_ list: [Running], _ diagnosis: Diagnosis, _ load: MacLoad, opening: String, step: Step = .idle, by: String? = nil) {
         isStaged = true; timer?.invalidate(); self.list = list; self.diagnosis = diagnosis; self.load = load; self.opening = opening; self.step = step; isReady = true; problem = nil; kept = []; added = []
-        answer = by.map(SlowAI.Answer.init(by:))
+        answer = by.map { SlowAI.Answer(by: $0, finding: "Three are from projects you’ve closed, and one belonged to an agent that has quit.") }; foundAbout = Set(chosen.map(\.id))
     }
     func unstage() { isStaged = false; showsList = false; list = []; diagnosis = .init(); step = .idle; answer = nil; looks = 0; isReady = false; watch = LoadWatch(); kept = []; added = []; load = ProcessReader.load() }
     #endif
