@@ -26,7 +26,7 @@ import SwiftUI
             model.attached = [file]
             shoot("panel-files", nil, PanelView(queue: model.queue) { _ in })
             model.attached = []
-            for id in ["convert-images", "merge-pdfs"] {
+            for id in ["convert-images", "merge-pdfs", "compress-video", "video-to-gif", "extract-audio", "convert-audio", "compress-images", "remove-background", "images-to-pdf", "pdf-to-images", "convert-documents", "word-to-pdf", "extract-text"] {
                 guard let tool = Tools.find(id) else { continue }
                 shoot("tool-\(id)", .init(width: 900, height: 560), ToolView(tool: tool, queue: model.queue).background(Theme.foam))
             }

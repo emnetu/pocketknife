@@ -127,7 +127,7 @@ struct ToolView: View {
         }
         .onAppear {
             values = tool.defaults
-            if values["quality"] != nil { values["quality"] = .number(model.imageQuality) }
+            if tool.id == "convert-images" { values["quality"] = .number(model.imageQuality) }
             values.merge(model.presets) { $1 }; model.presets = [:]
             if files.isEmpty { add(model.attached); model.attached = [] }
         }
@@ -171,7 +171,7 @@ struct ToolView: View {
             FileIcon(url: url)
             Text(url.lastPathComponent).font(Theme.Text.body.weight(.medium)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle)
             Spacer()
-            if tool.minimumFiles > 1 {
+            if tool.joins, files.count > 1 {
                 icon("Move \(url.lastPathComponent) up", "chevron.up") { files.swapAt(i, i - 1) }.disabled(i == 0)
                 icon("Move \(url.lastPathComponent) down", "chevron.down") { files.swapAt(i, i + 1) }.disabled(i == files.count - 1)
             }
@@ -207,7 +207,7 @@ struct ToolView: View {
     }
 
     private func start() {
-        if model.start(tool, files, values, to: model.windowDestination).count == (tool.minimumFiles > 1 ? 1 : files.count) { files = [] }
+        if model.start(tool, files, values, to: model.windowDestination).count == (tool.joins ? 1 : files.count) { files = [] }
     }
 
     private func binding(_ setting: Setting) -> Binding<SettingValue> {

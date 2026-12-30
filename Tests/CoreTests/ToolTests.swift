@@ -227,6 +227,10 @@ func bytes(_ url: URL) -> Int { (try? FileManager.default.attributesOfItem(atPat
         let f = try Fixture(), file = try made(try await finish("word-to-pdf", [try f.sample("Report.docx")])), pdf = try #require(PDFDocument(url: file))
         #expect(pdf.pageCount == 3 || pdf.pageCount == 2, "\(pdf.pageCount) pages")
         #expect(pdf.page(at: 0)?.bounds(for: .mediaBox).size == CGSize(width: 612, height: 792))
+        let line = try #require(pdf.findString("Quarterly report", withOptions: []).first), page = try #require(pdf.page(at: 0)), box = line.bounds(for: page)
+        // 20 point bold Helvetica sets this about 160 points wide, starting at the one-inch margin.
+        #expect(abs(box.width - 160) < 14 && abs(box.minX - 72) < 4, "\(box)")
+        #expect((line.attributedString?.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)?.familyName?.contains("Helvetica") == true)
         #expect(pdf.string?.contains("Quarterly report") == true && pdf.string?.contains("Paragraph 39") == true)
         if let keep = ProcessInfo.processInfo.environment["PK_KEEP"] { try? FileManager.default.copyItem(at: file, to: URL(fileURLWithPath: keep).appendingPathComponent("Report.pdf")) }
     }

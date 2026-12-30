@@ -159,6 +159,13 @@ final class Word: NSObject, XMLParserDelegate {
         reader.closeLists(to: 0)
         return reader.out
     }
+    /// The font a document uses when a paragraph doesn't say, which Quick Look leaves out.
+    static func defaultFont(_ file: URL) async -> String {
+        let reader = Word()
+        if file.pathExtension.lowercased() == "docx", let styles = try? await part("word/styles.xml", of: file), !styles.isEmpty { reader.parse(styles) }
+        let name = (reader.font ?? "").filter { $0.isLetter || $0.isNumber || $0 == " " || $0 == "-" }
+        return name.isEmpty ? "Calibri, \"Helvetica Neue\", sans-serif" : "\"\(name)\", \"Helvetica Neue\", sans-serif"
+    }
     private static func part(_ name: String, of file: URL) async throws -> Data {
         let text = Lines()
         do { try await Helper.run(URL(fileURLWithPath: "/usr/bin/unzip"), ["-p", file.path, name]) { text.add($0) } } catch is HelperFailed { return Data() }
@@ -166,7 +173,7 @@ final class Word: NSObject, XMLParserDelegate {
     }
     @discardableResult private func parse(_ data: Data) -> Bool { let p = XMLParser(data: data); p.delegate = self; p.shouldResolveExternalEntities = false; return p.parse() }
 
-    private var out = ""
+    private var out = "", font: String?
     private var heading: [String: Int] = [:], styleID = "", links: [String: String] = [:]
     private var abstract = "", num = "", level = "", formats: [String: String] = [:], abstractOf: [String: String] = [:]
     private var paragraph = "", style = "", listLevel = 0, listID: String?, bold = false, italic = false, struck = false, inRunSettings = false, inText = false, link: String?
@@ -179,6 +186,7 @@ final class Word: NSObject, XMLParserDelegate {
         let value = a["w:val"], on = value.map { !["0", "false", "none"].contains($0) } ?? true
         switch name {
         case "Relationship": if a["TargetMode"] == "External" { links[a["Id"] ?? ""] = a["Target"] }
+        case "w:rFonts" where depth.contains("w:docDefaults"): font = a["w:ascii"]
         case "w:style": styleID = a["w:styleId"] ?? ""
         case "w:name" where depth.dropLast().last == "w:style":
             let n = (value ?? "").lowercased()

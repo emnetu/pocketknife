@@ -39,7 +39,7 @@ enum Documents {
             switch kind {
             case .word, .rich:
                 // Quick Look keeps pictures, sizes and margins that the plain converter drops.
-                if let page = try await preview(input, in: scratch) { try await Paper.print(page, reading: page.deletingLastPathComponent(), to: out, isPreview: true) }
+                if let page = try await preview(input, in: scratch) { try await Paper.print(page, reading: page.deletingLastPathComponent(), to: out, previewFont: await Word.defaultFont(input)) }
                 else { let page = scratch.appendingPathComponent("page.html"); try await textutil(input, "html", page); try await Paper.print(page, reading: scratch, to: out) }
             case .html: try await Paper.print(input, reading: input.deletingLastPathComponent(), to: out)
             case .markdown, .text:
@@ -141,7 +141,7 @@ extension String {
         try await print(page, reading: URL(fileURLWithPath: "/"), to: out)
     }
 
-    static func print(_ page: URL, reading folder: URL, to out: URL, isPreview: Bool = false) async throws {
+    static func print(_ page: URL, reading folder: URL, to out: URL, previewFont: String? = nil) async throws {
         let allowed = ["file", "data", "about"].map { #",{"trigger":{"url-filter":"^\#($0):"},"action":{"type":"ignore-previous-rules"}}"# }.joined()
         let block = #"[{"trigger":{"url-filter":".*"},"action":{"type":"block"}}"# + allowed + "]"
         guard let rules = try await WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "offline", encodedContentRuleList: block) else { throw Problem("The page couldn't be laid out.") }
@@ -149,12 +149,13 @@ extension String {
         try await withCheckedThrowingContinuation { paper.loaded = $0; paper.web.loadFileURL(page, allowingReadAccessTo: folder) }
         var margins = NSEdgeInsets(top: 56, left: 60, bottom: 56, right: 60), sheet = CGSize(width: 595, height: 842)
         if Locale.current.measurementSystem == .us { sheet = CGSize(width: 612, height: 792) }
-        if isPreview {
+        if let previewFont {
+            // WebKit prints at four fifths, but this page is already in real points, hence the zoom.
             // Quick Look draws one long sheet with the document's margins as padding. Move them onto the real pages.
             let found = try? await paper.web.evaluateJavaScript("""
-            (() => { const d = [...document.querySelectorAll('body>div')].filter(e => parseFloat(getComputedStyle(e).paddingLeft) > 0); if (!d.length) return null;
+            (() => { document.body.style.fontFamily = \(quoted(previewFont)); const d = [...document.querySelectorAll('body>div')].filter(e => parseFloat(getComputedStyle(e).paddingLeft) > 0); if (!d.length) return null;
               const s = getComputedStyle(d[0]), n = x => parseFloat(s[x]) || 0, r = [n('width') + n('paddingLeft') + n('paddingRight'), n('paddingTop'), n('paddingLeft'), n('paddingBottom'), n('paddingRight')];
-              d.forEach((e, i) => { e.style.cssText += ';padding:0!important;min-height:0!important;overflow:visible!important;' + (i ? 'break-before:page' : '') }); return r })()
+              d.forEach((e, i) => { e.style.cssText += ';padding:0!important;width:auto!important;min-height:0!important;overflow:visible!important;' + (i ? 'break-before:page' : '') }); document.body.style.zoom = 1.25; return r })()
             """) as? [Double]
             if let f = found, f.count == 5, f[0] > 200, f[0] < 2000 {
                 sheet = f[0] < 604 && f[0] > 580 ? CGSize(width: 595, height: 842) : abs(f[0] - 612) < 8 ? CGSize(width: 612, height: 792) : CGSize(width: f[0], height: f[0] * (f[0] > 700 ? 0.7727 : 1.2941))
@@ -172,6 +173,9 @@ extension String {
         let done = await withCheckedContinuation { paper.printed = $0; job.runModal(for: paper.window, delegate: paper, didRun: #selector(ran(_:success:context:)), contextInfo: nil) }
         guard done, FileManager.default.fileExists(atPath: out.path) else { throw Problem("The PDF couldn't be written.") }
     }
+
+    /// Text made safe to put inside a script.
+    private static func quoted(_ text: String) -> String { String(decoding: (try? JSONEncoder().encode(text)) ?? Data("\"\"".utf8), as: UTF8.self) }
 
     @objc private func ran(_ job: NSPrintOperation, success: Bool, context: UnsafeMutableRawPointer?) { printed?.resume(returning: success); printed = nil }
     private func finish(_ error: Error?) { if let error { loaded?.resume(throwing: error) } else { loaded?.resume() }; loaded = nil }

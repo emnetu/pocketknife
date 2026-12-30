@@ -70,7 +70,7 @@ final class AppModel: ObservableObject {
         case .convert(let format):
             guard let tool = Tools.converter(for: FileKind(url: files[0])) else { return }
             var settings: SettingValues = ["format": .text(format.rawValue)]
-            if tool.settings.contains(where: { $0.id == "quality" }) { settings["quality"] = .number(imageQuality) }
+            if tool.id == "convert-images" { settings["quality"] = .number(imageQuality) }
             // One job for each file, so one bad file doesn't hold back the rest.
             for file in files { run(tool, [file], settings, to: destination) }
         case .tool(let id):
