@@ -135,7 +135,7 @@ private struct ThisMac: View {
         var body: some View {
             let sure = review.total > much
             if sure || review.all > much {
-                Room(bytes: sure ? review.total : review.all, words: sure ? "could go, in \(review.picked.count.of("file")) you can get back" : "to look through, in \(review.count.of("old file"))",
+                Room(bytes: sure ? review.total : review.all, words: sure ? review.isAsSuggested ? "could go, in \(review.picked.count.of("file")) you can get back" : "picked, in \(review.picked.count.of("file"))" : "to look through, in \(review.count.of("old file"))",
                      files: (sure ? review.picked : review.visible.flatMap(\.items).map(\.file)).sorted { $0.size > $1.size }.prefix(3).map(\.url), tool: "free-up-space")
             }
         }

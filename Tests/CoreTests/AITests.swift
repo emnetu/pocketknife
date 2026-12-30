@@ -159,13 +159,21 @@ private func found(_ path: String, megabytes: Int64) -> FoundFile {
     }
     @Test func rulesOnThisMac() throws {
         let now = Date.now
-        #expect(try #require(FreeUp.judge(file("/Users/a/Downloads/App.dmg", daysAgo: 60, now: now), now: now)).score > 0.9)
         #expect(FreeUp.judge(file("/Users/a/Downloads/App.dmg", daysAgo: 2, now: now), now: now) == nil, "new files are left alone")
         #expect(FreeUp.judge(file("/Users/a/Documents/Taxes.pdf", daysAgo: 200, now: now), now: now) == nil)
         #expect(try #require(FreeUp.judge(file("/Users/a/Pictures/old.jpg", daysAgo: 900, now: now), now: now)).score < 0.6, "old photos are never a sure thing")
     }
     @Test func aDiskImageSomeoneMadeIsNeverASureThing() throws {
         #expect(try #require(FreeUp.judge(file("/Users/a/Documents/Family backup.dmg", daysAgo: 400))).score < 0.6)
+        // Being in Downloads isn't proof either. Only a web address noted by macOS is.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString)/Downloads"); defer { try? FileManager.default.removeItem(at: folder.deletingLastPathComponent()) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for (name, from, sure) in [("Family backup.dmg", nil, false), ("AirDropped.dmg", ["Ana’s Mac"], false), ("Mailed.iso", ["message:%3Cabc@example.com%3E"], false), ("Made in a page.dmg", ["blob:https://example.com/1", "https://example.com"], false), ("Empty.pkg", [], false),
+                                   ("App.dmg", ["https://example.com/App.dmg", "https://example.com"], true), ("App.pkg", ["https://example.com/App.pkg"], true)] as [(String, [String]?, Bool)] {
+            let path = folder.appendingPathComponent(name).path; try Data("x".utf8).write(to: URL(fileURLWithPath: path))
+            if let from { let note = try PropertyListSerialization.data(fromPropertyList: from, format: .binary, options: 0); #expect(note.withUnsafeBytes { setxattr(path, FreeUp.origin, $0.baseAddress, $0.count, 0, 0) } == 0) }
+            let judged = FreeUp.judge(file(path, daysAgo: 200)); #expect(((judged?.score ?? 0) > 0.6) == sure, "\(name)"); #expect((judged?.reason.contains("download again") ?? false) == sure, "\(name)")
+        }
     }
 
     /// Clean Up ticks a zip only when every file in it is beside it, byte for byte.
