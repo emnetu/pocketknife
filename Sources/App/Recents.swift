@@ -165,7 +165,7 @@ struct Likely: Identifiable {
         }
         let all: [Likely?] = switch FileKind(url: url) {
         case .image: [look.map { $0.words >= 6 } == true ? Likely(title: "Copy Text", symbol: "text.viewfinder") { $0.copyText(url) } : nil, turn(.jpeg), look.map { $0.faces.count == 1 && $0.cutout != nil } == true ? tool("remove-background", "Remove Background") : nil, tool("convert-images", "Convert"), tool("compress-images", "Compress")]
-        case .video: [tool("compress-video", "Compress"), tool("video-to-gif", "Make GIF")]
+        case .video: [tool("compress-video", "Compress"), card?.kind == .shrink ? tool("trim-video", "Trim") : nil, tool("video-to-gif", "Make GIF")]
         case .audio: [turn(.mp3), tool("clean-audio", "Clean Up")]
         case .pdf: [tool("compress-pdf", "Compress"), tool("split-pdf", "Split")]
         case .document: [tool("word-to-pdf", "Make PDF")]

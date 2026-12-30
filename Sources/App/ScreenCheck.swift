@@ -386,6 +386,51 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         model.attached = []
     }
 
+    /// Next steps for made-up files that just arrived, on Home and in the panel.
+    private static func steps(_ window: NSWindow, _ root: URL, _ pictures: URL?) async {
+        guard ProcessInfo.processInfo.environment["PK_ONLY"].map({ $0 == "steps" }) ?? true else { return }
+        let model = AppModel.shared, recents = Recents.shared, show = model.showTool
+        defer { model.showTool = show; model.openTool = nil; model.attached = []; model.presets = [:]; model.startsAtOnce = false }
+        for name in ["Downloads", "Desktop"] { try? FileManager.default.removeItem(at: root.appendingPathComponent(name)) }
+        do { try await SelfCheck.arrivals(root) } catch { check(false, "Next steps: making files, \(error)"); return }
+        func wait(_ seconds: Double = 20, _ done: () -> Bool) async -> Bool { let end = Date.now + seconds; while !done(), .now < end { try? await Task.sleep(for: .milliseconds(50)) }; return done() }
+        model.showTool = { model.openTool = $0 }; model.attached = []; model.openTool = nil; model.place = .home
+        window.contentView = CheckHost(rootView: AnyView(HomeView(queue: model.queue).environmentObject(model))); window.orderBack(nil)
+        recents.refresh()
+        let all: Set<String> = ["Make Searchable", "Make 2 JPEGs", "Make MP4", "Shrink for Slack"], came = await wait { Set(recents.steps.map(\.title)) == all }
+        check(came, "Next steps: one for each file that needs something, none for the PDF with text. \(recents.steps.map(\.title))")
+        let shown = recents.waiting(model.queue).prefix(3), card = await sees(window, "Next steps"); check(card, "Next steps: shown on Home"); photo(window, "steps-home", pictures)
+        let said = words(window); check(said.filter { s in recents.steps.contains { s == "\($0.title), \($0.name). \($0.why)" } }.count >= shown.count, "Next steps: each card says what, which file and why")
+        // Every card sets up its tool with the right files and settings, and nothing runs until the tool does.
+        for step in recents.steps {
+            model.take(step)
+            let set = Tools.find(step.tool).map { t in step.settings.filter { id, _ in t.settings.contains { $0.id == id } } }
+            check(model.openTool?.id == step.tool && model.attached == step.files && model.presets == set && model.startsAtOnce == step.startsAtOnce && model.queue.jobs.isEmpty, "Next steps: \(step.title) opens \(step.tool) with \(step.name)")
+            model.openTool = nil; model.attached = []; model.presets = [:]; model.startsAtOnce = false
+        }
+        // Waved away, it goes, stays away when the files are looked at again, and nothing takes its place at once.
+        if let first = shown.first {
+            let before = recents.steps.count
+            await press(window, "Dismiss \(first.title), \(first.name)")
+            check(!recents.steps.contains(first) && recents.steps.count == before - 1, "Next steps: the cross takes the card away")
+            recents.refresh(); try? await Task.sleep(for: .seconds(2)); check(!recents.steps.contains { $0.id == first.id }, "Next steps: it doesn’t come back")
+        }
+        window.contentView = CheckHost(rootView: AnyView(PanelView(queue: model.queue, open: { _ in }).environmentObject(model)))
+        let there = await sees(window, recents.steps.first?.title ?? "?"); check(there, "Next steps: shown in the panel"); photo(window, "steps-panel", pictures)
+        // One for real, from the card to the finished file, with the original untouched.
+        if let pdf = recents.steps.first(where: { $0.kind == .searchable }) {
+            let was = try? Data(contentsOf: pdf.files[0])
+            window.contentView = CheckHost(rootView: AnyView(WindowView().environmentObject(model))); model.take(pdf)
+            // Reading a page can take a while the first time after a build, while macOS readies its models.
+            let began = Date.now, ran = await wait(75) { model.queue.jobs.first.map { !$0.isActive } ?? false } && model.queue.jobs.first?.state == .done; print("     took", Date.now.timeIntervalSince(began))
+            let out = model.queue.jobs.first?.outputs.first?.url
+            check(ran && out.flatMap { PDFDocument(url: $0)?.string?.contains("tenant") } == true, "Next steps: one tap makes the scan searchable. \(model.queue.jobs.first?.detail ?? "Nothing ran")")
+            check(was != nil && (try? Data(contentsOf: pdf.files[0])) == was, "Next steps: the original is as it was")
+            if let job = model.queue.jobs.first { recents.finished(job); check(!recents.steps.contains { $0.kind == .searchable }, "Next steps: a file that’s done needs no card") }
+        } else { check(false, "Next steps: the scan’s card is missing") }
+        recents.suggest(false); check(recents.waiting(model.queue).isEmpty, "Next steps: off means none"); recents.suggest(true)
+    }
+
     /// Reads, answers, translates and speaks for real, on this Mac, from a file.
     private static func language(_ window: NSWindow, _ root: URL, _ pictures: URL?) async {
         let only = ProcessInfo.processInfo.environment["PK_ONLY"], tools = Tools.ready.filter { $0.engine == .language && (only == nil || only == $0.id) }
@@ -462,7 +507,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         if ProcessInfo.processInfo.environment["PK_ONLY"].map({ only in only == "editors" || Tools.find(only)?.hasEditor == true }) ?? true { await editing(window, root, pictures) }
         await capture(window, root, pictures)
         await moves(window, root, pictures)
-        await suggestions(window, root, pictures)
+        await suggestions(window, root, pictures); await steps(window, root, pictures)
         await askAlone(window, root, pictures)
         await language(window, root, pictures)
         model.openTool = nil; window.close()

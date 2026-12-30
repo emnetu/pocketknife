@@ -113,15 +113,15 @@ struct SuggestionsView: View {
     @ObservedObject private var tips = SuggestionModel.shared
     @EnvironmentObject var model: AppModel
     var body: some View {
+        let few = Array(steps.prefix(tips.shown.isEmpty ? 2 : 1))
         VStack(alignment: .leading, spacing: 8) {
+            ForEach(few) { StepCard(step: $0).transition(.opacity) }
             if !tips.asked {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("\(AppInfo.name) can say so here when Downloads or the Desktop fill up. It looks every few hours, and nothing leaves this Mac.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     HStack { Button("Turn On") { tips.turn(on: true) }; Button("No Thanks") { tips.turn(on: false) } }.controlSize(.small)
                 }.padding(.horizontal, 4).frame(maxWidth: .infinity, alignment: .leading)
             }
-            let few = Array(steps.prefix(tips.shown.isEmpty ? 2 : 1))
-            ForEach(few) { StepCard(step: $0).transition(.opacity) }
             ForEach(tips.shown.prefix(2 - few.count)) { one in
                 HStack(spacing: 10) {
                     Button { tips.open(one, in: model) } label: {

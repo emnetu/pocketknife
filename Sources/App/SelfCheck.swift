@@ -227,6 +227,33 @@ import Registry
         put("Desktop/Screenshot 2026-12-20 at 10.00.00.png", picture(["Colors"]), daysAgo: 9)
     }
 
+    /// A Desktop and Downloads on an ordinary morning: a scan, two phone photos, a film this Mac can't play and a huge recording, with a PDF that needs nothing.
+    static func arrivals(_ root: URL) async throws {
+        let down = root.appendingPathComponent("Downloads", isDirectory: true), desk = root.appendingPathComponent("Desktop", isDirectory: true)
+        for folder in [down, desk] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        let letter = ["Rental agreement", "The tenant pays on the first of the month", "Keys go back to the harbour office", "Signed in Copenhagen on Friday"]
+        func page(_ name: String, _ draw: (CGContext) -> Void) {
+            var box = CGRect(x: 0, y: 0, width: 595, height: 842); guard let c = CGContext(down.appendingPathComponent(name) as CFURL, mediaBox: &box, nil) else { return }
+            c.beginPDFPage(nil); draw(c); c.endPDFPage(); c.closePDF()
+        }
+        let scan = NSBitmapImageRep(data: picture(letter))!.cgImage!
+        page("Rental contract.pdf") { $0.draw(scan, in: .init(x: 40, y: 420, width: 515, height: 343)) }
+        page("Tickets.pdf") { c in for (i, line) in letter.enumerated() { c.textPosition = .init(x: 60, y: 760 - Double(i) * 30); CTLineDraw(CTLineCreateWithAttributedString(NSAttributedString(string: line, attributes: [.font: NSFont.systemFont(ofSize: 18)])), c) } }
+        for i in 1...2 {
+            let photo = NSImage(size: .init(width: 1200, height: 900), flipped: false) { r in
+                NSGradient(starting: .init(hue: 0.55, saturation: 0.5, brightness: 0.95, alpha: 1), ending: .init(hue: 0.08 * Double(i), saturation: 0.55, brightness: 1, alpha: 1))!.draw(in: r, angle: 90)
+                NSColor(hue: 0.6, saturation: 0.6, brightness: 0.4, alpha: 1).setFill(); NSBezierPath(ovalIn: .init(x: -200, y: -500 + i * 60, width: 1100, height: 800)).fill(); return true
+            }
+            guard let image = photo.cgImage(forProposedRect: nil, context: nil, hints: nil), let out = CGImageDestinationCreateWithURL(down.appendingPathComponent("IMG_204\(i).heic") as CFURL, "public.heic" as CFString, 1, nil) else { continue }
+            CGImageDestinationAddImage(out, image, nil); CGImageDestinationFinalize(out)
+        }
+        try await Helper.run(Helper.url("ffmpeg"), ["-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:d=1:r=30", "-c:v", "mpeg4", down.appendingPathComponent("Conference talk.mkv").path])
+        // It takes up no room: only its length is large.
+        let film = desk.appendingPathComponent("Screen Recording 2026-12-30 at 09.12.00.mov"); FileManager.default.createFile(atPath: film.path, contents: nil)
+        let end = try FileHandle(forWritingTo: film); try end.truncate(atOffset: 1_400_000_000); try end.close()
+        for folder in [down, desk] { for url in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) { try FileManager.default.setAttributes([.modificationDate: Date.now - 60], ofItemAtPath: url.path) } }
+    }
+
     static func picture(_ lines: [String]) -> Data {
         let context = CGContext(data: nil, width: 1200, height: 800, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
         context.setFillColor(CGColor(gray: 1, alpha: 1)); context.fill(CGRect(x: 0, y: 0, width: 1200, height: 800))
