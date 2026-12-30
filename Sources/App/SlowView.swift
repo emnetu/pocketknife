@@ -111,7 +111,7 @@ struct SlowView: View {
         else if let provider = ai.provider {
             Button { slow.explain(with: provider) } label: { Label { Text(slow.answer == nil ? "Let \(provider.name) Explain" : "Explain Again") } icon: { Spark(size: 13).accessibilityHidden(true) } }.controlSize(.extraLarge)
                 .help("Sends the names, commands, project names and load of up to \(SlowAI.limit) programs to \(provider.name). Passwords and keys are taken out first, and programs in use aren’t sent.")
-        } else { AISettingsLink(title: "Let AI Explain…", primary: false, sparkle: true).controlSize(.extraLarge).help("Connect Claude, ChatGPT or Copilot first") }
+        } else { ConnectAI(title: "Let AI Explain…", use: .slow, sparkle: true).controlSize(.extraLarge) }
     }
 }
 

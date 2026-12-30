@@ -252,3 +252,6 @@ The editors used to show their empty tools around the error, with Save a Copy st
 
 ## Films macOS can't show still get a picture
 Formats such as MKV have no preview in macOS, which left Convert Video with an empty space. The app takes a frame from the film itself, a little way in because many start black. A file with no picture at all shows its icon.
+
+## Settings is in the sidebar, and an AI is connected where it's wanted
+Thomas looked for Settings in the window and there was no sign of it, only Command-comma and the gear in the menu bar panel. It now sits at the foot of the sidebar with its shortcut shown, where it stays put while the list scrolls. Buttons that offer an AI used to send people off to a page in Settings. They now open a sheet right there, which says what the AI would do on that page and what it would be sent, and closes by itself once one is connected. Nothing is sent by connecting: the page's own button still has to be pressed. The menu bar panel closes when anything else opens, so from there it still goes to Settings.

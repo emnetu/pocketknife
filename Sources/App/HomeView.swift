@@ -54,7 +54,7 @@ struct HomeView: View {
             switch recents.access {
             case .allowed where !recents.items.isEmpty:
                 HStack(spacing: 14) {
-                    Latest(item: recents.items[0], card: card(recents.items[0]), big: true)
+                    Latest(item: recents.items[0], card: card(recents.items[0]), big: true, alone: recents.items.count == 1)
                     if recents.items.count > 1 { LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) { ForEach(recents.items.dropFirst().prefix(4)) { Latest(item: $0, card: card($0)) } } }
                 }.fixedSize(horizontal: false, vertical: true)
             case .allowed: Invitation(title: "Drop anything here", note: "New screenshots and downloads will show up in this spot, ready to work on.")
@@ -79,14 +79,16 @@ struct Latest: View {
     let item: Recents.Item
     var card: NextStep?
     var big = false
+    /// The big card is as tall as the small ones beside it, and with none beside it, it needs a height of its own.
+    var alone = false
     @EnvironmentObject var model: AppModel
     @State private var look: FileLook?
     @State private var over = false
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button { model.attached = [item.url] } label: {
-                Color.clear.overlay { if let look, look.image.width > 64 { Image(decorative: look.image, scale: 1).resizable().aspectRatio(contentMode: .fill) } else { Image(nsImage: item.url.icon).resizable().aspectRatio(contentMode: .fit).frame(height: big ? 110 : 52) } }
-                    .frame(height: big ? nil : 84).frame(maxHeight: .infinity).background(Theme.well).clipped().contentShape(.rect)
+                Color.clear.overlay(alignment: FileKind(url: item.url) == .image ? .center : .top) { if let look, look.image.width > 64 { Image(decorative: look.image, scale: 1).resizable().aspectRatio(contentMode: .fill) } else { Image(nsImage: item.url.icon).resizable().aspectRatio(contentMode: .fit).frame(height: big ? 110 : 52) } }
+                    .frame(height: alone ? 170 : big ? nil : 84).frame(maxHeight: .infinity).background(Theme.well).clipped().contentShape(.rect)
             }.buttonStyle(.plain).accessibilityLabel("\(item.what), \(item.url.lastPathComponent)").accessibilityHint("Shows everything you can do with it")
             VStack(alignment: .leading, spacing: big ? 10 : 6) {
                 VStack(alignment: .leading, spacing: 1) {
@@ -150,7 +152,6 @@ private struct Room: View {
     let bytes: Int64, words: String, files: [URL], tool: String
     @ObservedObject private var ai = AIModel.shared
     @EnvironmentObject var model: AppModel
-    @AppStorage("settingsPage", store: Kept.store) private var page = "general"
     @State private var over = false
     @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
@@ -171,7 +172,7 @@ private struct Room: View {
             // Apple's own model isn't offered here. Given a made-up list, it ticked a wedding film or a family backup most times it was asked.
             if tool == "free-up-space" {
                 if let provider = ai.provider { Button { model.letChoose = true; model.openTool = Tools.find("free-up-space") } label: { pill("Let \(provider.name) Choose", true) }.buttonStyle(.plain).help("Sends the names, folders, sizes and dates of up to 200 files to \(provider.name), and nothing inside them.") }
-                else { SettingsLink { pill("Let AI Choose…", true) }.buttonStyle(.plain).simultaneousGesture(TapGesture().onEnded { page = "ai"; NSApp.activate() }).help("Connect Claude, ChatGPT or Copilot first") }
+                else { ConnectAI(title: "Let AI Choose…", use: .freeUp, look: .pill, sparkle: true) }
             }
             Button(action: open) { pill("See What Could Go", false) }.buttonStyle(.plain)
         }.fixedSize(horizontal: false, vertical: true).padding(12).padding(.trailing, 6).card(over: over).onHover { over = $0 }.animation(still ? nil : Theme.quick, value: over)

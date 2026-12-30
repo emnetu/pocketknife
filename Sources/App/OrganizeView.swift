@@ -54,7 +54,7 @@ struct OrganizeView: View {
                 } else {
                     Button { organize.look(with: nil) } label: { Text("Suggest a Structure").padding(.horizontal, 20) }.main().controlSize(.extraLarge).keyboardShortcut(.defaultAction)
                     Text("Simple rules on this Mac. Nothing is sent anywhere.").font(Theme.Text.small).foregroundStyle(.secondary)
-                    AISettingsLink(title: "Connect AI for Better Suggestions…", primary: false, sparkle: true)
+                    ConnectAI(title: "Connect AI for Better Suggestions…", use: .organize, sparkle: true)
                 }
                 if let last = organize.last {
                     HStack(spacing: 10) {
@@ -112,7 +112,7 @@ private struct OrganizePlan: View {
             if !plan.refused.isEmpty { Button("\(plan.refused.count) left out") { showsRefused = true }.buttonStyle(.link).font(Theme.Text.small).help("Suggestions that didn’t pass the app’s checks").popover(isPresented: $showsRefused) { list("These didn’t pass the app’s own checks, so they aren’t in the plan.", plan.refused.map { r in (r.id.flatMap { map.holds($0) ? map[$0].name : nil } ?? "A new folder", r.why) }) } }
             if plan.by == nil {
                 if let ready = ai.provider { Button { organize.again(with: ready) } label: { Label { Text("Ask \(ready.name)") } icon: { Spark(size: 12).accessibilityHidden(true) } }.help("Sends the names, folders, sizes, dates and kinds of up to 260 folders and files to \(ready.name), and nothing inside them.") }
-                else { AISettingsLink(title: "Connect AI…", primary: false, sparkle: true) }
+                else { ConnectAI(title: "Connect AI…", use: .organize, sparkle: true) }
             }
         }.frame(minHeight: 24)
     }

@@ -115,7 +115,7 @@ struct AnswerView: View {
             }.padding(Theme.Space.m).card()
         case .failed(let why, let signIn):
             card { Text(why).font(Theme.Text.body).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                HStack { if signIn { AISettingsLink(title: "Sign In Again") } else { Button("Try Again") { ask.ask(ask.asked, files: ask.files) }.main() }; done } }
+                HStack { if signIn { ConnectAI(title: "Sign In Again", use: .ask, look: .main, inSettings: compact) } else { Button("Try Again") { ask.ask(ask.asked, files: ask.files) }.main() }; done } }
         case .answer(let answer): answered(answer)
         }
     }
@@ -137,7 +137,7 @@ struct AnswerView: View {
                 if byName { quiet("These match by name. Connect AI to ask in plain words.") }
                 HStack {
                     if compact, files.count > 5 { Button("See All") { model.showTool(Tools.find("ask")) }.main() }
-                    if byName { AISettingsLink(primary: !(compact && files.count > 5)) }
+                    if byName { ConnectAI(use: .ask, look: compact && files.count > 5 ? .button : .main, inSettings: compact) }
                     done
                 }
             }
@@ -270,7 +270,7 @@ struct AskView: View {
             else {
                 VStack(spacing: 10) {
                     Text(ai.asker != nil ? "Apple’s model answers on this Mac, and nothing is sent. A connected provider understands harder requests." : "Without AI, this searches your files by name. \(Writer.macProblem ?? "")").font(.system(size: 11.5)).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                    AISettingsLink(primary: false)
+                    ConnectAI(title: "Connect AI…", use: .ask, sparkle: true)
                 }
             }
         }.frame(maxWidth: 540).padding(32).frame(maxWidth: .infinity, maxHeight: .infinity)

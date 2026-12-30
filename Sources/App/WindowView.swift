@@ -115,7 +115,7 @@ struct Sidebar: View {
         }
         .listStyle(.sidebar)
         .modifier(SearchOnTop())
-        .safeAreaInset(edge: .bottom, spacing: 0) { DiskGauge() }
+        .safeAreaInset(edge: .bottom, spacing: 0) { VStack(spacing: 0) { SettingsRow(); DiskGauge() } }
     }
 
     private func item(_ place: Place, _ title: String, _ symbol: String, _ color: Color? = nil) -> some View {

@@ -603,6 +603,30 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         check((try? String(contentsOf: lease, encoding: .utf8)) == words, "Language tools: the original is unchanged")
     }
 
+    /// Connecting an AI from the pages that use one. The providers' states are made up here, and nothing is signed in to.
+    private static func connecting(_ window: NSWindow, _ pictures: URL?) async {
+        guard ProcessInfo.processInfo.environment["PK_ONLY"].map({ $0 == "connect" }) ?? true, Finders.fixture != nil else { return }
+        let ai = AIModel.shared, stand = ai.stand; ai.stand = nil; ai.disconnect()
+        ai.statuses = ["claude": .signedIn(as: nil), "chatgpt": .signedOut, "copilot": .missing]; defer { ai.disconnect(); ai.stand = stand; ai.statuses = [:] }
+        window.setContentSize(.init(width: 1060, height: 720)); await open(window, "organize-mac")
+        let there = await sees(window, "Settings"); check(there, "Settings is in the sidebar")
+        for (id, button, title) in [("organize-mac", "Connect AI for Better Suggestions…", "Get better suggestions"), ("ask", "Connect AI…", "Ask for harder things"), ("free-up-space", "Let AI Choose…", "Let an AI choose")] {
+            guard let use = AIUse(rawValue: id) else { continue }
+            await open(window, id)
+            if id == "free-up-space" { let plan = FreeUpPlan(target: .max, picked: Fixtures.picked, others: Fixtures.others, by: nil); CleanUp.shared.free.state = .ready(FreeUpModel.review(plan), ""); _ = await sees(window, "Move to Trash") }
+            guard await press(window, button) else { continue }
+            let up = await waitFor { window.attachedSheet != nil }; guard up, let sheet = window.attachedSheet else { check(false, "Connect, \(id): a sheet opens"); continue }
+            let says = await sees(sheet, title), sent = await sees(sheet, use.sends); check(says && sent, "Connect, \(id): says what it’s for and what it’s sent"); photo(sheet, "connect-\(id)", pictures)
+            await press(sheet, "Not Now"); let gone = await waitFor { window.attachedSheet == nil }; check(gone && ai.provider == nil, "Connect, \(id): Not Now connects nothing")
+        }
+        await open(window, "organize-mac"); await press(window, "Connect AI for Better Suggestions…"); _ = await waitFor { window.attachedSheet != nil }
+        if let sheet = window.attachedSheet { await press(sheet, "Use Claude") }
+        let closed = await waitFor { window.attachedSheet == nil }, ready = await sees(window, "Suggest with Claude"); check(closed && ready && ai.provider?.id == "claude", "Connect: one press connects, and the page is ready to use it")
+        window.contentView = CheckHost(rootView: AnyView(AISettings())); let on = await sees(window, "Claude is connected"); check(on, "Settings: says who is connected")
+        await press(window, "Disconnect"); let off = await sees(window, "Connect an AI"); check(off && ai.provider == nil, "Settings: Disconnect disconnects")
+        AppModel.shared.openTool = nil
+    }
+
     static func run(_ root: URL, pictures: URL?) async -> Int32 {
         let model = AppModel.shared
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -646,6 +670,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         await capture(window, root, pictures)
         await moves(window, root, pictures); await organize(window, root, pictures); await projects(window, root, pictures)
         await suggestions(window, root, pictures); await steps(window, root, pictures)
+        await connecting(window, pictures)
         await askAlone(window, root, pictures)
         await language(window, root, pictures)
         model.openTool = nil; window.close()
