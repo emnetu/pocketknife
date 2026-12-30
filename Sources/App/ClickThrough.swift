@@ -63,21 +63,26 @@ import SwiftUI
         await press(window, target.frame)
         return true
     }
+    private static var lastPress = 0.0
     private static func press(_ window: NSWindow, _ frame: CGRect) async {
         let spot = window.convertPoint(fromScreen: .init(x: frame.midX, y: frame.midY))
         // A sidebar row follows the real mouse while it's pressed, so it's chosen instead.
         var view = window.contentView?.superview?.hitTest(spot)
         while let here = view, !(here is NSTableView) { view = here.superview }
         if let list = view as? NSTableView, list.convert(list.bounds, to: nil).minX < 30, list.bounds.width < 300 { list.selectRowIndexes([list.row(at: list.convert(spot, from: nil))], byExtendingSelection: false); await settle(150); return }
-        func event(_ type: NSEvent.EventType) -> NSEvent? { NSEvent.mouseEvent(with: type, location: spot, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0) }
         // The pointer moves onto it first, as a hand does. SwiftUI drops some presses sent within a fifth of a second of a page appearing with no pointer near, on a bare button of its own as often as on ours.
         for step in 0..<6 {
             if let move = NSEvent.mouseEvent(with: .mouseMoved, location: .init(x: spot.x - 40 + Double(step) * 8, y: spot.y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0) { window.sendEvent(move) }
             await settle(16)
         }
         await settle(60)
-        // Letting go is queued first, because some controls wait for it before they return.
-        if let up = event(.leftMouseUp), let down = event(.leftMouseDown) { NSApp.postEvent(up, atStart: false); window.sendEvent(down) }
+        // And not right after the last one. SwiftUI drops about 1 made-up press in 14 that comes within half a second of another, in a bare window with none of our code too. See DECISIONS.md.
+        await settle(max(0, Int((lastPress + 1.2 - ProcessInfo.processInfo.systemUptime) * 1000)))
+        // Held for a moment, as a hand does. Letting go is sent from elsewhere, because some controls wait for it before they return.
+        let number = window.windowNumber
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.07) { if let up = NSEvent.mouseEvent(with: .leftMouseUp, location: spot, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: number, context: nil, eventNumber: 0, clickCount: 1, pressure: 0) { NSApplication.shared.postEvent(up, atStart: false) } }
+        if let down = NSEvent.mouseEvent(with: .leftMouseDown, location: spot, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: number, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { window.sendEvent(down) }
+        lastPress = ProcessInfo.processInfo.systemUptime
         await settle(150)
     }
     static func scroll(_ window: NSWindow, by distance: Double) async {
@@ -227,7 +232,7 @@ import SwiftUI
             let downloads = root.appendingPathComponent("Downloads", isDirectory: true), file = downloads.appendingPathComponent("document(3).txt"); try? disk.createDirectory(at: downloads, withIntermediateDirectories: true)
             notice.hide(); rules.nameDownloads(true); check(await wait(4) { rules.naming?.isPaused == false }, "Naming: one switch turns it on. \(rules.note ?? "")")
             try? Data("INVOICE no. 4471\nAkerlund Boat Repairs\nNew mast, 12,000 kronor. Due 14 March 2027.".utf8).write(to: file)
-            let named = await wait(30) { !disk.fileExists(atPath: file.path) && notice.pane?.isVisible == true }; check(named && rules.deeds.first?.text.contains("Akerlund") == true, "Naming: a new file gets a name from its words. \(rules.deeds.first?.text ?? "nothing")"); await settle(400)
+            let named = await wait(30) { !disk.fileExists(atPath: file.path) && notice.pane?.isVisible == true && rules.deeds.first?.text.contains("Akerlund") == true }; check(named, "Naming: a new file gets a name from its words. \(rules.deeds.first?.text ?? "nothing")"); await settle(400)
             if let pane = notice.pane { photo(pane, "naming-notice"); if await click(pane, "Undo") { let back = await wait(6) { disk.fileExists(atPath: file.path) }; check(back, "Naming: one click on Undo gives the old name back") } }
         }
         await rules.stop(); notice.hide()
