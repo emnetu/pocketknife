@@ -50,6 +50,9 @@ Between the list and the press, a program can end and its number can go to anoth
 ## A load counts once it lasts
 A minute and a half, not a moment, so opening an app doesn't raise a warning. Memory goes by macOS's own pressure level, not by how full it is, since a healthy Mac fills its memory. The app says how much the leftovers use and never how much comes back. Graphics numbers are marked as estimates.
 
+## A program that gets no turns isn't idle
+On an overloaded Mac a hard-working program can go for seconds without the processor, so the time it used looks the same as sleep. What counts is whether it wants a turn, which macOS says at any moment. Being held up by the disk or by memory coming back counts as work too. So does having worked within the last hour, and so does macOS not answering in time. Before a quit is forced, only the time a program could have used counts, and one that never got its chance is left alone and said so. The price is that a true leftover is sometimes listed as running on purpose.
+
 ## AI can only make the list more careful
 It explains when someone presses the button, never by itself. It gets programs by number, with passwords, keys, addresses and the user name taken out, and nothing that's in use. It can call something left over only where this Mac's own rules found nothing against it, and "not sure" or no answer means on purpose.
 

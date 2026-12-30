@@ -17,6 +17,14 @@ public struct ProcessFacts: Equatable, Sendable {
     public var terminal: Int32?, terminalUsed: Date?
     /// Memory as Activity Monitor counts it, and time used on the processor and graphics so far, in seconds.
     public var memory: Int64 = 0, cpu = 0.0, gpu = 0.0
+    /// Right now it's running, or waiting for its turn on the processor. On an overloaded Mac a hard-working program can get no turns at all, so the time it used says nothing. This does.
+    public var wantsTurn = false
+    /// Seconds it spent running or waiting for a turn. macOS only counts a wait once it's over.
+    public var wanted = 0.0
+    /// Bytes read and written so far, and how often it had to wait for memory to come back from the disk.
+    public var moved: Int64 = 0, pagesBack: Int64 = 0
+    /// macOS didn't answer everything about it, so nothing may be concluded from what's missing.
+    public var isPartial = false
     public var ports: [UInt16] = []
     /// Someone is connected to one of its ports.
     public var hasVisitors = false
@@ -103,7 +111,13 @@ public enum ProcessReader {
         if proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 { f.path = String(cString: buffer) }
         var usage = rusage_info_v4()
         let ok = withUnsafeMutablePointer(to: &usage) { $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V4, $0) } }
-        if ok == 0 { f.memory = Int64(usage.ri_phys_footprint); f.cpu = Double(usage.ri_user_time + usage.ri_system_time) * tick }
+        if ok == 0 {
+            f.memory = Int64(usage.ri_phys_footprint); f.cpu = Double(usage.ri_user_time + usage.ri_system_time) * tick; f.wanted = Double(usage.ri_runnable_time) * tick
+            f.moved = Int64(clamping: usage.ri_diskio_bytesread &+ usage.ri_diskio_byteswritten); f.pagesBack = Int64(clamping: usage.ri_pageins)
+        }
+        var task = proc_taskinfo()
+        let told = proc_pidinfo(pid, PROC_PIDTASKINFO, 0, &task, Int32(MemoryLayout<proc_taskinfo>.size)) > 0
+        f.wantsTurn = told && task.pti_numrunning > 0; f.isPartial = ok != 0 || !told
         f.gpu = graphics[pid] ?? 0
         guard !isSystem(f.path) else { return f }
         var place = proc_vnodepathinfo()
@@ -146,10 +160,10 @@ public enum ProcessReader {
 
     private static func files(_ pid: Int32, into f: inout ProcessFacts) {
         let needed = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nil, 0), each = MemoryLayout<proc_fdinfo>.stride
-        guard needed > 0 else { return }
+        guard needed > 0 else { f.isPartial = true; return }
         var list = [proc_fdinfo](repeating: proc_fdinfo(), count: Int(needed) / each + 16)
         let got = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, &list, Int32(list.count * each))
-        guard got > 0 else { return }
+        guard got > 0 else { f.isPartial = true; return }
         var calls: [(mine: UInt16, isHere: Bool)] = []
         for fd in list.prefix(Int(got) / each) {
             if fd.proc_fdtype == UInt32(PROX_FDTYPE_SOCKET) {
@@ -245,9 +259,9 @@ public enum ProcessReader {
         return Set(all.filter { $0.value.contains { kinds.contains($0["AssertType"] as? String ?? "") } }.map(\.key.int32Value))
     }
 
-    /// Jobs launchd runs for this person, by the number of the program each one started.
-    public static func jobs() async -> [Int32: String] {
-        guard let text = try? await System.output("/bin/launchctl", ["list"]) else { return [:] }
+    /// Jobs launchd runs for this person, by the number of the program each one started. Nil when it didn't answer, which an overloaded Mac may not do in time.
+    public static func jobs() async -> [Int32: String]? {
+        guard let text = try? await System.output("/bin/launchctl", ["list"]), !text.isEmpty else { return nil }
         return Dictionary(text.split(separator: "\n").compactMap { line in
             let parts = line.split(separator: "\t"); guard parts.count == 3, let pid = Int32(parts[0]), !parts[2].hasPrefix("application.") else { return nil }
             return (pid, String(parts[2]))

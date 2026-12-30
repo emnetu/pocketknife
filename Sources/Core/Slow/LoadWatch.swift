@@ -18,29 +18,39 @@ public struct Diagnosis: Equatable, Sendable {
 
 /// Remembers the last few minutes, because one busy moment means nothing.
 public struct LoadWatch: Sendable {
-    struct Sample { let date: Date, load: MacLoad, cpu: [ProcessFacts.Key: Double], gpu: [ProcessFacts.Key: Double], others: [Int32: (name: String, cpu: Double)] }
+    struct Sample { let date: Date, load: MacLoad, facts: [ProcessFacts.Key: ProcessFacts], cpu: [ProcessFacts.Key: Double], gpu: [ProcessFacts.Key: Double], others: [Int32: (name: String, cpu: Double)] }
     private var samples: [Sample] = []
     public private(set) var worked: [ProcessFacts.Key: Date] = [:], busy: [ProcessFacts.Key: Bool] = [:]
+    /// When each program was last really at work, for the ones that were seen at it.
+    public private(set) var seenWorking: [ProcessFacts.Key: Date] = [:]
     /// Load counts once it has lasted this long, and is judged over at most `span`.
     static let lasting: TimeInterval = 90, span: TimeInterval = 150
     /// More than this share of one core is real work rather than an idle program's heartbeat.
     static let work = 0.05
+    /// Bytes a second, and trips to the disk for memory a second, that mean the same for a program that's held up by something other than the processor.
+    static let moving = 100_000.0, fetching = 5.0
     let cores: Double
     public init(cores: Int = ProcessInfo.processInfo.activeProcessorCount) { self.cores = Double(cores) }
 
     public mutating func add(_ s: Snapshot) {
         // After sleep there's a hole, and an average across it would say nothing was happening.
-        if let last = samples.last { if s.date.timeIntervalSince(last.date) > 180 { samples = [] } else if s.date <= last.date { return } }
-        let sample = Sample(date: s.date, load: s.load, cpu: Dictionary(s.processes.map { ($0.key, $0.cpu) }, uniquingKeysWith: { a, _ in a }), gpu: Dictionary(s.processes.map { ($0.key, $0.gpu) }, uniquingKeysWith: { a, _ in a }), others: Dictionary(s.others.map { ($0.pid, ($0.name, $0.cpu)) }, uniquingKeysWith: { a, _ in a }))
+        if let last = samples.last { if s.date.timeIntervalSince(last.date) > 180 { samples = []; busy = [:] } else if s.date <= last.date { return } }
+        let sample = Sample(date: s.date, load: s.load, facts: Dictionary(s.processes.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a }), cpu: Dictionary(s.processes.map { ($0.key, $0.cpu) }, uniquingKeysWith: { a, _ in a }), gpu: Dictionary(s.processes.map { ($0.key, $0.gpu) }, uniquingKeysWith: { a, _ in a }), others: Dictionary(s.others.map { ($0.pid, ($0.name, $0.cpu)) }, uniquingKeysWith: { a, _ in a }))
         // Judged over ten seconds or more, so one blip between two quick looks doesn't count as work.
         if let before = samples.last(where: { s.date.timeIntervalSince($0.date) >= 10 }) ?? samples.first {
             let time = s.date.timeIntervalSince(before.date)
-            for (key, cpu) in sample.cpu { guard let was = before.cpu[key] else { continue }
-                let on = max(cpu - was, (sample.gpu[key] ?? 0) - (before.gpu[key] ?? 0)) / time > Self.work
-                busy[key] = on; if on { worked[key] = s.date }
+            for (key, f) in sample.facts {
+                guard let was = before.facts[key], !f.isPartial, !was.isPartial else { busy[key] = nil; continue }
+                // What it used, or would have used if it had been given a turn. Getting no turns is not the same as having nothing to do.
+                let work = max(f.cpu - was.cpu, f.gpu - was.gpu, f.wanted - was.wanted) / time > Self.work
+                let held = Double(f.moved - was.moved) / time > Self.moving || Double(f.pagesBack - was.pagesBack) / time > Self.fetching
+                busy[key] = work || held || f.wantsTurn
+                if busy[key] == true { worked[key] = s.date }
+                // Every program wakes up for an instant now and then, so being caught at it once isn't proof of work. Twice running is.
+                if work || held || f.wantsTurn && samples.last?.facts[key]?.wantsTurn == true { seenWorking[key] = s.date }
             }
         }
-        let alive = Set(sample.cpu.keys); worked = worked.filter { alive.contains($0.key) }; busy = busy.filter { alive.contains($0.key) }
+        let alive = Set(sample.cpu.keys); worked = worked.filter { alive.contains($0.key) }; busy = busy.filter { alive.contains($0.key) }; seenWorking = seenWorking.filter { alive.contains($0.key) }
         for key in alive where worked[key] == nil { worked[key] = s.date }
         samples.append(sample); samples.removeAll { s.date.timeIntervalSince($0.date) > Self.span }
     }

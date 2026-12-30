@@ -20,23 +20,28 @@ import Testing
         /// Starts a script whose starter then goes away, as when an agent or an editor quits.
         func orphan(_ script: String, _ code: String, in root: URL, arguments: [String] = []) async throws {
             let file = root.appendingPathComponent(script), note = root.appendingPathComponent("\(script).pid")
-            try Data("import os,signal,socket,time,sys\nopen(\(String(reflecting: note.path)),'w').write(str(os.getpid()))\n\(code)\n".utf8).write(to: file)
+            // It says it's there once everything before its last line is done, so a slow Mac can't catch it half set up.
+            var lines = code.split(separator: "\n").map(String.init); let last = lines.removeLast()
+            try Data("import os,signal,socket,time,sys\n\(lines.joined(separator: "\n"))\nopen(\(String(reflecting: note.path)),'w').write(str(os.getpid()))\n\(last)\n".utf8).write(to: file)
             let shell = Process(); shell.executableURL = URL(fileURLWithPath: "/bin/sh"); shell.currentDirectoryURL = root; shell.arguments = ["-c", "\(Self.python) '\(file.path)' \(arguments.joined(separator: " ")) </dev/null >/dev/null 2>&1 &"]
             shell.environment = ["PATH": "/usr/bin:/bin", "HOME": NSHomeDirectory(), "XPC_SERVICE_NAME": "0"]
             try shell.run(); shell.waitUntilExit()
-            let end = Date.now + 10
+            let end = Date.now + 60
             while .now < end { if let pid = (try? String(contentsOf: note, encoding: .utf8)).flatMap(Int32.init) { pids[script] = pid; break }; try await Task.sleep(for: .milliseconds(20)) }
+            // The ones that only wait are asleep before anything is concluded from them.
+            if last.hasPrefix("time.sleep") { while .now < end, facts(script)?.wantsTurn != false { try await Task.sleep(for: .milliseconds(20)) } }
             try? FileManager.default.removeItem(at: note)
             let old = Date.now - 30 * 86_400
             for path in [file.path, root.appendingPathComponent("package.json").path] { try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: path) }
         }
         static let python = ["/opt/homebrew/bin/python3", "/usr/local/bin/python3", "/usr/bin/python3"].first { FileManager.default.isExecutableFile(atPath: $0) }!
 
+        func facts(_ script: String) -> ProcessFacts? { pids[script].flatMap { pid in ProcessReader.read().processes.first { $0.pid == pid } } }
         func isAlive(_ script: String) -> Bool { pids[script].map { kill($0, 0) == 0 } ?? false }
         /// Everything started here and nothing else, seen as if three hours had gone by.
-        func sort() -> [Running] {
-            let mine = Set(pids.values); var seen = ProcessReader.read(); seen.processes = seen.processes.filter { mine.contains($0.pid) }; seen.others = []; watch.add(seen)
-            var a = Surroundings(); a.watching = .now; a.now = .now + 3 * 3600; a.busy = watch.busy; a.worked = watch.worked; a.open = open
+        func sort(_ change: (inout ProcessFacts) -> Void = { _ in }) -> [Running] {
+            let mine = Set(pids.values); var seen = ProcessReader.read(); seen.processes = seen.processes.filter { mine.contains($0.pid) }; seen.others = []; for i in seen.processes.indices { change(&seen.processes[i]) }; watch.add(seen)
+            var a = Surroundings(); a.watching = .now; a.now = .now + 3 * 3600; a.busy = watch.busy; a.worked = watch.worked; a.seenWorking = watch.seenWorking; a.open = open
             let guarded: [String] = []; a.project = { NearbyProject.around($0, guarded: guarded) }
             return Sorting.sort(seen, parents: ProcessReader.parents(), a)
         }
@@ -79,6 +84,19 @@ import Testing
         _ = s.sort(); try await Task.sleep(for: .seconds(0.6)); let list = s.sort(); #expect(list.map(\.group) == [.leftover])
         s.open = [root.path]
         let done = await s.quitter.quit(list) { s.sort() }; #expect(done.quit.isEmpty && done.left.first?.why.contains("in use") == true); #expect(s.isAlive("vite.py"))
+    }
+
+    /// macOS says a program wants the processor whether it gets it or not, so this holds however busy the Mac is.
+    @Test func wantingATurnIsSeenWithoutGettingOne() async throws {
+        let s = try Stage(), root = try s.project("shop"); try await s.orphan("train.py", "while True: pass", in: root); try await s.orphan("vite.py", wait, in: root)
+        for _ in 0..<10 { #expect(s.facts("train.py")?.wantsTurn == true); #expect(s.facts("vite.py")?.wantsTurn == false); try await Task.sleep(for: .milliseconds(20)) }
+        // As on the most overloaded Mac: no processor time at all since the last look.
+        let still: (inout ProcessFacts) -> Void = { $0.cpu = 1; $0.wanted = 1 }
+        _ = s.sort(still); try await Task.sleep(for: .seconds(0.3)); let list = s.sort(still)
+        #expect(list.first { $0.root.pid == s.pids["train.py"] }?.group == .onPurpose); #expect(list.first { $0.root.pid == s.pids["vite.py"] }?.group == .leftover)
+        // Even when an older look had it wrong, the last check before quitting doesn't.
+        var wrong = try #require(list.first { $0.root.pid == s.pids["train.py"] }); wrong.group = .leftover; wrong.mayGo = true
+        let done = await s.quitter.quit([wrong]) { s.sort(still) }; #expect(done.quit.isEmpty && done.left.count == 1); #expect(s.isAlive("train.py"))
     }
 
     @Test func aNumberUsedAgainIsNotTouched() async throws {
