@@ -146,6 +146,36 @@ extension Fixture {
     }
 }
 
+@Suite struct AskSizeTests {
+    private func files(_ megabytes: [Double]) throws -> [URL] {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString); try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return try megabytes.enumerated().map { i, size in
+            let url = folder.appendingPathComponent("IMG_\(i).jpg"); FileManager.default.createFile(atPath: url.path, contents: nil)
+            let file = try FileHandle(forWritingTo: url); try file.truncate(atOffset: UInt64(size * 1_000_000)); try file.close(); return url
+        }
+    }
+    /// Whatever number the model makes up, the one in the request wins.
+    private func ask(_ text: String, _ sizes: [Double], model: Double? = nil) async throws -> Answer {
+        let files = try files(sizes); defer { if let one = files.first { try? FileManager.default.removeItem(at: one.deletingLastPathComponent()) } }
+        let settings = model.map { "[{\"id\":\"target\",\"value\":\($0)}]" } ?? "[]"
+        return try await Asker(MockProvider { _ in "{\"do\":\"tool\",\"title\":\"T\",\"reason\":\"R\",\"query\":null,\"tool\":\"compress-images\",\"files\":\(Array(files.indices)),\"settings\":\(settings),\"choices\":[]}" }).ask(text, files: files)
+    }
+    private func target(_ answer: Answer) -> Double? { if case .action(_, _, let settings, _) = answer { settings["target"]?.number } else { nil } }
+
+    @Test func smallEnoughToEmailMeansAllOfThem() async throws {
+        let answer = try await ask("make these small enough to email", [12, 9, 1.5], model: 25), each = try #require(target(answer))
+        #expect(each * 2 + 1.5 <= 14 && each > 6); guard case .action(_, _, _, let reason) = answer else { return }; #expect(reason == "With each file under 6.2 MB, all 3 fit in one email.")
+        #expect(target(try await ask("compress this for an e-mail", [40])) == 14)
+        #expect(try await ask("make these small enough to email", [3, 4]) == .fits("These already fit in one email, at 7 MB together."))
+    }
+    @Test func aSizeInTheRequestIsTheSize() async throws {
+        #expect(target(try await ask("get this under 2.5 MB", [12], model: 9)) == 2.5); #expect(target(try await ask("under 2 MB each for email", [12, 8])) == 2)
+        #expect(target(try await ask("get these under 10 MB in total", [12, 12])) == 5); #expect(target(try await ask("email this 50 MB photo", [49])) == 14)
+        #expect(try await ask("make it under 20 MB", [12]) == .fits("“IMG_0.jpg” is under 20 MB already."))
+    }
+    @Test func withNoSizeItPicksOneToShow() async throws { #expect(target(try await ask("make this smaller", [12])) == 5); #expect(target(try await ask("make this 12 MB photo smaller", [11.8], model: 3)) == 3); #expect(target(try await ask("shrink some photos under 3 MB", [])) == 3) }
+}
+
 @Suite struct ShrinkPlanTests {
     private func film(_ w: Int, _ h: Int, fps: String = "30", seconds: Double, sound: Bool = true) -> Media { var m = Media(); m.duration = seconds; m.video = "h264"; m.audio = sound ? "aac" : nil; m.width = w; m.height = h; m.rate = fps; return m }
     private func plan(_ media: Media, _ size: Double, old: Bool = false) throws -> FilmPlan { try FilmPlan(media, aim: Aim(name: "Film.mov", target: size, limit: TargetSize.bytes(size) - 1, automatic: false), compatible: old) }

@@ -7,6 +7,8 @@ public enum Answer: Equatable, Sendable {
     case clean(title: String, reason: String, FileQuery)
     case action(tool: String, files: [URL], settings: SettingValues, reason: String)
     case question(String, choices: [String])
+    /// There's nothing to do, because the files are small enough already.
+    case fits(String)
     case unsure(String)
 }
 
@@ -16,8 +18,29 @@ public struct Asker: Sendable {
 
     public func ask(_ text: String, files: [URL]) async throws -> Answer {
         let tools = Tools.ready.filter(\.runsInQueue)
-        if #available(macOS 26, *), provider is MacProvider { return try await SmallAsk.ask(text, files: files, tools: tools) }
-        return try Self.check(await provider.reply(to: Self.prompt(text, files: files, tools: tools)), files: files, tools: tools)
+        if #available(macOS 26, *), provider is MacProvider { return Self.sized(try await SmallAsk.ask(text, files: files, tools: tools), for: text) }
+        return Self.sized(try Self.check(await provider.reply(to: Self.prompt(text, files: files, tools: tools)), files: files, tools: tools), for: text)
+    }
+
+    /// Sizes are sums, so the app does them and not the model. It reads the size out of the request, and works out what fits in one email.
+    static func sized(_ answer: Answer, for text: String) -> Answer {
+        guard case .action(let id, let files, var settings, var reason) = answer, let tool = Tools.find(id), let setting = tool.sizeSetting else { return answer }
+        let weights = files.map(\.weight), largest = weights.max() ?? 0, all = weights.reduce(0, +), several = files.count > 1
+        let words = Set(text.lowercased().split { !$0.isLetter }.map(String.init)), mails = !words.isDisjoint(with: ["email", "emails", "emailing", "mail", "mailing", "gmail", "outlook"]) || text.lowercased().contains("e-mail")
+        let together = several && !words.isDisjoint(with: ["together", "total", "altogether", "combined"])
+        let said = TargetSize.mention(in: text).flatMap { $0.asked || files.isEmpty || TargetSize.bytes($0.size) <= largest ? $0.size : nil }
+        if let said, !together {
+            if !files.isEmpty, largest < TargetSize.bytes(said) { return .fits(several ? "These are all under \(TargetSize.words(said)) already." : "“\(files[0].lastPathComponent)” is under \(TargetSize.words(said)) already.") }
+            settings[setting.id] = .number(said)
+        } else if said != nil || mails {
+            let total = said ?? TargetSize.email, place = said == nil ? "one email" : TargetSize.words(total)
+            if files.isEmpty { settings[setting.id] = .number(total) }
+            else if let each = TargetSize.share(total, among: weights) {
+                settings[setting.id] = .number(each)
+                reason = several ? "With each file under \(TargetSize.words(each)), all \(files.count) fit in \(place)." : "Small enough for \(place)."
+            } else { return .fits("\(several ? "These already fit" : "“\(files[0].lastPathComponent)” already fits") in \(place), at \(TargetSize.words(Double(all) / 1_000_000))\(several ? " together" : "").") }
+        } else if !files.isEmpty { settings = tool.settled(settings, for: weights) }
+        return .action(tool: id, files: files, settings: settings, reason: reason)
     }
 
     static func prompt(_ text: String, files: [URL], tools: [Tool]) throws -> AIPrompt {

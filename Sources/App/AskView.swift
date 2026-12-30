@@ -10,6 +10,7 @@ import SwiftUI
         case action(Tool, [URL], SettingValues, String)
         case question(String, [String])
         case ran([Job])
+        case fits(String)
         case unsure(String)
         case nothing(String)
     }
@@ -75,6 +76,7 @@ import SwiftUI
             guard let tool = Tools.find(id) else { throw AIFailure.unreadable }
             state = .answer(.action(tool, files, settings, reason))
         case .question(let text, let choices): state = .answer(.question(text, choices))
+        case .fits(let text): state = .answer(.fits(text))
         case .unsure(let text): state = .answer(.unsure(text))
         }
     }
@@ -168,6 +170,7 @@ struct AnswerView: View {
                 Flow { ForEach(choices, id: \.self) { choice in Button(choice) { ask.ask("\(ask.asked) (\(choice))", files: ask.files) }.main(false) } }
             }
         case .ran(let jobs): card { ForEach(jobs.prefix(compact ? 4 : 20)) { JobRow(job: $0) }; done }
+        case .fits(let text): card { title(text); done }
         case .unsure(let text): card { title("Not something I can do"); quiet(text); done }
         case .nothing(let text): card { title(text); quiet("Try other words, or say where it might be."); done }
         }

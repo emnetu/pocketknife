@@ -17,10 +17,12 @@ public enum TargetSize {
     private static func size(_ bytes: Int64) -> Double? { let size = Double(bytes) / 1_000_000; return range.contains(size) ? size : nil }
 
     /// The size a sentence asks for, such as "under 5 MB". With several, the one after a word like "under" counts, and otherwise the last.
-    public static func mentioned(in text: String) -> Double? {
+    public static func mentioned(in text: String) -> Double? { mention(in: text)?.size }
+    /// `asked` is false for a size that could as well describe the file, as in "this 50 MB video".
+    public static func mention(in text: String) -> (size: Double, asked: Bool)? {
         let all = text.lowercased().matches(of: #/(?:\b(under|below|than|to|within|most|max|maximum|around|about)\s+)?\b([0-9]+(?:[.,][0-9]+)?)\s?(kb|mb|gb|kilobytes?|megabytes?|megs?|gigabytes?|gigs?)\b/#)
             .compactMap { m in parse("\(m.2)\(m.3)").map { (led: m.1 != nil, size: $0) } }
-        return (all.last(where: \.led) ?? all.last)?.size
+        return (all.last(where: \.led) ?? all.last).map { ($0.size, $0.led) }
     }
 
     private static let ladder = [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 25, 50, 100, 250, 500, 1_000, 2_500, 5_000, 10_000]
