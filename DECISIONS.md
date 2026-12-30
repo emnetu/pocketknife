@@ -178,3 +178,15 @@ Before that, they're worked out from runs on an M3 Pro and the graphics power Ap
 
 ## Added models have to match what the app already runs
 "Add a model" reads the start of each file, which lists what's inside, and compares it with the kinds the helper knows. It doesn't trust the page's description. Only safetensors files are accepted, since those can't hold code, and the version is pinned the moment it's added. The same check runs again on what arrived. RealPLKSR models that end in DySample work too, because most of the ones people share do. SeedVR2 7B, and layouts other than mflux's, are refused with a reason.
+
+## Pages that need close work get the full width
+Redact, Fill & Sign and Mark Up open with the page as wide as the window allows, and zoom with the buttons, a pinch or the usual keys. The page is drawn again at each size, so small print stays sharp. Redact's list is there from the start, because a list that appears later makes the page jump just as someone is drawing on it.
+
+## A file that may be the only copy says so
+Free Up Space and Ask mark every file this Mac knows no way to get back, and list those first in the confirmation. Fixed rules decide it, never the AI's opinion. Anything the rules don't recognise gets the warning, because one that wasn't needed costs a glance and a missing one can cost the file.
+
+## One control for a target size
+A field that takes "2.5 MB" as people write it, with quick choices under it. A megabyte is a million bytes, as in Finder. While the words can't be read as a size, the tool's button waits, so nothing runs on a guess.
+
+## The click test moves the pointer first, and gets one try
+Test clicks on "Keep One of Each" and Undo were sometimes lost. Pressed the instant the page appeared, with no pointer near, our button lost 7 of 12, and so did a bare SwiftUI button in a window with none of our code. After a fifth of a second it lost none of 12, and none of 12 when the pointer moved onto it first, as a hand does. The test now does that, and the second try is gone.
