@@ -152,6 +152,8 @@ struct StartupFacts {
         if isGone { return gone }
         // Works without being seen, so not seeing it used says nothing.
         guard purpose == nil, !isAwake, programs.allSatisfy({ $0.ports.isEmpty && !$0.isPartial }) else { return nil }
+        // It runs, but macOS won't show an ordinary app what it's doing.
+        guard item.pid == nil || !programs.isEmpty else { return nil }
         // One that only runs when another program asks for it costs nothing until then.
         guard item.startsAtLogin || item.every != nil, let appName else { return nil }
         // Nobody opens a helper by hand, so when that last happened says nothing about it.

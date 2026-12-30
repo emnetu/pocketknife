@@ -78,6 +78,8 @@ import Testing
         #expect(old { _ in } != nil)
         #expect(old { $0.isOpen = true } == nil); #expect(old { $0.isAwake = true } == nil); #expect(old { $0.appName = nil } == nil)
         #expect(old { var p = self.program(); p.ports = [8080]; $0.programs = [p] } == nil); #expect(old { var p = self.program(); p.reachesOut = true; $0.programs = [p] } == nil); #expect(old { var p = self.program(); p.isPartial = true; $0.programs = [p] } == nil)
+        // Running, but out of sight, as everything for the whole Mac is.
+        #expect(old { $0.item.pid = 77 } == nil)
         #expect(old { $0.item = self.item(atLogin: false) } == nil); #expect(old { $0.item.isOn = false } == nil); #expect(old { $0.item.isLoaded = false } == nil)
         #expect(old { $0.isUnseen = true; $0.item = self.item(program: "/Applications/Harbour.app/Contents/MacOS/Harbour") } == nil)
         for label in ["com.apple.thing", "com.emnetu.pocketknife.x", "com.getdropbox.agent", "com.backblaze.bzbmenu", "com.1password.launcher", "io.tailscale.helper", "com.logi.optionsplus", "org.pqrs.karabiner.agent", "com.google.keystone.agent", "us.zoom.updater", "com.malwarebytes.agent", "com.wacom.DataStoreMgr", "homebrew.mxcl.postgresql"] { #expect(old { $0.item = self.item(label) } == nil, "\(label)") }
