@@ -17,13 +17,13 @@ Built with Swift and Blood. Open source, no account, no analytics, no paid tier.
 - **Organize your whole Mac.** See a plan for tidier folders before anything moves, change it, then carry it out. Undo puts everything back. Projects move whole, and system and app folders are left alone.
 - **Put old projects away.** Archive Old Projects packs a project you've stopped using, checks the copy, and leaves a small file in its place. Open that file to get the project back.
 - **AI that sets things up for you to approve.** It finds files, picks the right tool and proposes a cleanup. It never deletes, moves or renames anything itself.
-- **Rules that keep going.** Type "keep my Downloads tidy" or "convert any HEIC I download to JPG". You see the rule and what it would do, and turn it on. The AI only picks among your folders and the app does the moving, shown under the menu bar icon with Undo. If it isn't sure, it asks.
+- **Rules that keep going.** Type "keep my Downloads tidy" or "convert any HEIC I download to JPG". You see what the rule would do before you turn it on. A rule can move, convert or name new files, and each step has Undo. Where AI sorts, it only picks among your folders and the app does the moving. If it isn't sure, it asks.
 - **Downloads with real names.** Turn on one switch and `IMG_2041.jpg` or `document(3).pdf` gets a name from what's in it. Apple's model reads it on your Mac, and names that already say something stay. Needs Apple Intelligence.
 
 | | |
 | --- | --- |
 | ![Convert Images, with the size of each format before you save](docs/pictures/convert.png) | ![Clean Up, with the files picked for the Trash and why](docs/pictures/clean-up.png) |
-| ![A rule that keeps Downloads tidy, with what it would do to the files there now](docs/pictures/rules.png) | ![Organize My Mac, with the folders as they are and as they would be](docs/pictures/organize.png) |
+| ![Rules, with a question about one file, the switch that names downloads, two rules and what they did](docs/pictures/rules.png) | ![Organize My Mac, with the folders as they are and as they would be](docs/pictures/organize.png) |
 | ![The recording editor, with a zoom on a click and a camera bubble](docs/pictures/recorder.png) | ![Redact, with emails and phone numbers covered in a PDF](docs/pictures/redact.png) |
 
 The files in these pictures are made up.
@@ -47,11 +47,11 @@ The files in these pictures are made up.
 
 Nothing leaves your Mac unless you use a feature that says it does.
 
-On macOS 26 or later with Apple Intelligence, Ask, Summarize, Ask a Document and name suggestions use Apple's model on your Mac. Nothing is sent, and there's nothing to sign in to. Transcribe also stays on your Mac.
+On macOS 26 or later with Apple Intelligence, Ask, Summarize, Ask a Document and names from what's in a file use Apple's model on your Mac. Nothing is sent, and there's nothing to sign in to. Transcribe also stays on your Mac.
 
 For harder requests you can connect Claude, ChatGPT or GitHub Copilot, in Settings or right where you need one. Its logo then shows wherever something is sent to it. Pocketknife uses the provider's own command-line tool, which you install and sign in to yourself. It never sees your password or token. By default a provider gets your words and details such as file names, sizes and dates, not what's inside your files. Summarize and Ask a Document send the document's text only if you pick a provider for that document. What's Slowing My Mac sends the names and commands of programs you aren't using, with passwords and keys taken out, only when you press its AI button. A rule that sorts files with AI sends the names and details of new files by itself as they arrive, until you pause it. [What each provider gets](docs/providers.md)
 
-<img src="docs/pictures/ai.png" width="420" alt="The AI page in Settings, with Claude connected and a list of what each feature sends">
+<img src="docs/pictures/ai.png" width="420" alt="The AI page in Settings, with Claude connected and a row that opens to show what gets sent">
 
 A few tools use the internet because that's their job: Web Page to PDF, Download Video and Network Speed Test. Translate may ask macOS to download a language once. Upscale Image comes with one model, and fetches a larger one from Hugging Face only if you press Download. Your pictures are never sent anywhere.
 

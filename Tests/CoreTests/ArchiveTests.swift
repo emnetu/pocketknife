@@ -14,7 +14,13 @@ private final class Place {
         root = URL(fileURLWithPath: String(cString: realpath(made.path, nil))); home = root.appendingPathComponent("Home"); bin = root.appendingPathComponent("Bin")
         list = ArchiveList(file: root.appendingPathComponent("archived.json"))
     }
-    deinit { Self.loosen(root); try? FileManager.default.removeItem(at: root) }
+    /// The same place, as another start of the app finds it.
+    init(again path: String) {
+        root = URL(fileURLWithPath: path); home = root.appendingPathComponent("Home"); bin = root.appendingPathComponent("Bin"); isMine = false
+        list = ArchiveList(file: root.appendingPathComponent("archived.json"))
+    }
+    private var isMine = true
+    deinit { guard isMine else { return }; Self.loosen(root); try? FileManager.default.removeItem(at: root) }
 
     /// The pipes go first, because chmod would open one and wait for ever.
     static func loosen(_ url: URL) { sh("chflags -R nouchg '\(url.path)'; find '\(url.path)' -type d -exec chmod u+rwx {} +; find '\(url.path)' -type p -delete; chmod -R -N '\(url.path)'; chmod -R u+rwx '\(url.path)'") }
@@ -77,6 +83,14 @@ private final class Once: @unchecked Sendable { private let lock = NSLock(); pri
 
 /// Something to do when a certain step is reached.
 private final class Bell: @unchecked Sendable { private let lock = NSLock(); private var kept: (@Sendable () -> Void)?; var act: (@Sendable () -> Void)? { get { lock.withLock { kept } } set { lock.withLock { kept = newValue } } }; func ring() { act?() } }
+/// What happened, in order.
+private final class Tally: @unchecked Sendable { private let lock = NSLock(); private var kept: [Bool] = []; var all: [Bool] { lock.withLock { kept } }; @discardableResult func add(_ one: Bool) -> Int { lock.withLock { kept.append(one); return kept.count } } }
+/// The unfinished pieces that notes of work in progress speak of.
+private final class Names: @unchecked Sendable {
+    private let lock = NSLock(); private var kept: Set<String> = []; var all: Set<String> { lock.withLock { kept } }
+    func add(_ note: URL) { let found = Self.pieces(note); lock.withLock { kept.formUnion(found) } }
+    static func pieces(_ note: URL) -> [String] { ((try? String(contentsOf: note, encoding: .utf8)) ?? "").split(separator: "\n").compactMap { try? Archives.reader.decode(JobNote.Entry.self, from: Data($0.utf8)) }.flatMap(\.pieces) }
+}
 /// Work that stops itself at an exact point, so how busy the Mac is makes no difference.
 private enum Stopped {
     static func run<T: Sendable>(_ body: @escaping @Sendable (@escaping @Sendable () -> Void) async throws -> T) async throws -> T {
@@ -199,24 +213,172 @@ private enum Stopped {
     }
 
     /// Whenever the stop comes, the project is either where it was with nothing beside it, or archived whole and reported as that.
+    /// Every stop is given from inside the work, so none depends on how busy the Mac is.
     @Test func aStopNeverEndsHalfWay() async throws {
-        let p = try Place(), shop = try p.shop(), before = try p.picture(shop), old = try await p.look("shop"), code = p.home.appendingPathComponent("Code")
-        // Too late to turn back: it finishes, and says so.
-        let late = Bell(), bin = p.bin, archives = p.archives(trash: { url in late.ring(); let to = bin.appendingPathComponent(UUID().uuidString); try FileManager.default.moveItem(at: url, to: to); return to })
-        func isWhole(_ done: PutAway) throws -> Bool { try done.isInTrash && p.names(code) == ["shop.archived"] && p.names(p.mac.folder) == ["shop.aar"] && archives.list.all.map(\.id) == [done.id] && p.picture(done.inTrash) == before }
-        func isUntouched() throws -> Bool { try p.names(code) == ["shop"] && p.names(p.mac.folder).isEmpty && archives.list.all.isEmpty && p.picture(shop) == before }
-        let done = try await Stopped.run { stop in late.act = stop; return try await archives.archive(old, to: p.mac) }
-        #expect(try isWhole(done)); late.act = nil; try archives.undo(done); #expect(try isUntouched())
-        // And at moments spread from the first to well past the last.
-        let clock = ContinuousClock(), began = clock.now, whole = try await archives.archive(old, to: p.mac), took = clock.now - began; try archives.undo(whole)
-        var stopped = 0, finished = 0
-        for i in 0..<24 {
-            let work = Task { try await archives.archive(old, to: p.mac) }
-            try await Task.sleep(for: took * Double(i) / 16); work.cancel()
-            do { let done = try await work.value; finished += 1; #expect(try isWhole(done), "\(i)"); try archives.undo(done) } catch is CancellationError { stopped += 1 }
+        let p = try Place(), shop = try p.shop(), before = try p.picture(shop), old = try await p.look("shop"), code = p.home.appendingPathComponent("Code"), bin = p.bin, kept = p.mac.folder
+        let moving = Bell(), ready = Tally(), archives = p.archives(trash: { url in
+            // The original only ever leaves once its archive and its small file are in place.
+            if url.lastPathComponent == "shop" { ready.add(FileManager.default.fileExists(atPath: kept.path + "/shop.aar") && FileManager.default.fileExists(atPath: code.path + "/shop.archived")) }
+            moving.ring(); let to = bin.appendingPathComponent(UUID().uuidString); try FileManager.default.moveItem(at: url, to: to); return to
+        })
+        func isWhole(_ done: PutAway) throws -> Bool { try done.isInTrash && p.names(code) == ["shop.archived"] && p.names(kept) == ["shop.aar"] && archives.list.all.map(\.id) == [done.id] && p.picture(done.inTrash) == before }
+        func isUntouched() throws -> Bool { try p.names(code) == ["shop"] && p.names(kept).isEmpty && archives.list.all.isEmpty && p.picture(shop) == before }
+
+        // Every point where it says how far it is. A stop there is always in time, so it always counts.
+        let points = Tally(); try archives.undo(try await archives.archive(old, to: p.mac) { _, _ in points.add(true) }); #expect(points.all.count > 9)
+        for i in points.all.indices {
+            let seen = Tally()
+            await #expect(throws: CancellationError.self, "\(i)") { try await Stopped.run { stop in try await archives.archive(old, to: p.mac) { _, _ in if seen.add(true) == i + 1 { stop() } } } }
             #expect(try isUntouched(), "\(i)")
         }
-        #expect(stopped > 0, "stopped \(stopped), finished \(finished)"); print("STOPS \(stopped) stopped, \(finished) finished")
+        // Too late to turn back: it finishes, and says so.
+        let done = try await Stopped.run { stop in moving.act = stop; return try await archives.archive(old, to: p.mac) }
+        moving.act = nil; #expect(try isWhole(done))
+
+        // Bringing it back is the same: still archived whole, or back whole. What was unpacked so far goes too, even a file nobody may delete.
+        let notes = p.list.notes, spaces = Names()
+        for i in 0..<400 {
+            let seen = Tally(), wasReached = Tally()
+            do {
+                _ = try await Stopped.run { stop in try await archives.restore(done.project) { _, _ in for url in (try? FileManager.default.contentsOfDirectory(at: notes, includingPropertiesForKeys: nil)) ?? [] { spaces.add(url) }; if seen.add(true) == i + 1 { wasReached.add(true); stop() } } }
+                #expect(wasReached.all.isEmpty, "The stop at \(i) was ignored"); #expect(i > 9); break
+            } catch is CancellationError { #expect(try isWhole(done), "\(i)") }
+        }
+        #expect(p.names(code) == ["shop"] && p.names(kept).isEmpty && archives.list.all.isEmpty); #expect(try p.picture(shop) == before)
+        #expect(spaces.all.count > 9 && spaces.all.allSatisfy { !FileManager.default.fileExists(atPath: $0) })
+        let again = try await archives.archive(OldProject(project: old.project, weight: Weight.of(shop, kind: .node)), to: p.mac)
+        let back = try await Stopped.run { stop in moving.act = stop; return try await archives.restore(again.project) }
+        #expect(back.lastPathComponent == "shop" && p.names(code) == ["shop"] && p.names(kept).isEmpty && archives.list.all.isEmpty); #expect(try p.picture(shop) == before)
+        #expect(ready.all.count == 3 && ready.all.allSatisfy { $0 })
+    }
+
+    /// Stops from outside, whenever they happen to land. How many are in time depends on the Mac, so only the outcome is checked.
+    @Test func aStopFromOutsideNeverEndsHalfWay() async throws {
+        let p = try Place(), shop = try p.shop(), before = try p.picture(shop), old = try await p.look("shop"), code = p.home.appendingPathComponent("Code"), archives = p.archives()
+        for i in 0..<24 {
+            let work = Task { try await archives.archive(old, to: p.mac) }
+            try await Task.sleep(for: .milliseconds(i * 4)); work.cancel()
+            do {
+                let done = try await work.value
+                #expect(try done.isInTrash && p.names(code) == ["shop.archived"] && p.names(p.mac.folder) == ["shop.aar"] && archives.list.all.map(\.id) == [done.id] && p.picture(done.inTrash) == before, "\(i)")
+                try archives.undo(done)
+            } catch is CancellationError {}
+            #expect(try p.names(code) == ["shop"] && p.names(p.mac.folder).isEmpty && archives.list.all.isEmpty && p.picture(shop) == before, "\(i)")
+        }
+    }
+
+    /// Runs in a helper of its own, which force quits itself at the chosen moment: at a numbered step, or after so many milliseconds.
+    private static func work(_ root: String, _ what: String, step: Int, after: Int) async throws {
+        let p = Place(again: root), seen = Tally(), bin = p.bin
+        @Sendable func reached() { if seen.add(true) == step { kill(getpid(), SIGKILL); while true { pause() } } }
+        var archives = p.archives(trash: { url in
+            reached(); let to = bin.appendingPathComponent(UUID().uuidString + " " + url.lastPathComponent); try FileManager.default.moveItem(at: url, to: to); reached(); return to
+        })
+        archives.reached = reached
+        let old = what == "archive" || what == "undo" ? try await p.look("shop") : nil
+        let whole = what == "undo" ? try await p.archives().archive(old!, to: p.mac) : nil
+        if after >= 0 { Thread.detachNewThread { usleep(UInt32(after) * 1000); kill(getpid(), SIGKILL) } }
+        switch what {
+        case "archive": _ = try await archives.archive(old!, to: p.mac) { _, _ in reached() }
+        case "undo": try archives.undo(whole!)
+        case "restore": _ = try await archives.restore(try #require(archives.list.all.first)) { _, _ in reached() }
+        default: _ = await archives.finishInterrupted()
+        }
+        // Past the last step: it says so by ending differently.
+        if after < 0 { exit(7) }
+        sleep(60)
+    }
+    /// True if the helper was force quit, false if it got to the end first.
+    private static func quit(_ p: Place, _ what: String, step: Int = 0, after: Int = -1) async throws -> Bool {
+        let root = p.root.path
+        let end = await #expect(processExitsWith: .failure) { [root = root as String, what = what as String, step = step as Int, after = after as Int] in try await ArchiveTests.work(root, what, step: step, after: after) }
+        let status = try #require(end).exitStatus
+        #expect(status == .signal(SIGKILL) || status == .exitCode(7), "\(what) \(step) \(after): \(status)")
+        return status == .signal(SIGKILL)
+    }
+    private static func notes(_ p: Place) -> [URL] { p.names(p.list.notes).map { p.list.notes.appendingPathComponent($0) } }
+    /// Starts again after a force quit, and checks that the project is whole in exactly one place, with nothing left over.
+    private static func startAgain(_ p: Place, _ before: [String: String], _ note: Comment) async throws -> (told: [Interrupted], isHome: Bool) {
+        let code = p.home.appendingPathComponent("Code"), shop = code.appendingPathComponent("shop"), kept = p.mac.folder
+        // Before anything is tidied, it's already whole somewhere: at home, or packed and matching its record.
+        let first = Place(again: p.root.path), isHomeFirst = p.names(code).contains("shop")
+        if isHomeFirst { #expect(try p.picture(shop) == before, note) } else {
+            let project = try #require(first.list.all.first, note)
+            #expect(try Packer.hash(URL(fileURLWithPath: project.archive), halt: Halt()) == project.sha256, note)
+        }
+        let pieces = notes(p).flatMap(Names.pieces)
+        let told = await first.archives().finishInterrupted()
+        let next = Place(again: p.root.path), isHome = p.names(code).contains("shop")
+        if isHome {
+            #expect(try p.names(code) == ["shop"] && p.names(kept).isEmpty && next.list.all.isEmpty && p.picture(shop) == before, note)
+        } else {
+            #expect(p.names(code) == ["shop.archived"] && p.names(kept) == ["shop.aar"] && next.list.all.count == 1, note)
+        }
+        #expect(notes(p).isEmpty && pieces.allSatisfy { !FileManager.default.fileExists(atPath: $0) }, note)
+        #expect(await next.archives().finishInterrupted().isEmpty, note)
+        return (told, isHome)
+    }
+    /// However it was left, archiving and restoring go on working.
+    private static func bringHome(_ p: Place, _ before: [String: String], _ note: Comment) async throws {
+        let next = Place(again: p.root.path), shop = p.home.appendingPathComponent("Code/shop")
+        if let project = next.list.all.first { _ = try await next.archives().restore(project) }
+        #expect(try p.names(p.home.appendingPathComponent("Code")) == ["shop"] && p.names(p.mac.folder).isEmpty && p.picture(shop) == before, note)
+    }
+
+    /// The app is force quit at every step of archiving, undoing and restoring, and at moments in between.
+    @Test(.serialized, arguments: ["archive", "undo", "restore"]) func aForceQuitNeverLosesAProject(_ what: String) async throws {
+        let p = try Place(), shop = try p.shop(), before = try p.picture(shop)
+        var steps = 0, home = 0, away = 0, said: Set<String> = []
+        func ready() async throws { if what == "restore" { _ = try await Place(again: p.root.path).archives().archive(try await p.look("shop"), to: p.mac) } }
+        for step in 1..<200 {
+            try await ready()
+            let wasQuit = try await Self.quit(p, what, step: step), note: Comment = "\(what), step \(step)"
+            let (told, isHome) = try await Self.startAgain(p, before, note)
+            #expect(told.count == (wasQuit ? 1 : 0), note); #expect(told.allSatisfy { ($0.end == .neverLeft || $0.end == .isBack) == isHome }, note)
+            said.formUnion(told.map(\.words)); if isHome { home += 1 } else { away += 1 }
+            try await Self.bringHome(p, before, note)
+            if !wasQuit { steps = step - 1; break }
+        }
+        #expect(steps > (what == "undo" ? 5 : 15))
+        for i in 0..<8 {
+            try await ready()
+            #expect(try await Self.quit(p, what, after: i * i * 3))
+            _ = try await Self.startAgain(p, before, "\(what), \(i * i * 3) ms"); try await Self.bringHome(p, before, "\(what), \(i * i * 3) ms")
+        }
+        print("QUITS \(what): \(steps) steps, home \(home), archived \(away), \(said.sorted())")
+    }
+
+    /// Clearing up can be force quit too, and never touches work that's still going on.
+    @Test func clearingUpIsAsSafe() async throws {
+        let p = try Place(), shop = try p.shop(), before = try p.picture(shop)
+        // Just before the original leaves is when there's most to clear up.
+        let steps = Tally(), bin = p.bin; var counted = p.archives(trash: { url in
+            steps.add(url.lastPathComponent == "shop"); let to = bin.appendingPathComponent(UUID().uuidString); try FileManager.default.moveItem(at: url, to: to); return to
+        }); counted.reached = { steps.add(false) }
+        try counted.undo(try await counted.archive(try await p.look("shop"), to: p.mac) { _, _ in steps.add(false) })
+        let last = try #require(steps.all.firstIndex(of: true)) + 1
+        for tidy in 1..<20 {
+            #expect(try await Self.quit(p, "archive", step: last)); #expect(p.names(p.mac.folder) == ["shop.aar"])
+            let wasQuit = try await Self.quit(p, "tidy", step: tidy)
+            _ = try await Self.startAgain(p, before, "clearing up, step \(tidy)"); try await Self.bringHome(p, before, "clearing up, step \(tidy)")
+            if !wasQuit { #expect(tidy > 3); break }
+        }
+        let busy = Tally(); var archives = p.archives(); let notes = p.list.notes
+        archives.reached = { busy.add(JobNote.left(in: notes).isEmpty) }
+        _ = try await archives.restore(try await archives.archive(try await p.look("shop"), to: p.mac).project)
+        #expect(busy.all.count > 8 && busy.all.allSatisfy { $0 }); #expect(try p.picture(shop) == before)
+    }
+
+    /// With the drive gone, it says what it's waiting for and clears up once the drive is back.
+    @Test func aNoteWaitsForItsDrive() async throws {
+        let p = try Place(), shop = try p.shop(), inode = Archives.inode(shop.path), gone = "/Volumes/pk-none-\(UUID().uuidString)"
+        do { let note = try JobNote(in: p.list.notes, .init(act: .away, name: "shop", folder: shop.path, inode: inode, pieces: [gone + "/.packing-1"])); _ = note }
+        let told = await p.archives().finishInterrupted()
+        #expect(told.count == 1 && told[0].end == .neverLeft && told[0].waitingFor == String(gone.dropFirst(9)))
+        #expect(await p.archives().finishInterrupted().isEmpty); #expect(Self.notes(p).count == 1)
+        for url in Self.notes(p) { try FileManager.default.removeItem(at: url) }
+        do { let note = try JobNote(in: p.list.notes, .init(act: .away, name: "shop", folder: gone + "/shop", inode: 5)); _ = note }
+        #expect(await p.archives().finishInterrupted().isEmpty); #expect(Self.notes(p).count == 1)
     }
 
     @Test func aDamagedArchiveIsNeverTrusted() async throws {
