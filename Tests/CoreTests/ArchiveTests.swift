@@ -235,6 +235,21 @@ private final class Once: @unchecked Sendable { private let lock = NSLock(); pri
         let stub = try p.write("x.archived", #"{"about":"","project":{"name":"../../x"}}"#); #expect(throws: Problem.self) { try Archives.read(stub: stub) }
     }
 
+    /// About 1.3 GB in 30,000 files, for the time it takes. PK_BIG=1 runs it.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["PK_BIG"] != nil)) func aBigOne() async throws {
+        let p = try Place(), code = p.home.appendingPathComponent("Code/big")
+        for i in 0..<300 {
+            let folder = code.appendingPathComponent("node_modules/lib\(i)"); try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            for j in 0..<100 { try Data(String(repeating: "export const n\(j) = \(i &* j);\n", count: 300).utf8).write(to: folder.appendingPathComponent("\(j).js")) }
+        }
+        var random = Data(count: 50_000_000); random.withUnsafeMutableBytes { arc4random_buf($0.baseAddress, $0.count) }
+        for i in 0..<20 { random[0] = UInt8(i); let url = code.appendingPathComponent("assets/\(i).raw"); try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true); try random.write(to: url); try p.age(url, 14) }
+        try p.write("Code/big/package.json", "{}")
+        let clock = ContinuousClock(), old = try await p.look("big"), archives = p.archives()
+        var began = clock.now; let done = try await archives.archive(old, to: p.mac); print("BIG \(old.size) bytes, \(old.weight.files) files, packed \(done.project.packed) in \(clock.now - began)")
+        began = clock.now; _ = try await archives.restore(done.project); print("BIG restored in \(clock.now - began)")
+    }
+
     /// A real drive as far as macOS can tell, in the format most of them come in.
     @Test func aDriveCanBeUnpluggedAndComeBack() async throws {
         let p = try Place(), shop = try p.shop(), before = try p.picture(shop), old = try await p.look("shop"), image = p.root.appendingPathComponent("disk.sparseimage").path, name = "PKTEST\(Int.random(in: 1_000...9_999))"

@@ -63,7 +63,8 @@ Tested only on projects made for the tests, never on anyone's real ones.
 - The original stayed put when a file changed during packing, when it was stopped, when the drive filled up halfway, when the Trash refused it and when a program was using it. A damaged archive was never restored or trusted, and archives made to write outside their folder were refused.
 - An external drive was stood in for by an ExFAT disk image, unplugged and plugged back in. No real drive has been used.
 - In the app: listed, ticked, archived, undone, archived again and restored by opening the small file, with `--self-check --screens` and `PK_ONLY=archive-projects`.
-- Not tried: iCloud Drive for real, including "Remove Download" and restoring a file that's only in iCloud, because that would write to a real account. Double-clicking the small file in Finder hasn't been tried either. The app was sent the same message Finder sends. The largest project packed was 50 MB, so there is no measured speed for one of several gigabytes.
+- 30,000 files and 1.25 GB, on this M3 Pro's own disk, were packed and checked in 5.4 seconds and restored in 7.3. One run each, with `PK_BIG=1`. A slow drive will take longer.
+- Not tried: iCloud Drive for real, including "Remove Download" and restoring a file that's only in iCloud, because that would write to a real account. Double-clicking the small file in Finder hasn't been tried either. The app was sent the same message Finder sends.
 
 ### Upscale Image
 
@@ -134,7 +135,7 @@ Estimate at the start (29 December 2026): about two to three hours of working ti
 
 ### How to run the checks
 
-- `Scripts/test.sh`: 297 tests, side by side. Four are skipped unless asked for, because they use a real subscription, sign-in, Spotlight index or a lot of data. Each has been run and passed for Claude and Copilot.
+- `Scripts/test.sh`: 298 tests, side by side. Five are skipped unless asked for, because they use a real subscription, sign-in, Spotlight index or a lot of data. Each has been run and passed for Claude and Copilot.
 - `PK_FIXTURE=$PWD/build/Check build/Pocketknife.app/Contents/MacOS/Pocketknife --self-check`: the AI tools and recorder, start to finish. Add `--tools` for every conversion, or `--screens` for the tools with a screen of their own.
 - The same with `--click-through FOLDER`: the app clicks its own window and panel, and saves a picture of each step.
 
