@@ -55,7 +55,7 @@ import SwiftUI
             func take(_ name: String, _ set: () -> Void, wait: Double = 0.7) async { guard name.hasPrefix(only) else { return }; set(); await settle(wait); shoot(window, "\(name)-\(look)", folder) }
             await take("home", { Recents.shared.refresh(); model.go(.home) }, wait: 2)
             // The pretend Mac's downloads are tiny, so the picture is given an ordinary Mac's.
-            if "home-room".hasPrefix(only) { let kept = Recents.shared.stale; Recents.shared.stale = (42, 11_400_000_000); await take("home-room", { model.go(.home) }); Recents.shared.stale = kept }
+            if "home-room".hasPrefix(only) { let kept = Recents.shared.stale; Recents.shared.stale = (42, 11_400_000_000); await take("home-room", { model.go(.home) }); AIModel.shared.stand = MockProvider { _ in "" }; await take("home-room-ai", { model.go(.activity); model.go(.home) }); AIModel.shared.stand = nil; Recents.shared.stale = kept }
             for (name, state) in [("home-first", Recents.Access.unasked), ("home-refused", .refused)] { await take(name, { model.go(.home); Recents.shared.access = state }) }
             Recents.shared.access = .allowed
             if "home-drag".hasPrefix(only) || only == "home-drag" {
@@ -69,6 +69,16 @@ import SwiftUI
                 over.sizingOptions = []; over.sceneBridgingOptions = [.toolbars, .title]; model.go(.home); let stage = Self.stage(over); await settle(1.6); shoot(stage, "\(name)-\(look)", folder); stage.orderOut(nil)
             }
             await take("category") { model.go(.category(.images)) }
+            if only.hasPrefix("kinds") { for c in ToolCategory.allCases where c != .developer { await take("kinds-\(c)") { model.go(.category(c)) } } }
+            // Every picture at once, resting above and under the pointer below.
+            if only.hasPrefix("scenes") {
+                for on in [false, true] {
+                    let all = VStack(spacing: 14) { ForEach(ToolCategory.allCases, id: \.self) { c in
+                        LazyVGrid(columns: Array(repeating: GridItem(.fixed(200), spacing: 10), count: 9), alignment: .leading, spacing: 10) { ForEach(Tools.working.filter { $0.category == c }) { ToolScene(tool: $0, on: on).frame(width: 200, height: 124).clipShape(.rect(cornerRadius: 12)) } }
+                    } }.padding(20).background(Theme.pair(0xFFFFFF, 0x242427))
+                    let view = NSHostingView(rootView: AnyView(all)); view.frame.size = view.fittingSize; let stage = Self.stage(view); await settle(0.8); shoot(stage, "scenes-\(on ? "over" : "rest")-\(look)", folder); stage.orderOut(nil)
+                }
+            }
             // Every tool as it opens. `page` takes them all, `page-json-formatter` just one.
             if only.hasPrefix("page") {
                 let one = only.dropFirst(5)

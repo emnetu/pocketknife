@@ -9,7 +9,7 @@ struct ToolIcon: View {
     init(id: String, category: ToolCategory, size: Double = 32) { self.id = id; self.category = category; self.size = size }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: size * 0.235, style: .continuous), color = Theme.color(category)
+        let shape = RoundedRectangle(cornerRadius: size * 0.235, style: .continuous), color = Hue.of(id, category) == .ink ? Theme.pair(0x3B4870, 0x55659A) : Hue.of(id, category).deep
         shape.fill(color.gradient)
             .overlay { shape.fill(LinearGradient(colors: [.white.opacity(0.16), .clear], startPoint: .top, endPoint: .center)) }
             .overlay { shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.35), .white.opacity(0.05)], startPoint: .top, endPoint: .bottom), lineWidth: max(0.5, size / 64)) }

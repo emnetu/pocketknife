@@ -91,6 +91,8 @@ struct ReviewBar: View {
 struct ReviewHeader<More: View>: View {
     @ObservedObject var review: Review
     var note: String?
+    /// An AI did the picking.
+    var chosen = false
     @ViewBuilder var more: More
     @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
@@ -107,7 +109,7 @@ struct ReviewHeader<More: View>: View {
                 Button { review.confirm() } label: { Label("Move to Trash", systemImage: "trash").padding(.horizontal, 6) }.buttonStyle(.borderedProminent).controlSize(.extraLarge).disabled(review.picked.isEmpty)
             }
             ReviewBar(review: review)
-            if let note { Text(note).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2) }
+            if let note { HStack(alignment: .firstTextBaseline, spacing: 5) { if chosen { Spark(size: 12) }; Text(note).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2) } }
         }.animation(still ? nil : Theme.quick, value: review.total)
         .padding(.horizontal, 24).padding(.top, 14).padding(.bottom, 14)
     }
@@ -120,6 +122,8 @@ extension ReviewHeader where More == EmptyView { init(review: Review, note: Stri
 struct ReviewList<More: View>: View {
     @ObservedObject var review: Review
     var note: String?
+    /// An AI did the picking.
+    var chosen = false
     var also: [AlsoUsing.Item] = []
     @ViewBuilder var more: More
     @State private var selected: Set<String> = []
@@ -129,7 +133,7 @@ struct ReviewList<More: View>: View {
             CleanupResult(cleanup: review.cleanup).padding(.horizontal, 20).padding(.top, 12)
             if review.visible.isEmpty { Message(symbol: "checkmark.circle", title: "That’s everything on the list") }
             else {
-                ReviewHeader(review: review, note: note) { more }
+                ReviewHeader(review: review, note: note, chosen: chosen) { more }
                 Divider()
                 List(selection: $selected) {
                     ForEach(review.visible) { section in Section { ForEach(section.items) { row($0) } } header: { SectionHeader(review: review, section: section) } }

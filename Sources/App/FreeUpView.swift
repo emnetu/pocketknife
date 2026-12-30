@@ -62,6 +62,9 @@ struct FreeUpView: View {
     @StateObject var free = FreeUpModel()
     @ObservedObject var ai = AIModel.shared
     @ObservedObject private var recents = Recents.shared
+    @EnvironmentObject private var model: AppModel
+    /// The button on Home was for this one visit. It never carries over, since it sends file names to a provider.
+    @State private var wanted = false
     @ObservedObject private var also = AlsoUsing.shared
 
     var body: some View {
@@ -73,7 +76,8 @@ struct FreeUpView: View {
                 }
             case .looking: Working(title: "Looking through your files") { free.stop() }
             case .ready(let review, let note):
-                ReviewList(review: review, note: note, also: also.items) { chooser(review) }.task { also.look() }
+                ReviewList(review: review, note: note, chosen: note.hasPrefix("Picked by"), also: also.items) { chooser(review) }.task { also.look() }
+                    .onChange(of: wanted, initial: true) { if wanted, let provider = ai.provider { free.choose(with: provider, from: review) }; wanted = false }
                     .toolbar { ToolbarItem { Button { free.start() } label: { Label("Look Again", systemImage: "arrow.clockwise") }.help("Look again") } }
             case .nothing:
                 VStack(spacing: 0) {
@@ -83,8 +87,9 @@ struct FreeUpView: View {
             case .failed(let why): Message(symbol: "exclamationmark.triangle", title: "That didn’t work", note: "\(why) Nothing was changed.", button: "Try Again") { free.start() }
             }
         }
+        .onDisappear { wanted = false }
         // Once someone has let the app look at their files, it opens with the answer.
-        .onAppear { if case .idle = free.state, recents.access != .unasked { free.start() } }
+        .onAppear { wanted = model.letChoose; model.letChoose = false; if case .idle = free.state, recents.access != .unasked { free.start() } }
     }
 
     @ViewBuilder private func chooser(_ review: Review) -> some View {

@@ -150,7 +150,7 @@ struct ToolCard: View {
             VStack(alignment: .leading, spacing: 0) {
                 ToolScene(tool: tool, look: look, on: over).frame(height: big ? 172 : 112).background(Theme.pair(0xFFFFFF, 0x242427))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(tool.name).font(.system(size: big ? 16 : 13, weight: .semibold)).lineLimit(1)
+                    HStack(spacing: 5) { Text(tool.name).font(.system(size: big ? 16 : 13, weight: .semibold)).lineLimit(1); if tool.asksAI { Spark(size: big ? 14 : 11.5) } }
                     Text(why ?? tool.summary).font(.system(size: big ? 13 : 11.5)).foregroundStyle(why == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.accentColor)).lineLimit(1)
                 }.padding(.horizontal, big ? 16 : 12).padding(.vertical, big ? 13 : 10)
             }.frame(maxWidth: .infinity, alignment: .leading).clipShape(.rect(cornerRadius: 14, style: .continuous)).card(14, over: over).contentShape(.rect)

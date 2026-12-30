@@ -141,7 +141,9 @@ import SwiftUI
             guard await click(window, tool.name, last: true, until: { model.openTool?.id == tool.id }) else { continue }
             check(model.openTool?.id == tool.id, "Window: clicking \(tool.name) opens it")
             photo(window, tool.id)
-            if await click(window, "Back", until: { model.openTool == nil }) { let left = await wait(3) { model.openTool == nil }; check(left, "Window: Back from \(tool.name)") } else { model.openTool = nil }
+            // The Developer panel opens straight from the sidebar, so there is no page behind it to go back to.
+            if tool.panel != nil || tool.id == "developer" { check(!things(window).contains { $0.label == "Back" && $0.role == "AXButton" }, "Window: \(tool.name) has no Back"); model.openTool = nil }
+            else if await click(window, "Back", until: { model.openTool == nil }) { let left = await wait(3) { model.openTool == nil }; check(left, "Window: Back from \(tool.name)") } else { model.openTool = nil }
         }
 
         // Change a setting, convert, and take it back.
@@ -164,8 +166,8 @@ import SwiftUI
             check(await wait { CleanUp.shared.tab == "free-up-space" && sees(window, "Move to Trash") }, "Clean Up opens with what it found"); photo(window, "clean-up")
             if case .ready(let review, _) = CleanUp.shared.free.state, let first = review.picked.first {
                 let total = review.total
-                _ = await click(window, "Remove \(first.url.lastPathComponent)"); check(review.total == total - first.size, "Clean Up: unticking a file takes it off the total")
-                _ = await click(window, "Remove \(first.url.lastPathComponent)"); check(review.total == total, "Clean Up: ticking it puts it back")
+                _ = await click(window, "Remove \(first.url.lastPathComponent)", until: { review.total != total }); check(review.total == total - first.size, "Clean Up: unticking a file takes it off the total. \(total) less \(first.size) is \(review.total)")
+                _ = await click(window, "Remove \(first.url.lastPathComponent)", until: { review.total == total }); check(review.total == total, "Clean Up: ticking it puts it back. \(review.total)")
             } else { check(false, "Clean Up: nothing was found") }
         }
 
@@ -192,7 +194,7 @@ import SwiftUI
         model.openTool = nil; model.attached = []
         let panel = offScreen(.init(width: 348, height: 560), .borderless, PanelView(queue: model.queue) { app.showWindow($0) }); await settle(500)
         photo(panel, "panel")
-        if await click(panel, "Compress Video") { check(model.openTool?.id == "compress-video", "Panel: clicking a tool opens it in the window") }
+        if await click(panel, "Compress Video", until: { model.openTool?.id == "compress-video" }) { check(model.openTool?.id == "compress-video", "Panel: clicking a tool opens it in the window") }
         model.attached = [photo1]; await settle(400); photo(panel, "panel-file")
         _ = await click(panel, "JPEG")
         let beside = photo1.deletingPathExtension().appendingPathExtension("jpg")

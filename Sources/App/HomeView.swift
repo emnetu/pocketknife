@@ -119,21 +119,31 @@ private struct Invitation: View {
 /// Room worth getting back, when there is some. Nothing is said about small amounts.
 private struct ThisMac: View {
     @ObservedObject var recents: Recents
+    @ObservedObject private var ai = AIModel.shared
     @EnvironmentObject var model: AppModel
     @State private var over = false
     var body: some View {
         let old = recents.stale.size > 1_000_000_000
-        Button { model.openTool = Tools.find(old ? "free-up-space" : "screenshot-sweep") } label: {
-            HStack(spacing: 18) {
-                ToolScene(tool: Tools.find(old ? "free-up-space" : "screenshot-sweep")!, on: over).frame(width: 128, height: 80).background(Theme.pair(0xFFFFFF, 0x242427)).clipShape(.rect(cornerRadius: 11, style: .continuous))
-                VStack(alignment: .leading, spacing: 1) {
-                    Amount(bytes: old ? recents.stale.size : recents.screenshots.size, font: .system(size: 30, weight: .bold, design: .rounded))
-                    Text(old ? "in \(recents.stale.count.of("download")) from over 3 months ago" : "in \(recents.screenshots.count.of("screenshot"))").foregroundStyle(.secondary)
-                }
-                Spacer()
-                Text("See What Could Go").font(.system(size: 13, weight: .medium)).padding(.horizontal, 14).frame(height: 32).background(Theme.well, in: .capsule)
-            }.padding(12).padding(.trailing, 6).card(over: over).contentShape(.rect)
-        }.buttonStyle(.plain).onHover { over = $0 }.accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
+        let open = { model.letChoose = false; model.openTool = Tools.find(old ? "free-up-space" : "screenshot-sweep") }
+        HStack(spacing: 10) {
+            Button(action: open) {
+                HStack(spacing: 18) {
+                    ToolScene(tool: Tools.find(old ? "free-up-space" : "screenshot-sweep")!, on: over).frame(width: 128, height: 80).background(Theme.pair(0xFFFFFF, 0x242427)).clipShape(.rect(cornerRadius: 11, style: .continuous))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Amount(bytes: old ? recents.stale.size : recents.screenshots.size, font: .system(size: 30, weight: .bold, design: .rounded))
+                        Text(old ? "in \(recents.stale.count.of("download")) from over 3 months ago" : "in \(recents.screenshots.count.of("screenshot"))").foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }.contentShape(.rect)
+            }.buttonStyle(.plain).accessibilityElement(children: .combine)
+            // The amount comes from dates on this Mac. The sparkle is for the part an AI does: deciding what to remove.
+            if old, let provider = ai.provider {
+                Button { model.letChoose = true; model.openTool = Tools.find("free-up-space") } label: {
+                    HStack(spacing: 6) { Spark(size: 13); Text("Let \(provider.name) Choose") }.font(.system(size: 13, weight: .medium)).padding(.horizontal, 14).frame(height: 32).background(Theme.well, in: .capsule).contentShape(.capsule)
+                }.buttonStyle(.plain).help("Sends the names, folders, sizes and dates of up to 200 files to \(provider.name), and nothing inside them.")
+            }
+            Button(action: open) { Text("See What Could Go").font(.system(size: 13, weight: .medium)).padding(.horizontal, 14).frame(height: 32).background(Theme.well, in: .capsule).contentShape(.capsule) }.buttonStyle(.plain)
+        }.fixedSize(horizontal: false, vertical: true).padding(12).padding(.trailing, 6).card(over: over).onHover { over = $0 }
     }
 }
 

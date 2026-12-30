@@ -16,6 +16,8 @@ final class AppModel: ObservableObject {
     var tools = Tools.ready
 
     @Published var openTool: Tool?
+    /// Someone asked, on Home, for the connected AI to do the picking. Clean Up reads it once.
+    var letChoose = false
     @Published var attached: [URL] = []
     @Published var attachedFromClipboard = false
     /// Settings the next tool opens with, when Ask has already chosen them.

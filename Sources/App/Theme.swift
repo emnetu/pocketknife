@@ -81,3 +81,53 @@ extension View {
     /// The one main action on a screen, or an ordinary button beside it.
     func main(_ primary: Bool = true) -> some View { Group { if primary { buttonStyle(.borderedProminent) } else { buttonStyle(.bordered) } }.containerValue(\.rowKind, .action) }
 }
+
+/// A colour of its own for every tool, the same on its tile, its icon and its page, so it can be found without reading.
+enum Hue {
+    case teal, aqua, sky, lilac, rose, coral, tangerine, butter, leaf, sand, ink
+    /// What the picture sits on.
+    var back: Color {
+        switch self {
+        case .teal: Theme.pair(0xB5E6D8, 0x1B4A42)
+        case .aqua: Theme.pair(0xA6E3F0, 0x154759)
+        case .sky: Theme.pair(0xBBDCFB, 0x1D3F61)
+        case .lilac: Theme.pair(0xD8CAFA, 0x3A2E62)
+        case .rose: Theme.pair(0xFFC6D9, 0x592A3D)
+        case .coral: Theme.pair(0xFFC4B3, 0x5B2E26)
+        case .tangerine: Theme.pair(0xFFC58A, 0x62391A)
+        case .butter: Theme.pair(0xFFE394, 0x55441A)
+        case .leaf: Theme.pair(0xCBEAAC, 0x2F491D)
+        case .sand: Theme.pair(0xE9DAC4, 0x453A2C)
+        case .ink: Theme.pair(0x2C3757, 0x1D2542)
+        }
+    }
+    /// The strong one, for the parts that do the work.
+    var deep: Color {
+        switch self {
+        case .teal: Theme.pair(0x0E9481, 0x2CC4AC)
+        case .aqua: Theme.pair(0x0B86A4, 0x35B4D6)
+        case .sky: Theme.pair(0x1C78D6, 0x4AA5F7)
+        case .lilac: Theme.pair(0x7048DA, 0x9C7DF5)
+        case .rose: Theme.pair(0xD9346B, 0xFF6B98)
+        case .coral: Theme.pair(0xE04E33, 0xFF7A5E)
+        case .tangerine: Theme.pair(0xD25A06, 0xFF9A4A)
+        case .butter: Theme.pair(0xB97C00, 0xF2B62E)
+        case .leaf: Theme.pair(0x3F8F1B, 0x7CCB4C)
+        case .sand: Theme.pair(0x91622F, 0xC99763)
+        case .ink: Theme.pair(0x6F8BF2, 0x86A0FA)
+        }
+    }
+    static func of(_ id: String, _ category: ToolCategory) -> Hue {
+        if let own = all[id] { return own }
+        return switch category { case .video: .lilac; case .audio: .rose; case .images: .teal; case .docs: .tangerine; case .text: .lilac; case .files: .sky; case .mac: .aqua; case .developer: .leaf }
+    }
+    private static let all: [String: Hue] = [
+        "convert-images": .teal, "remove-background": .rose, "mark-up": .butter, "compress-images": .coral, "resize-images": .sky, "rotate-images": .lilac, "remove-metadata": .leaf, "blur-faces": .sky, "beautify-screenshot": .tangerine, "watermark": .ink, "screenshot": .aqua, "color-picker": .sand,
+        "record-screen": .lilac, "compress-video": .coral, "trim-video": .butter, "convert-video": .teal, "video-to-gif": .rose, "mute-video": .ink, "change-speed": .tangerine, "resize-video": .sky, "merge-videos": .leaf, "replace-audio": .rose, "extract-frames": .sand, "burn-subtitles": .ink, "download-video": .aqua, "media-info": .lilac,
+        "clean-audio": .rose, "extract-audio": .ink, "trim-audio": .butter, "convert-audio": .tangerine, "record-audio": .coral,
+        "merge-pdfs": .tangerine, "compress-pdf": .coral, "redact": .ink, "organize-pdf": .sky, "fill-sign": .butter, "images-to-pdf": .teal, "pdf-to-images": .rose, "split-pdf": .leaf, "searchable-pdf": .lilac, "pdf-to-word": .sky, "word-to-pdf": .tangerine, "office-to-pdf": .leaf, "crop-pdf": .aqua, "lock-pdf": .ink, "unlock-pdf": .butter, "convert-documents": .lilac, "web-to-pdf": .aqua, "extract-text": .sand, "scan-document": .rose,
+        "capture-text": .coral, "transcribe": .rose, "summarize": .butter, "ask-document": .lilac, "translate": .teal, "text-to-speech": .sky, "word-counter": .ink, "case-converter": .leaf,
+        "zip": .sky, "unzip": .sand, "qr-code": .butter, "storage-explorer": .ink, "find-duplicates": .leaf, "batch-rename": .lilac, "organize-downloads": .teal, "free-up-space": .sky, "screenshot-sweep": .coral, "ask": .lilac,
+        "keep-awake": .sand, "uninstall-app": .rose, "clipboard-history": .butter, "eject-disks": .sky, "wifi-qr": .teal, "battery-health": .leaf, "network-speed": .lilac, "disk-speed": .ink, "startup-items": .tangerine, "presentation-mode": .coral, "clean-keyboard": .aqua, "dead-pixels": .ink, "display-control": .sky, "mouse-fixes": .leaf, "damaged-app": .rose, "hidden-settings": .lilac, "reset-permissions": .butter,
+    ]
+}

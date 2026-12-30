@@ -3,6 +3,12 @@ import Core
 import QuickLookThumbnailing
 import Registry
 import SwiftUI
+
+/// The mark for work an AI really does. Rules, dates and sizes worked out by the app never carry it.
+struct Spark: View {
+    var size = 12.0
+    var body: some View { Image(systemName: "sparkles").font(.system(size: size, weight: .semibold)).symbolRenderingMode(.monochrome).foregroundStyle(Theme.pair(0x7048DA, 0xB59CFF)).help("Uses AI").accessibilityLabel("Uses AI") }
+}
 import UniformTypeIdentifiers
 
 struct FileIcon: View {
