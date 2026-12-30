@@ -44,7 +44,7 @@ extension ToolScene {
             }
         case "extract-audio": ZStack { clip(104, 70, Color(red: 0.42, green: 0.5, blue: 0.78)).offset(x: -34, y: 8); big("music.note", 70, Color(red: 1, green: 0.45, blue: 0.6)).shadow(color: .black.opacity(0.3), radius: 4, y: 3).offset(x: on ? 56 : 48, y: on ? -14 : -4).rotationEffect(.degrees(on ? 6 : 0)) }
         case "convert-audio": ZStack { RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Color(red: 0.2, green: 0.2, blue: 0.27)).frame(width: 142, height: 90).shadow(color: .black.opacity(0.25), radius: 5, y: 3); RoundedRectangle(cornerRadius: 5).fill(.white).frame(width: 118, height: 50).offset(y: -8); says("Side A", 12, .heavy).foregroundStyle(tint).offset(y: -24); Capsule().fill(Color(red: 0.2, green: 0.2, blue: 0.27)).frame(width: 84, height: 26).offset(y: 0); ForEach([-1.0, 1], id: \.self) { x in Image(systemName: "gearshape.fill").font(.system(size: 19)).foregroundStyle(.white).rotationEffect(.degrees(on ? 120 : 0)).offset(x: x * 27) }; chip("MP3").scaleEffect(1.2).offset(x: 58, y: 38) }
-        case "compress-audio": HStack(spacing: on ? 2 : 9) { big("arrow.right", 24); sheet(76, 84) { wave(9, 46) }; big("arrow.left", 24) }
+        case "compress-audio": Concertina(tint: tint, shut: on)
         case "clean-audio": ZStack { ForEach(0..<9, id: \.self) { i in Circle().fill(faint).frame(width: [7.0, 5, 8, 4, 6, 5, 7, 4, 6][i]).offset(x: [-80.0, -66, -72, -58, 62, 80, 72, 58, 84][i] * (on ? 1.18 : 1), y: [-18.0, 4, 26, -36, -34, -10, 14, 32, 38][i]).opacity(on ? 0.15 : 1) }; big("headphones", 92).scaleEffect(on ? 1.05 : 1) }
         case "mute-video": ZStack { big("speaker.slash.fill", 72, .white).scaleEffect(on ? 1.08 : 1) }
         case "change-speed": HStack(spacing: -10) { ForEach(0..<3, id: \.self) { i in big("play.fill", 62).opacity([0.3, 0.6, 1][i]).offset(x: Double(i) * (on ? 9 : 0)) } }.overlay(alignment: .bottomTrailing) { chip("2×", false).scaleEffect(1.25).offset(x: 14, y: 14) }
@@ -183,5 +183,35 @@ private struct Zigzag: Shape {
         var p = Path(); p.move(to: .zero); p.addLine(to: .init(x: r.maxX, y: 0)); p.addLine(to: .init(x: r.maxX, y: r.maxY - 6))
         let step = r.width / 14; for i in 0..<14 { p.addLine(to: .init(x: r.maxX - step * (Double(i) + 0.5), y: i % 2 == 0 ? r.maxY : r.maxY - 6)) }
         p.addLine(to: .init(x: 0, y: r.maxY - 6)); p.closeSubpath(); return p
+    }
+}
+
+/// Something that makes sound and is there to be squeezed.
+struct Concertina: View {
+    let tint: Color, shut: Bool
+    private let wood = Color(red: 0.78, green: 0.2, blue: 0.24), folds = 8
+    var body: some View {
+        ZStack {
+            HStack(spacing: 0) {
+                end(left: true)
+                ZStack { ForEach(0..<folds, id: \.self) { i in Fold(i: i, of: folds).fill(i % 2 == 0 ? Color(red: 1, green: 0.95, blue: 0.86) : Color(red: 0.93, green: 0.78, blue: 0.62)) } }.frame(width: shut ? 40 : 76, height: 78)
+                end(left: false)
+            }.shadow(color: .black.opacity(0.22), radius: 6, y: 4)
+            ForEach([-1.0, 1], id: \.self) { side in
+                Image(systemName: side < 0 ? "chevron.compact.right" : "chevron.compact.left").font(.system(size: 34, weight: .heavy)).foregroundStyle(tint).offset(x: side * (shut ? 66 : 84))
+            }
+        }
+    }
+    private func end(left: Bool) -> some View {
+        UnevenRoundedRectangle(topLeadingRadius: left ? 14 : 4, bottomLeadingRadius: left ? 14 : 4, bottomTrailingRadius: left ? 4 : 14, topTrailingRadius: left ? 4 : 14, style: .continuous).fill(wood).frame(width: 30, height: 90)
+            .overlay { VStack(spacing: 8) { ForEach(0..<4, id: \.self) { _ in Circle().fill(.white).frame(width: 10) } } }
+    }
+    /// One leaf of the bellows, tall at one edge and short at the other.
+    private struct Fold: Shape {
+        let i: Int, of: Int
+        func path(in r: CGRect) -> Path {
+            let w = r.width / Double(of), x = r.minX + Double(i) * w, dip = 8.0, a = i % 2 == 0 ? dip : 0, b = i % 2 == 0 ? 0 : dip
+            return Path { p in p.move(to: .init(x: x, y: r.minY + a)); p.addLine(to: .init(x: x + w + 0.3, y: r.minY + b)); p.addLine(to: .init(x: x + w + 0.3, y: r.maxY - b)); p.addLine(to: .init(x: x, y: r.maxY - a)); p.closeSubpath() }
+        }
     }
 }

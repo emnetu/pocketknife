@@ -1,0 +1,51 @@
+import Registry
+import SwiftUI
+
+/// "Get it under this": a size someone types, or one they pick. Every compress tool uses it.
+/// `bytes` is nil while the words can't be read as a size, so a tool can hold its button back.
+struct SizeTarget: View {
+    var title = "Make it under"
+    @Binding var bytes: Int64?
+    /// How big it is now, when there's one file, or the biggest of several.
+    var original: Int64?
+    /// In bytes. Three fit on a line in the settings column.
+    var picks: [Int64] = [10_000_000, 25_000_000, 50_000_000]
+    @State private var words = ""
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+            TextField("2.5 MB", text: $words)
+                .textFieldStyle(.plain).font(.system(size: 26, weight: .bold, design: .rounded)).monospacedDigit()
+                .focused($typing).onSubmit(tidy)
+                .padding(.horizontal, 12).padding(.vertical, 7)
+                .background(Theme.field, in: .rect(cornerRadius: 10, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(typing ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Theme.edge), lineWidth: typing ? 2 : 1) }
+                .accessibilityLabel(title).accessibilityHint("Type a size, such as 2.5 MB")
+            HStack(spacing: 6) {
+                ForEach(picks, id: \.self) { pick in
+                    let on = bytes == pick
+                    Button { bytes = pick; words = SizeWords.say(pick); typing = false } label: {
+                        Text(SizeWords.say(pick)).font(.system(size: 12, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+                            .foregroundStyle(on ? AnyShapeStyle(.white) : AnyShapeStyle(.primary)).frame(maxWidth: .infinity).frame(height: 28)
+                            .background(on ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Theme.well), in: .rect(cornerRadius: 8, style: .continuous)).contentShape(.rect)
+                    }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            Text(note).font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit().fixedSize(horizontal: false, vertical: true).contentTransition(.opacity)
+        }
+        .onAppear { if let bytes { words = SizeWords.say(bytes) } }
+        .onChange(of: words) { _, now in let read = SizeWords.bytes(now); if read != bytes { bytes = read } }
+        .onChange(of: bytes) { _, now in if let now, SizeWords.bytes(words) != now { words = SizeWords.say(now) } }
+        .onChange(of: typing) { _, now in if !now { tidy() } }
+    }
+    /// "2.5mb" becomes "2.5 MB" once they've finished with it.
+    private func tidy() { if let bytes { words = SizeWords.say(bytes) } }
+    private var note: String {
+        guard let bytes else { return words.isEmpty ? "Type a size, or pick one." : "Type a size like 2.5 MB or 800 KB." }
+        guard let original, original > 0 else { return "It lands just under this." }
+        if bytes >= original { return "It’s already smaller, at \(SizeWords.say(original))." }
+        return "From \(SizeWords.say(original)), about \(max(1, Int((1 - Double(bytes) / Double(original)) * 100)))% smaller."
+    }
+}
