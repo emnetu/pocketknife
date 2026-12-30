@@ -1,6 +1,6 @@
 # Pocketknife
 
-91 everyday tools for your Mac, in one free app. Convert a video, merge PDFs, cut out a background or clear out old files, from the menu bar or a right-click in Finder. The tools work on your Mac, and your files stay there.
+92 everyday tools for your Mac, in one free app. Convert a video, merge PDFs, cut out a background or clear out old files, from the menu bar or a right-click in Finder. The tools work on your Mac, and your files stay there.
 
 Built with Swift and Blood. Open source, no account, no analytics, no paid tier.
 
@@ -34,7 +34,7 @@ The files in these pictures are made up.
 | Images | Beautify Screenshot, Blur Faces, Color Picker, Compress Images, Convert Images, Mark Up, Remove Background, Remove Metadata, Resize Images, Rotate Images, Screenshot, Upscale Image, Watermark |
 | Docs | Add Password, Compress PDF, Convert Documents, Crop PDF, Extract Text, Fill & Sign, Images to PDF, Make PDF Searchable, Merge PDFs, Organize PDF, PDF to Images, PDF to Word, PowerPoint & Excel to PDF, Redact, Remove Password, Scan Document, Split PDF, Web Page to PDF, Word to PDF |
 | Text and speech | Ask a Document, Capture Text, Case Converter, Summarize, Text to Speech, Transcribe, Translate, Word Counter |
-| Files | Archive Old Projects, Ask, Batch Rename, Find Duplicates, Free Up Space, Organize Downloads, Organize My Mac, QR Code, Screenshot Sweep, Storage Explorer, Unzip, Zip |
+| Files | Archive Old Projects, Ask, Batch Rename, Find Duplicates, Free Up Space, Organize Downloads, Organize My Mac, QR Code, Rules, Screenshot Sweep, Storage Explorer, Unzip, Zip |
 | Mac | Battery Health, Clean Keyboard, Clipboard History, Dead Pixel Test, Disk Speed Test, Display Control, Eject All Disks, Fix “App Is Damaged”, Hidden Settings, Keep Awake, Login Items, Mouse Fixes, Network Speed Test, Presentation Mode, Reset Permissions, Uninstall App, What’s Slowing My Mac, Wi-Fi Password & QR |
 | Developer | One panel with 14 tabs: Base64, CSV and JSON, Clean Links, Coordinate Picker, Diff Checker, Hash Generator, JSON Formatter, JWT Decoder, Lorem Ipsum, Password Generator, Regex Tester, Timestamp Converter, UUID Generator, Unicode Inspector |
 

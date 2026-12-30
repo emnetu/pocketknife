@@ -65,11 +65,12 @@ struct AISettings: View {
                 fact("sparkles", "Free Up Space", "The names, folders, sizes and dates of up to 200 files.")
                 fact("tortoise", "What’s Slowing My Mac", "When you press the button: the names, commands, project names and load of programs. Passwords and keys are taken out first.")
                 fact("list.bullet.indent", "Organize My Mac", "The names, folders, sizes, dates and kinds of up to 260 folders and files, and what you ask about them.")
+                fact("gearshape.arrow.triangle.2.circlepath", "Rules", "The sentence you type and the names of your folders. For rules that judge, also the names, sizes, dates and kinds of new files, by themselves as they arrive.")
                 fact("doc.text", "Summarize and Ask a Document", "Nothing, unless you turn it on for a document. Then the text in it.")
                 fact("lock", "Everything else", "Nothing. No other tool sends anything to a provider.")
             }
         }
-        .formStyle(.grouped).frame(width: 520, height: 672)
+        .formStyle(.grouped).frame(width: 520, height: 730)
         .task { if ai.stand == nil { await ai.refresh() } }
     }
 

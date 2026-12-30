@@ -76,6 +76,13 @@ final class FloatingPanel: NSPanel {
         model.checkFinder()
         MacModel.shared.resume()
         SlowModel.shared.start()
+        RuleNotice.shared.anchor = { [weak self] in
+            guard let button = self?.status?.button, let bar = button.window, let screen = bar.screen else { return nil }
+            return (bar.convertToScreen(button.convert(button.bounds, to: nil)), screen)
+        }
+        RuleNotice.shared.isCovered = { [weak self] in self?.panel?.isVisible ?? false }
+        RulesModel.shared.tell = { RuleNotice.shared.show($0) }
+        RulesModel.shared.start()
         HotKey.shared.action = { [weak self] in self?.togglePanel() }
         HotKey.shared.register(Shortcut(rawValue: model.shortcut) ?? .none)
         model.showTool = { [weak self] in self?.showWindow($0) }
@@ -146,6 +153,7 @@ final class FloatingPanel: NSPanel {
 
     func showPanel() {
         guard let panel, let button = status?.button, let bar = button.window else { return }
+        RuleNotice.shared.hide()
         panel.layoutIfNeeded()
         let anchor = bar.convertToScreen(button.convert(button.bounds, to: nil))
         let screen = (bar.screen ?? NSScreen.main)?.visibleFrame ?? .zero

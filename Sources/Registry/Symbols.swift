@@ -21,7 +21,7 @@ extension Tool {
         "storage-explorer": "internaldrive", "find-duplicates": "square.on.square", "free-up-space": "trash", "archive-projects": "archivebox", "ask": "sparkle.magnifyingglass",
         "screenshot": "camera.viewfinder", "color-picker": "eyedropper", "capture-text": "text.magnifyingglass", "record-audio": "mic.fill", "download-video": "arrow.down.to.line",
         "media-info": "info.circle", "web-to-pdf": "globe", "coordinate-picker": "scope",
-        "batch-rename": "character.cursor.ibeam", "organize-downloads": "tray.and.arrow.down", "organize-mac": "list.bullet.indent",
+        "batch-rename": "character.cursor.ibeam", "organize-downloads": "tray.and.arrow.down", "organize-mac": "list.bullet.indent", "rules": "gearshape.arrow.triangle.2.circlepath",
         "zip": "doc.zipper", "unzip": "shippingbox", "qr-code": "qrcode",
         // Text
         "transcribe": "text.bubble", "summarize": "list.bullet.rectangle", "ask-document": "questionmark.bubble", "translate": "character.bubble", "text-to-speech": "speaker.wave.2.fill",
