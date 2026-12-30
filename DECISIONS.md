@@ -110,3 +110,21 @@ Rejected Sign in with ChatGPT for open-source apps for now: it hands the app an 
 
 ## Copilot runs through the Copilot CLI in the app's own folder
 Rejected the SDK helper: it would add a Node, Go or .NET runtime for one prompt and one reply. The app gives the CLI its own `COPILOT_HOME`, because with the default one it loads every MCP server the user has set up.
+
+## Editors send one hidden setting, and share one screen
+Trim, Mark Up, Redact, Organize PDF and Fill & Sign put everything a person did into one setting that the engine reads. The AI never sees or fills it. This merges nine jobs into six tools with one frame around them. Rejected a separate engine path for each, which would have needed its own naming, Undo and safety checks.
+
+## A redacted PDF is redrawn whole
+A covered page becomes a picture with its remaining words read back in. Every other page is redrawn too, because links, notes, outlines and file details can hold the same words. The cost: links and form fields in the copy stop working. Rejected removing only the covered words, which leaves too many places to miss one.
+
+## The model on this Mac fills in forms and never writes freely
+Summarize and Ask a Document use Apple's model, so nothing leaves the Mac. With free writing, one sentence hidden in a file took over the whole reply. Filling in a fixed form stopped all three tricks tried, and an answer has to name a passage it was really given. A provider can be picked instead, each time, with a line saying what is sent.
+
+## Transcribing never leaves the Mac either
+It uses Apple's newer speech model from macOS 26 and the on-device recogniser before that. Rejected bundling Whisper: another large download for something macOS already has. If a language can't be done on the Mac, it says so and stops.
+
+## Renaming and tidying share one careful mover
+Files move in one step that refuses a taken name, swaps go through a spare name, and each file is checked to be the one that was shown. These two tools do change the names of originals, because that's the job. Contents never change, and Undo puts everything back.
+
+## Download Video doesn't come with yt-dlp
+Direct links to a video file work by themselves. For pages, the app uses yt-dlp if the person has installed it, with their own settings for it switched off. Rejected bundling it: it needs updating every few weeks, and it would put a site's rules on this app. The screen says to save only what you have permission to keep.

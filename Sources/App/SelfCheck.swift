@@ -117,8 +117,10 @@ import Registry
         do {
             try FileManager.default.createDirectory(at: box, withIntermediateDirectories: true)
             func ffmpeg(_ name: String, _ arguments: [String]) async throws { let url = box.appendingPathComponent(name); files[url.pathExtension] = url; try await Helper.run(Helper.url("ffmpeg"), ["-nostdin", "-v", "error"] + arguments + [url.path]) }
-            try await ffmpeg("Clip.mov", ["-f", "lavfi", "-i", "testsrc2=s=1280x720:d=1:r=30,noise=alls=10:allf=t", "-f", "lavfi", "-i", "sine=d=1", "-c:v", "mpeg4", "-q:v", "2", "-c:a", "aac"])
-            try await ffmpeg("Song.wav", ["-f", "lavfi", "-i", "sine=d=1"])
+            // Real words, so Transcribe has something to hear. Written to a file, never played.
+            let speech = try await Speak.save("The harbour opens at nine.", voice: Speak.voices("en-US").first?.id, speed: 1, format: .m4a, name: "Speech", in: root)
+            try await ffmpeg("Clip.mov", ["-f", "lavfi", "-i", "testsrc2=s=1280x720:d=2:r=30,noise=alls=10:allf=t", "-i", speech.path, "-shortest", "-c:v", "mpeg4", "-q:v", "2", "-c:a", "aac"])
+            try await ffmpeg("Song.wav", ["-i", speech.path])
             func save(_ name: String, _ data: Data) throws { let url = box.appendingPathComponent(name); files[url.pathExtension] = url; try data.write(to: url) }
             let mug = NSImage(size: .init(width: 900, height: 900), flipped: false) { r in
                 NSGradient(starting: .init(white: 0.92, alpha: 1), ending: .init(white: 0.78, alpha: 1))!.draw(in: r, angle: 90)
@@ -130,6 +132,7 @@ import Registry
             let bits = NSBitmapImageRep(data: mug.tiffRepresentation!)!
             try save("Mug.jpg", bits.representation(using: .jpeg, properties: [.compressionFactor: 1])!); try save("Mug.png", bits.representation(using: .png, properties: [:])!)
             try save("Notes.md", Data("# Notes\n\n- One\n- **Two**\n\n| A | B |\n| - | - |\n| 1 | 2 |\n".utf8))
+            try save("Prices.csv", Data("Item,Price\nRope,12\nSail,340\n".utf8))
             try save("Clip.srt", Data("1\n00:00:00,100 --> 00:00:00,900\nHello\n".utf8))
             // Two pages with wide margins, so there's something to split and to crop.
             let make = [model.run(Tools.find("convert-documents")!, [files["md"]!], ["format": .text("docx")], to: .folder(box)), model.run(Tools.find("images-to-pdf")!, [files["png"]!, files["jpg"]!], ["page": .text("a4")], to: .folder(box)), model.run(Tools.find("zip")!, [files["md"]!, files["srt"]!], to: .folder(box))].compactMap { $0 }
@@ -154,7 +157,7 @@ import Registry
                 check(!jobs.isEmpty && jobs.allSatisfy { $0.state == .done && $0.outputs.allSatisfy { exists($0.url) && $0.url.deletingLastPathComponent().path == urls[0].deletingLastPathComponent().path } }, "Finder, \(label), \(item.title): \(jobs.map(\.detail).joined(separator: "; "))")
             }
         }
-        for ext in ["mov", "wav", "jpg", "png", "md", "docx", "pdf", "zip"] { await finder([files[ext]!], files[ext]!.lastPathComponent) }
+        for ext in ["mov", "wav", "jpg", "png", "md", "docx", "pdf", "zip", "csv"] { await finder([files[ext]!], files[ext]!.lastPathComponent) }
         await finder([files["jpg"]!, files["png"]!, files["pdf"]!], "a mixed selection")
         await finder([files["mov"]!, files["srt"]!], "a video and its subtitles")
         await finder([files["mov"]!, files["wav"]!], "a video and a song")
