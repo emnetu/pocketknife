@@ -8,6 +8,8 @@ public actor RuleRunner {
         /// Where the rules and their log of moves are kept.
         public var place: URL
         public var home: URL, limits: Limits
+        /// How long the copy that waits lets pass before it looks again.
+        public var retry: Double = 5
         /// Only tests and checks change these two.
         public var trash: (@Sendable (URL) throws -> URL)?
         public var inUse: @Sendable () -> OpenFiles
@@ -41,6 +43,8 @@ public actor RuleRunner {
     private var book = RuleBook(), pending: [String: Pending] = [:], trouble: String?
     private var onChange: (@Sendable (State) -> Void)?, onNews: (@Sendable (News) -> Void)?
     private var watch: FolderWatch?, loop: Task<Void, Never>?, nap: Task<Void, Never>?, asking: [UUID: (tries: Int, until: Date)] = [:], again = false, isStepping = false, isOpen = false, lock: Int32 = -1
+    /// Waiting means another copy may be running the rules, so this one changes nothing. Busy counts what's being done to files right now.
+    private var isWaiting = false, isStopped = false, busy = 0, retry: Task<Void, Never>?
 
     public init(_ setup: Setup = Setup()) {
         self.setup = setup; file = setup.place.appendingPathComponent("rules.json")
@@ -58,26 +62,43 @@ public actor RuleRunner {
         for (i, record) in MoveRecord.all(tool: RuleHands.tool, in: hands.logs).enumerated() where i >= 200 || record.date < .now - 30 * 86_400 { record.forget() }
     }
     /// Reads the rules and starts watching. What arrived while the app was closed is caught up on.
-    /// Two copies of the app never run the same rules at once. The second waits until the first has quit.
+    /// Two copies of the app never run the same rules at once. The second waits until the first has quit, and touches nothing until then.
     public func start() {
-        guard watch == nil else { return }
-        guard takeLock() else {
-            open(); trouble = "Another copy of Pocketknife is open and runs your rules. This one takes over when it quits."; tell()
-            Task { [weak self] in try? await Task.sleep(for: .seconds(5)); await self?.takeOver() }
+        isStopped = false
+        guard watch == nil, retry == nil else { return }
+        if let why = takeLock() {
+            open(); isWaiting = true; trouble = why; tell()
+            retry = Task { [weak self, setup] in try? await Task.sleep(for: .seconds(setup.retry)); if !Task.isCancelled { await self?.takeOver() } }
             return
         }
-        open(); tell()
+        isWaiting = false; open(); tell()
         guard trouble == nil else { return }
         watch = FolderWatch { [weak self] in Task { await self?.wake() } }
         rewatch(); wake()
     }
-    public func stop() { watch?.stop(); watch = nil; loop?.cancel(); nap?.cancel(); loop = nil; if lock >= 0 { close(lock); lock = -1 } }
-    private func takeOver() { guard watch == nil else { return }; isOpen = false; trouble = nil; book = RuleBook(); start() }
-    private func takeLock() -> Bool {
-        guard lock < 0 else { return true }
+    /// Nothing new is begun. The lock goes once what's being done is done.
+    public func stop() { isStopped = true; quiet(); if busy == 0 { letGo() } }
+    private func quiet() { watch?.stop(); watch = nil; loop?.cancel(); nap?.cancel(); loop = nil; retry?.cancel(); retry = nil }
+    private func letGo() { if lock >= 0 { close(lock); lock = -1 } }
+    private func begin() { busy += 1 }
+    private func end() { busy -= 1; if busy == 0, isStopped { letGo() } }
+    /// Reads everything again, since another copy may have changed it.
+    private func takeOver() { retry = nil; guard watch == nil, !isStopped else { return }; isOpen = false; trouble = nil; book = RuleBook(); pending = [:]; start() }
+    /// Nil when the lock is this copy's, or why it isn't.
+    private func takeLock() -> String? {
+        guard lock < 0 else { return nil }
         try? FileManager.default.createDirectory(at: setup.place, withIntermediateDirectories: true)
-        lock = Darwin.open(setup.place.appendingPathComponent("running").path, O_CREAT | O_RDWR | O_EXLOCK | O_NONBLOCK | O_CLOEXEC, 0o600)
-        return lock >= 0
+        lock = Darwin.open(lockFile, O_CREAT | O_RDWR | O_EXLOCK | O_NONBLOCK | O_CLOEXEC, 0o600)
+        let error = errno
+        if lock >= 0 { return nil }
+        return error == EWOULDBLOCK ? "Another copy of Pocketknife is open and runs your rules. This one takes over when it quits." : "Your rules couldn’t start: \(String(cString: strerror(error))). Pocketknife keeps trying."
+    }
+    private var lockFile: String { setup.place.appendingPathComponent("running").path }
+    /// A lock on a file that's been deleted keeps nobody out, because the next copy makes a new one.
+    private var ownsLock: Bool {
+        guard lock >= 0 else { return !isWaiting }
+        var mine = stat(), there = stat()
+        return fstat(lock, &mine) == 0 && stat(lockFile, &there) == 0 && mine.st_ino == there.st_ino && mine.st_dev == there.st_dev
     }
 
     private var active: [Rule] { trouble == nil ? book.rules.filter { !$0.isPaused } : [] }
@@ -93,10 +114,10 @@ public actor RuleRunner {
                 guard let wait else { break }
                 let rest = Task { _ = try? await Task.sleep(for: .seconds(wait)) }; nap = rest; await rest.value
             }
-            loop = nil
+            if !Task.isCancelled { loop = nil }
         }
     }
-    private func save() { guard trouble == nil else { return }; try? book.write(file); tell() }
+    private func save() { guard trouble == nil, ownsLock else { return }; try? book.write(file); tell() }
     private func tell() { onChange?(state) }
     public var state: State {
         var state = State(); state.rules = book.rules; state.questions = book.questions; state.trouble = trouble
@@ -149,8 +170,9 @@ public actor RuleRunner {
     }
     /// Does to what's already there exactly what the preview showed. Anything that changed since is left.
     public func carry(out rows: [Rehearsed.Row], for id: UUID) async { await perform(rows, for: id); save() }
-    public func pause(_ id: UUID) { change(id) { $0.isPaused = true; $0.trouble = nil }; book.stuck[id] = nil; save(); rewatch() }
+    public func pause(_ id: UUID) { guard !isWaiting else { tell(); return }; change(id) { $0.isPaused = true; $0.trouble = nil }; book.stuck[id] = nil; save(); rewatch() }
     public func resume(_ id: UUID) {
+        guard !isWaiting else { tell(); return }
         guard let rule = book.rules.first(where: { $0.id == id }), rule.isPaused else { return }
         let watched = Set(active.flatMap(\.folders).map(\.path))
         // Paused by hand, what came in meanwhile is left alone. Paused by itself, it catches up.
@@ -160,7 +182,7 @@ public actor RuleRunner {
         save(); rewatch(); wake()
     }
     /// Takes the rule away. What it did stays done, and can still be undone from the list.
-    public func remove(_ id: UUID) { book.rules.removeAll { $0.id == id }; book.questions.removeAll { $0.rule == id }; book.stuck[id] = nil; save(); rewatch() }
+    public func remove(_ id: UUID) { guard !isWaiting else { tell(); return }; book.rules.removeAll { $0.id == id }; book.questions.removeAll { $0.rule == id }; book.stuck[id] = nil; save(); rewatch() }
     private func change(_ id: UUID, _ edit: (inout Rule) -> Void) { if let i = book.rules.firstIndex(where: { $0.id == id }) { edit(&book.rules[i]) } }
 
     // MARK: What it did
@@ -169,6 +191,8 @@ public actor RuleRunner {
     /// Puts everything back, and leaves it alone from then on.
     public func undo(_ deeds: [RuleDeed]) -> MoveRecord.Undone {
         var all = MoveRecord.Undone()
+        // The copy that runs the rules wouldn't know, and could do it all again.
+        if isWaiting { all.left = deeds.map { .init(path: $0.record.whereabouts.first?.path ?? $0.name, why: trouble ?? "") }; return all }
         // What another rule did with the result since goes back too, or the first step couldn't be exact.
         var deeds = deeds, places = Set(deeds.flatMap { $0.record.whereabouts.map(\.path) })
         for later in self.deeds(200).reversed() where !later.isUndone && !deeds.contains(where: { $0.id == later.id }) {
@@ -187,6 +211,7 @@ public actor RuleRunner {
 
     /// The answer to a question. Nil leaves it where it is.
     public func answer(_ id: UUID, _ folder: URL?) async throws {
+        if isWaiting { throw Problem(trouble ?? "") }
         guard let asked = book.questions.first(where: { $0.id == id }) else { return }
         book.questions.removeAll { $0.id == id }; defer { save() }
         guard let item = Arrival(asked.url), item.mark == asked.mark else { throw Problem("“\(asked.name)” isn’t where it was, so nothing was moved.") }
@@ -241,6 +266,8 @@ public actor RuleRunner {
     private func map() async throws -> FolderMap { try await FolderMap.read(setup.home, home: setup.home, limits: setup.limits, weighing: false) }
 
     private func perform(_ rows: [Rehearsed.Row], for id: UUID) async {
+        guard !isWaiting else { return }
+        begin(); defer { end() }
         var done: [RuleDeed] = []
         for row in rows {
             guard let rule = book.rules.first(where: { $0.id == id }), !rule.isPaused else { break }
@@ -273,7 +300,10 @@ public actor RuleRunner {
     /// Looks once and does what can be done. Returns how long to wait before the next look, or nil when there's nothing to wait for.
     @discardableResult func step(now: Date = .now) async -> Double? {
         guard !isStepping else { again = true; return nil }
-        isStepping = true; defer { isStepping = false }
+        guard !isWaiting else { return nil }
+        // Someone deleted the lock. Taking a new one works only if no other copy has.
+        if !ownsLock { quiet(); letGo(); takeOver(); return nil }
+        isStepping = true; begin(); defer { isStepping = false; end() }
         let folders = Set(active.flatMap(\.folders)).sorted { $0.path < $1.path }, before = state, kept = book
         book.questions.removeAll { Arrival.mark(of: $0.url) != $0.mark }
         for folder in folders { look(folder, now) }
@@ -300,7 +330,7 @@ public actor RuleRunner {
             next.notBefore = now + min(120, quiet * Double(1 + next.looks / 4)); pending[path] = next
         }
         await deal(with: ready.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }, now)
-        if state != before { save() } else if book != kept { try? book.write(file) }
+        if state != before { save() } else if book != kept, trouble == nil, ownsLock { try? book.write(file) }
         return pending.values.map(\.notBefore).min().map { max(0.2, $0.timeIntervalSince(.now)) }
     }
 
@@ -353,6 +383,8 @@ public actor RuleRunner {
 
     /// Does one thing for one rule, and keeps count of how it went.
     private func act(_ rule: Rule, _ item: Arrival, _ work: @Sendable () async throws -> MoveRecord) async -> [RuleDeed] {
+        // Whoever runs the rules next finds it as new as it was.
+        guard !isStopped, ownsLock else { forget(item.url); pending[item.url.path] = nil; return [] }
         do {
             let record = try await work()
             after(record, item, by: rule.id); settle(item); passOn(record.moves.last?.to ?? item.url, item)

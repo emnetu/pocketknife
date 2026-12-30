@@ -19,7 +19,7 @@ public final class MoveLog: @unchecked Sendable {
 
     /// One line of the log. Every field after `kind` is only there when that kind needs it, so new kinds can be added.
     struct Line: Codable, Equatable, Sendable {
-        enum Kind: String, Codable { case began, made, moved, emptied, trashed, dated, ended, undone, added, replaced }
+        enum Kind: String, Codable { case began, made, moved, emptied, trashed, dated, ended, undone, added, replaced, refused }
         var kind: Kind
         var id: UUID?, tool: String?, title: String?, date: Date?
         /// Where it was, and where it went.
@@ -63,6 +63,8 @@ public final class MoveLog: @unchecked Sendable {
         catch { throw Refused("The list of moves couldn’t be saved, so this wasn’t moved.") }
         lines.append(line)
     }
+    /// The last move was written down and then didn't happen. Taking it back could undo someone else's, if they moved the same file to the same place.
+    private func refused() { try? write(Line(kind: .refused)); lines = MoveRecord.happened(lines) }
     /// Remembers when a folder last changed, before something goes in or out of it.
     private func date(_ folder: URL) throws {
         var info = stat()
@@ -89,7 +91,8 @@ public final class MoveLog: @unchecked Sendable {
         guard !to.path.hasPrefix(from.path + "/") else { throw Refused("A folder can’t go inside itself.") }
         try date(from.deletingLastPathComponent()); try date(to.deletingLastPathComponent())
         try write(Line(kind: .moved, from: from.path, to: to.path, inode: info.st_ino, device: info.st_dev))
-        switch Mover.rename(from, to) {
+        let error = Mover.rename(from, to); if error != 0 { refused() }
+        switch error {
         case 0: break
         case EEXIST: throw Refused("That name is taken.")
         case EACCES, EPERM: throw Refused("macOS didn’t allow it.")
@@ -177,7 +180,14 @@ public struct MoveRecord: Identifiable, Sendable {
 
     init?(file: URL, lines: [MoveLog.Line]) {
         guard let first = lines.first, first.kind == .began, let id = first.id, let tool = first.tool, let title = first.title, let date = first.date else { return nil }
+        let lines = Self.happened(lines)
         self.id = id; self.tool = tool; self.title = title; self.date = date; self.file = file; self.lines = lines
+    }
+    /// Leaves out each move that macOS refused, with the note that says so.
+    static func happened(_ lines: [MoveLog.Line]) -> [MoveLog.Line] {
+        var kept: [MoveLog.Line] = []
+        for line in lines { if line.kind == .refused { if kept.last?.kind == .moved { kept.removeLast() } } else { kept.append(line) } }
+        return kept
     }
     init?(file: URL) {
         guard let text = try? String(contentsOf: file, encoding: .utf8) else { return nil }
@@ -274,7 +284,7 @@ public struct MoveRecord: Identifiable, Sendable {
                 guard lstat(from, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { continue }
                 let times = [timespec(tv_sec: info.st_atimespec.tv_sec, tv_nsec: info.st_atimespec.tv_nsec), timespec(tv_sec: s, tv_nsec: n)]
                 utimensat(AT_FDCWD, from, times, AT_SYMLINK_NOFOLLOW)
-            case .began, .trashed, .ended, .undone: break
+            case .refused, .began, .trashed, .ended, .undone: break
             }
         }
         if let handle = try? FileHandle(forWritingTo: file), let line = try? JSONEncoder().encode(MoveLog.Line(kind: .undone, date: .now, left: result.left.count)) {
