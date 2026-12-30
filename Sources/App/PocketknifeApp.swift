@@ -1,0 +1,204 @@
+import AppKit
+import Core
+import Registry
+import SwiftUI
+
+@main struct PocketknifeApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    var body: some Scene {
+        Settings { SettingsView().environmentObject(AppModel.shared) }
+    }
+}
+
+/// Takes the keyboard without bringing the whole app forward.
+final class FloatingPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override func cancelOperation(_ sender: Any?) { orderOut(nil) }
+}
+
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    private let model = AppModel.shared
+    private var status: NSStatusItem?
+    private var panel: FloatingPanel?
+    private var window: NSWindow?
+
+    /// Debug builds print how long after the process started each launch step was reached.
+    static func mark(_ step: String) {
+        #if DEBUG
+        guard ProcessInfo.processInfo.environment["PK_TIMING"] != nil else { return }
+        var info = kinfo_proc(), size = MemoryLayout<kinfo_proc>.stride, name = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        sysctl(&name, 4, &info, &size, nil, 0)
+        let start = info.kp_proc.p_starttime
+        fputs(String(format: "%.2fs %@\n", Date().timeIntervalSince1970 - Double(start.tv_sec) - Double(start.tv_usec) / 1e6, step), stderr)
+        #endif
+    }
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        Self.mark("will finish launching")
+        NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(opened(_:reply:)), forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL))
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        if let i = CommandLine.arguments.firstIndex(of: "--snapshots"), CommandLine.arguments.count > i + 1 {
+            Snapshots.run(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
+            exit(0)
+        }
+        Self.mark("launched")
+        NSApp.servicesProvider = self
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        item.button?.image = Self.menuIcon
+        item.button?.toolTip = AppInfo.name
+        item.button?.setAccessibilityLabel(AppInfo.name)
+        item.button?.target = self
+        item.button?.action = #selector(togglePanel)
+        status = item
+        preparePanel()
+        Self.mark("panel ready")
+        model.checkFinder()
+        HotKey.shared.action = { [weak self] in self?.togglePanel() }
+        HotKey.shared.register(Shortcut(rawValue: model.shortcut) ?? .none)
+        model.queue.onFinish = { [weak self] job in self?.finished(job) }
+        #if DEBUG
+        // Runs a Finder request without Finder: --perform ACTION FILE...
+        if let i = CommandLine.arguments.firstIndex(of: "--perform"), CommandLine.arguments.count > i + 2 {
+            receive(CommandLine.arguments[i + 1], Array(CommandLine.arguments[(i + 2)...]))
+            return
+        }
+        #endif
+        if !model.welcomed { model.welcomed = true; showWindow(nil) }
+    }
+
+    func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool { showWindow(nil); return false }
+    func applicationDidBecomeActive(_ notification: Notification) { model.checkFinder() }
+
+    static var menuIcon: NSImage {
+        let image = NSImage(size: .init(width: 18, height: 18), flipped: true) { _ in
+            let shape = Cutout.of("knife")
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            context.scaleBy(x: 0.18, y: 0.18)
+            context.addPath(shape.cut.subtracting(shape.ridge).cgPath)
+            context.fillPath()
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+
+    // MARK: Panel
+
+    private func preparePanel() {
+        let view = PanelView(queue: model.queue) { [weak self] tool in self?.panel?.orderOut(nil); self?.showWindow(tool) }.environmentObject(model)
+        let host = NSHostingController(rootView: view)
+        host.sizingOptions = .preferredContentSize
+        let panel = FloatingPanel(contentViewController: host)
+        panel.styleMask = [.borderless, .nonactivatingPanel]
+        panel.level = .popUpMenu
+        panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = true
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.animationBehavior = .utilityWindow
+        panel.delegate = self
+        self.panel = panel
+    }
+
+    @objc func togglePanel() {
+        guard let panel else { return }
+        if panel.isVisible { panel.orderOut(nil) } else { showPanel() }
+    }
+
+    func showPanel() {
+        guard let panel, let button = status?.button, let bar = button.window else { return }
+        panel.layoutIfNeeded()
+        let anchor = bar.convertToScreen(button.convert(button.bounds, to: nil))
+        let screen = (bar.screen ?? NSScreen.main)?.visibleFrame ?? .zero
+        let x = min(max(anchor.midX - panel.frame.width / 2, screen.minX + 8), screen.maxX - panel.frame.width - 8)
+        panel.setFrameTopLeftPoint(.init(x: x, y: anchor.minY - 6))
+        panel.makeKeyAndOrderFront(nil)
+        NotificationCenter.default.post(name: .panelOpened, object: nil)
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        // Stay put while files are being dragged in; close on a click elsewhere.
+        if notification.object as? NSWindow === panel, NSEvent.pressedMouseButtons == 0 || !NSApp.isActive { panel?.orderOut(nil) }
+    }
+
+    // MARK: Window
+
+    func showWindow(_ tool: Tool?) {
+        model.openTool = tool
+        if window == nil {
+            let made = NSWindow(contentRect: .init(x: 0, y: 0, width: 900, height: 620), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+            made.titlebarAppearsTransparent = true; made.titleVisibility = .hidden; made.title = AppInfo.name
+            made.isReleasedWhenClosed = false; made.delegate = self
+            made.contentView = NSHostingView(rootView: WindowView().ignoresSafeArea().environmentObject(model))
+            made.center(); made.setFrameAutosaveName("Main")
+            window = made
+        }
+        NSApp.setActivationPolicy(.regular)
+        window?.makeKeyAndOrderFront(nil)
+        NSApp.activate()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        if notification.object as? NSWindow === window { NSApp.setActivationPolicy(.accessory) }
+    }
+
+    // MARK: Requests from Finder
+
+    @objc func opened(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
+        let sender = event.attributeDescriptor(forKeyword: AEKeyword(keySenderPIDAttr))?.int32Value ?? 0
+        guard FinderStatus.isOurExtension(sender),
+              let text = event.paramDescriptor(forKeyword: AEKeyword(keyDirectObject))?.stringValue,
+              let request = URL(string: text).flatMap(FinderRequest.init(url:)) else { return }
+        receive(request.action, request.paths)
+    }
+
+    private var fromFinder: Set<UUID> = []
+
+    private func receive(_ action: String, _ paths: [String]) {
+        let before = Set(model.queue.jobs.map(\.id))
+        model.perform(action, on: paths)
+        fromFinder.formUnion(Set(model.queue.jobs.map(\.id)).subtracting(before))
+        if action == "open" { showWindow(nil) } else if action == "ask" || model.notice != nil { showPanel() }
+        // Quick jobs just finish. Slower ones show themselves in the menu bar.
+        Task {
+            try? await Task.sleep(for: .seconds(1))
+            if model.queue.jobs.contains(where: { fromFinder.contains($0.id) && $0.isActive }) { status?.button?.contentTintColor = .controlAccentColor }
+        }
+    }
+
+    private func finished(_ job: Job) {
+        Self.mark("job finished: \(job.name)")
+        if !model.queue.jobs.contains(where: \.isActive) { status?.button?.contentTintColor = nil }
+        guard fromFinder.remove(job.id) != nil else { return }
+        if case .failed = job.state { showPanel(); return }
+        // Select everything from this batch once the last of it is done.
+        finishedFromFinder += job.outputs.map(\.url)
+        if fromFinder.isEmpty { NSWorkspace.shared.activateFileViewerSelecting(finishedFromFinder); finishedFromFinder = [] }
+    }
+    private var finishedFromFinder: [URL] = []
+
+    // MARK: Services, which reach the iCloud folders the Finder extension can't
+
+    @objc func convertService(_ board: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) { popUp(board) { $0.convert.flatMap { [($0.title, $0.items)] } } }
+    @objc func actionsService(_ board: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) { popUp(board) { [(nil, $0.actions)] } }
+
+    private var offered: [FileMenu.Item] = []
+    private func popUp(_ board: NSPasteboard, _ pick: (FileMenu) -> [(String?, [FileMenu.Item])]) {
+        let urls = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        let sections = pick(FileMenu(urls: urls))
+        offered = sections.flatMap(\.1)
+        let menu = NSMenu()
+        var tag = 0
+        for (title, items) in sections {
+            if let title { menu.addItem(.sectionHeader(title: title)) }
+            for item in items { let entry = NSMenuItem(title: item.title, action: #selector(choose(_:)), keyEquivalent: ""); entry.target = self; entry.tag = tag; tag += 1; menu.addItem(entry) }
+        }
+        if tag == 0 { menu.addItem(withTitle: "Nothing for this selection yet", action: nil, keyEquivalent: "") }
+        // Answer Finder first: it waits for this method to return.
+        DispatchQueue.main.async { menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil) }
+    }
+    @objc private func choose(_ sender: NSMenuItem) {
+        guard offered.indices.contains(sender.tag) else { return }
+        receive(offered[sender.tag].action, offered[sender.tag].paths)
+    }
+}

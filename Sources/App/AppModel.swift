@@ -1,0 +1,120 @@
+import AppKit
+import Core
+import FinderSync
+import Registry
+import ServiceManagement
+import SwiftUI
+
+@MainActor
+final class AppModel: ObservableObject {
+    static let shared = AppModel()
+
+    let queue = JobQueue()
+    /// Snapshots set this to judge the design with every planned tool. People only ever see finished ones.
+    var tools = Tools.ready
+
+    @Published var openTool: Tool?
+    @Published var attached: [URL] = []
+    @Published var attachedFromClipboard = false
+    @Published var category: ToolCategory?
+    @Published var notice: String?
+    /// Nil until macOS has answered.
+    @Published var finderEnabled: Bool?
+    private var checkingFinder = false
+
+    @AppStorage("resultsFolder") var resultsFolder = ""
+    @AppStorage("imageQuality") var imageQuality = 0.85
+    @AppStorage("welcomed") var welcomed = false
+    @AppStorage("shortcut") var shortcut = Shortcut.optionCommandK.rawValue
+
+    /// Where results from the window go: the folder people picked, or a new dated one in Downloads.
+    var windowDestination: Destination {
+        if !resultsFolder.isEmpty { return .folder(URL(fileURLWithPath: resultsFolder, isDirectory: true)) }
+        let day = Date().formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
+        return .folder(URL.downloadsDirectory.appendingPathComponent("\(AppInfo.name) \(day)", isDirectory: true))
+    }
+
+    /// macOS can take seconds to answer this, so it never runs on the main thread, and never twice at once.
+    func checkFinder() {
+        guard !checkingFinder else { return }
+        checkingFinder = true
+        Task {
+            let answer = await Task.detached { FIFinderSyncController.isExtensionEnabled }.value
+            if finderEnabled != answer { finderEnabled = answer }
+            checkingFinder = false
+        }
+    }
+
+    @discardableResult
+    func run(_ tool: Tool, _ files: [URL], _ settings: SettingValues = [:], to destination: Destination) -> Job? {
+        do { return try queue.add(tool, inputs: files, settings: settings, destination: destination) }
+        catch { notice = error.localizedDescription; return nil }
+    }
+
+    /// Everything that starts from a selection comes through here: Finder, Services and the drop zone.
+    func perform(_ raw: String, on paths: [String], to destination: Destination = .besideOriginal) {
+        guard let action = FileAction(raw) else { notice = "That action isn't available in this version."; return }
+        let files = paths.map { URL(fileURLWithPath: $0) }.filter { FileManager.default.fileExists(atPath: $0.path) }
+        guard !files.isEmpty else { notice = "Those files can't be found any more."; return }
+        switch action {
+        case .convert(let format):
+            guard let tool = Tools.converter(for: FileKind(url: files[0])) else { return }
+            var settings: SettingValues = ["format": .text(format.rawValue)]
+            if tool.settings.contains(where: { $0.id == "quality" }) { settings["quality"] = .number(imageQuality) }
+            // One job for each file, so one bad file doesn't hold back the rest.
+            for file in files { run(tool, [file], settings, to: destination) }
+        case .tool(let id):
+            guard let tool = Tools.find(id) else { return }
+            run(tool, files, to: destination)
+        case .ask, .open:
+            attached = files
+            openTool = nil
+        }
+    }
+
+    func search(_ text: String) -> [Tool] {
+        let words = text.lowercased().split(separator: " ")
+        return tools.filter { tool in
+            let hay = "\(tool.name) \(tool.summary) \(tool.category.title)".lowercased()
+            return words.allSatisfy(hay.contains)
+        }
+    }
+
+    func attachClipboard() {
+        let board = NSPasteboard.general
+        if let files = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !files.isEmpty {
+            attached = files; attachedFromClipboard = false
+        } else if let data = board.data(forType: .png) ?? board.data(forType: .tiff).flatMap({ NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }) {
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("clipboard-\(UUID().uuidString)")
+            let file = folder.appendingPathComponent("Clipboard image.png")
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try data.write(to: file)
+                attached = [file]; attachedFromClipboard = true
+            } catch { notice = "The clipboard image couldn't be read." }
+        } else { notice = "There's no file or image on the clipboard." }
+    }
+
+    var launchAtLogin: Bool {
+        get { SMAppService.mainApp.status == .enabled }
+        set {
+            do { newValue ? try SMAppService.mainApp.register() : try SMAppService.mainApp.unregister() }
+            catch { notice = "macOS didn't allow that change. You can set it in System Settings, under Login Items." }
+            objectWillChange.send()
+        }
+    }
+}
+
+extension Job {
+    var name: String { inputs.count == 1 ? inputs[0].lastPathComponent : "\(inputs.count) files" }
+    var detail: String {
+        switch state {
+        case .waiting: "Waiting"
+        case .running: progress > 0 ? "\(tool.name), \(Int(progress * 100))%" : tool.name
+        case .done: outputs.count == 1 ? "Saved as \(outputs[0].url.lastPathComponent)" : "\(outputs.count) files saved"
+        case .failed(let why): why
+        case .cancelled: "Cancelled"
+        case .undone: "Undone. The new file is in the Trash."
+        }
+    }
+}

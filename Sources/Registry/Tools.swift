@@ -1,6 +1,6 @@
 import Foundation
 
-public enum Category: String, CaseIterable, Codable, Sendable {
+public enum ToolCategory: String, CaseIterable, Codable, Sendable {
     case video, audio, images, docs, files
     public var title: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
 }
@@ -12,7 +12,7 @@ public struct Tool: Identifiable, Sendable {
     public enum Engine: String, Sendable { case apple, ffmpeg, disk, ai, recorder }
 
     public let id: String, name: String, summary: String
-    public let category: Category
+    public let category: ToolCategory
     public let accepts: Set<FileKind>
     public let minimumFiles: Int
     public let engine: Engine
@@ -31,7 +31,7 @@ public struct Tool: Identifiable, Sendable {
 
     public struct BadSetting: Error, Equatable { public let id: String }
 
-    /// Fills in what's missing and refuses anything this tool doesn't offer.
+    /// Fills in what’s missing and refuses anything this tool doesn't offer.
     public func checked(_ values: SettingValues) throws -> SettingValues {
         var result = defaults
         for (id, value) in values {
@@ -60,7 +60,7 @@ public enum Tools {
         tool("convert-documents", "Convert Documents", "Word, text, Markdown and HTML", .docs, [.document], .apple, [.menuBar, .window], verb: "Convert"),
         tool("word-to-pdf", "Word to PDF", "Ready to send or print", .docs, [.document], .apple, [.menuBar, .window], verb: "Make PDF"),
         tool("extract-text", "Extract Text", "From photos, scans and PDFs", .docs, [.image, .pdf], .apple, everywhere, verb: "Extract text"),
-        tool("storage-explorer", "Storage Explorer", "See what's filling the disk", .files, [.folder], .disk, [.menuBar, .window], verb: "Scan"),
+        tool("storage-explorer", "Storage Explorer", "See what’s filling the disk", .files, [.folder], .disk, [.menuBar, .window], verb: "Scan"),
         tool("find-duplicates", "Find Duplicates", "Exact copies only", .files, [.folder], .disk, everywhere, verb: "Find duplicates"),
         tool("free-up-space", "Free Up Space", "Pick a target, review the list", .files, [], .ai, [.menuBar, .window], verb: "Find files"),
         tool("screenshot-sweep", "Screenshot Sweep", "Clear out old screenshots", .files, [], .ai, [.menuBar, .window], verb: "Find screenshots"),
@@ -89,7 +89,7 @@ public enum Tools {
         Setting("format", "Convert to", .choice(formats.map { .init($0.rawValue, $0.title) }), initial: .text(formats[0].rawValue))
     }
 
-    private static func tool(_ id: String, _ name: String, _ summary: String, _ category: Category, _ accepts: Set<FileKind>, _ engine: Tool.Engine,
+    private static func tool(_ id: String, _ name: String, _ summary: String, _ category: ToolCategory, _ accepts: Set<FileKind>, _ engine: Tool.Engine,
                              _ places: Set<Tool.Place>, _ settings: [Setting] = [], minimum: Int = 1, verb: String, _ status: Tool.Status = .building) -> Tool {
         Tool(id: id, name: name, summary: summary, category: category, accepts: accepts, minimumFiles: minimum, engine: engine,
              places: places, settings: settings, verb: verb, status: status)

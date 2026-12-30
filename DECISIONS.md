@@ -2,6 +2,15 @@
 
 Newest first. Each entry: what was chosen, what was rejected, and why.
 
+## Colour belongs to the tools, buttons stay neutral
+The main button is ink on foam in both themes. The mockup's amber button in dark mode was dropped: amber already means Docs.
+
+## Two items in Finder's menu, not seven
+"Convert to" and "Pocketknife" each open a submenu. Rejected listing every action at the top level, which would crowd out what else is in that menu.
+
+## The drop zone saves next to the original
+Files dropped on the menu bar panel come from somewhere, so results land beside them, like Finder. A clipboard picture has no folder, so it goes to the dated one in Downloads.
+
 ## Design direction: the fitted tray
 Every tool is a shape cut out of a foam tray, with its category's colour showing underneath. An empty cut-out is also the drop zone, so the look explains itself. Rejected "Handle" (steel tools on coloured knife handles: the tools go grey and hide behind the handle at menu size) and "Manual" (line drawings, serif headings, one red: elegant, but nothing separates video from PDFs once there are 102 tools). Five category colours carry the sorting; everything else stays neutral.
 Fixes to make while building it, seen in the mockups: cards must share one height, descriptions mustn't be cut off, and amber and orange need dark text on them. Boards are in `docs/design`.

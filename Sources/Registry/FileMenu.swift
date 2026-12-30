@@ -7,6 +7,7 @@ public struct FileMenu: Equatable, Sendable {
         public let action: String
         /// Only the files this item applies to, which in a mixed selection can be some of them.
         public let paths: [String]
+        public init(title: String, action: String, paths: [String]) { self.title = title; self.action = action; self.paths = paths }
     }
     public struct Section: Equatable, Sendable {
         /// Set only when a mixed selection needs telling apart, such as "2 images".
