@@ -9,9 +9,29 @@ Nothing here stops the build. Each item says what stays unproven until it's done
 - **Allow Full Disk Access** only when Free Up Space asks for it.
 - **Claude in a published app.** Anthropic's docs allow a product to run the unmodified Claude Code under its Commercial Terms. Accept those terms, or ask Anthropic, before publishing with the Claude card on.
 - **ChatGPT live test.** Works against recorded replies only. The Codex usage limit resets on 4 January 2027 at 3:23 PM. Sign-in is detected; no live reply has been seen.
-- **Xcode 26 or later**, for the macOS 26 SDK and Apple's on-device model.
 - **Apple Developer account**, to sign and notarize a download other people can open.
 - **Say when to push.** The GitHub repo is already public, with only the first commit. Everything since is local.
+
+## Phase 2
+
+Estimate at the start (29 December 2026, 6:20 PM): about three hours of working time for the engines, tool logic and tests. The new design is being made separately, and the README, screenshots and click-through wait for it.
+
+| Step | State |
+| --- | --- |
+| Finder and file tools: video edits, subtitles, sound, images, PDFs, zip | 24 built |
+| Text and developer tools | 16 built |
+| Mac tools: battery, keep awake, speeds, eject, uninstall and others | Next |
+| Window tools: trim, mark up, sign, redact, organize PDF, batch rename and others | To do |
+| More AI features, and Apple Intelligence on the Mac itself | To do |
+| New design joined up, each tool clicked through | Waits for the design |
+| README, contributing guide, release build | Waits for the design |
+
+What was checked for the 40 new tools:
+
+- Every engine has tests that open the result and measure it. Text tools are compared with known answers.
+- The 24 file tools were each run inside the app as a Finder request and from the window, and no original changed.
+- The 16 text tools were each opened in a window, filled in and read back.
+- Blur Faces was tested on drawn faces only, not on a photo of a person.
 
 ## Phase 1
 
@@ -40,7 +60,7 @@ Estimate at the start (29 December 2026): about two to three hours of working ti
 | Recording | Zoom, pointer, camera bubble, trim, MP4 and GIF from a made-up recording | Capturing a real screen, camera and sound |
 | FFmpeg | LGPL build, used by every video and audio tool | |
 
-## Tools: 20 of 20 built
+## Tools from Phase 1: 20 of 20 built
 
 "Finder request" means the app was given exactly what Finder's menu sends. The menu itself needs the extension turned on.
 
@@ -62,14 +82,15 @@ Estimate at the start (29 December 2026): about two to three hours of working ti
 
 ### How to run the checks
 
-- `Scripts/test.sh`: 82 tests, side by side. Three are skipped unless asked for, because they use a real subscription, sign-in or Spotlight index. Each has been run and passed for Claude and Copilot.
-- `PK_FIXTURE=$PWD/build/Check build/Pocketknife.app/Contents/MacOS/Pocketknife --self-check`: the AI tools and recorder, start to finish. Add `--tools` for every conversion.
+- `Scripts/test.sh`: 129 tests, side by side. Three are skipped unless asked for, because they use a real subscription, sign-in or Spotlight index. Each has been run and passed for Claude and Copilot.
+- `PK_FIXTURE=$PWD/build/Check build/Pocketknife.app/Contents/MacOS/Pocketknife --self-check`: the AI tools and recorder, start to finish. Add `--tools` for every conversion, or `--screens` for the tools with a screen of their own.
 - The same with `--click-through FOLDER`: the app clicks its own window and panel, and saves a picture of each step.
 
 All of them work on files they make themselves, in a folder that must not exist yet.
 
 ## Known problems
 
+- macOS 27 sometimes refuses to read text from a picture when several programs ask at once. The app tries again, up to four times.
 - The first launch after each rebuild can take over 8 seconds while macOS checks the new binary. Later launches were ready in 0.6 to 1.4 seconds.
 - macOS took 2.5 to 4.5 seconds to say whether the Finder extension is on. That check runs in the background.
 - Word to PDF uses macOS's own reading of the file. Headers, footers and automatic page numbers don't come through, and table columns can be narrower than in Word.
