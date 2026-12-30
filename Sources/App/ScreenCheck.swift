@@ -147,7 +147,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         let said = await sees(window, "won’t start at your next login"); check(said, "Login Items: says when it counts"); photo(window, "startup-items-off", pictures)
         await press(window, "Undo"); let back = await waitFor { state("Harbour Helper") == .on }; check(back, "Login Items: Undo turns it back on")
         await press(window, "macOS didn’t start 2 others"); let rest = await sees(window, "Pebble Agent"); check(rest, "Login Items: what macOS didn’t start is listed apart")
-        Fixtures.startup(unused: false); let calm = await sees(window, "Nothing here you clearly don’t need"); check(calm, "Login Items: with no clear case it says so")
+        Fixtures.startup(unused: false); let calm = await sees(window, "Nothing stands out to turn off"); check(calm, "Login Items: with no clear case it says so")
     }
     /// What's Slowing My Mac, with real programs that are all started here, seen as if three hours had gone by. It can't see or quit anything else.
     private static func slow(_ window: NSWindow, _ pictures: URL?) async {

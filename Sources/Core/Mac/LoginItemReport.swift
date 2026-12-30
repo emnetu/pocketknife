@@ -156,7 +156,7 @@ struct StartupFacts {
         guard item.startsAtLogin || item.every != nil, let appName else { return nil }
         // Nobody opens a helper by hand, so when that last happened says nothing about it.
         guard !(isUnseen && isItself) else { return nil }
-        if item.source == .openAtLogin, isOpen, hasWindows, let quietDays, quietDays >= Self.quiet { return "Opens at every login, but you haven’t looked at it on the last \(quietDays) days you used this Mac." }
+        if item.source == .openAtLogin, isOpen, hasWindows, let quietDays, quietDays >= Self.quiet { return "Opens at every login, but you haven’t looked at it on any of the \(quietDays) days \(AppInfo.name) has watched." }
         // An open app may be in use since the day it was opened, and what talks to other computers may be working.
         guard !isOpen, !programs.contains(where: \.reachesOut) else { return nil }
         let still = changed.map { now.timeIntervalSince($0) }

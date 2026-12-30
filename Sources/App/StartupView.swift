@@ -54,7 +54,7 @@ struct StartupView: View {
                 }
             }
             VStack(spacing: 6) {
-                Text("Changes count from your next login. Apps that macOS keeps to itself are only in System Settings.").font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Text("Changes count from your next login. Some apps are only listed in System Settings.").font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 Button("Open Login Items Settings") { settings() }.buttonStyle(.link).font(.system(size: 13))
             }.frame(maxWidth: .infinity)
         }
@@ -115,7 +115,7 @@ private struct StartupIcon: View {
 }
 
 extension StartupReport {
-    var headline: String { unused.isEmpty && kept.isEmpty ? "Nothing starts by itself" : unused.isEmpty ? "Nothing here you clearly don’t need" : unused.count == 1 ? "1 you don’t seem to use" : "\(unused.count) you don’t seem to use" }
+    var headline: String { unused.isEmpty && kept.isEmpty ? "Nothing starts by itself" : unused.isEmpty ? "Nothing stands out to turn off" : unused.count == 1 ? "1 you don’t seem to use" : "\(unused.count) you don’t seem to use" }
     /// How many start, and what the running ones use together.
     var detail: String {
         let on = unused + kept, running = on.filter(\.isRunning), memory = running.reduce(0) { $0 + ($1.memory ?? 0) }
