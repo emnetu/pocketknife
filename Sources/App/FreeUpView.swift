@@ -98,7 +98,7 @@ struct FreeUpView: View {
     @ViewBuilder private func chooser(_ review: Review) -> some View {
         if let name = free.asking { HStack(spacing: 8) { ProgressView().controlSize(.small); Text("\(name) is choosing").foregroundStyle(.secondary); Button("Stop") { free.stop() } } }
         else if let provider = ai.provider {
-            Button { free.choose(with: provider, from: review) } label: { Label("Let \(provider.name) Choose", systemImage: "sparkles") }.controlSize(.extraLarge)
+            Button { free.choose(with: provider, from: review) } label: { Label { Text("Let \(provider.name) Choose") } icon: { Spark(size: 13).accessibilityHidden(true) } }.controlSize(.extraLarge)
                 .help("Sends the names, folders, sizes and dates of up to 200 files to \(provider.name), and nothing inside them.")
         } else { AISettingsLink(title: "Let AI Choose…", primary: false, sparkle: true).controlSize(.extraLarge).help("Connect Claude, ChatGPT or Copilot first") }
     }

@@ -108,7 +108,7 @@ import SwiftUI
                 shoot(window, "\(name)-\(look)", folder); model.openTool = nil
             }
             if "also".hasPrefix(only) || only == "also" {
-                let free = CleanUp.shared.free, plan = FreeUpPlan(target: .max, picked: Fixtures.picked, others: Array(Fixtures.others.prefix(1)), by: nil), finder = URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app")
+                let free = CleanUp.shared.free, plan = FreeUpPlan(target: .max, picked: Array(Fixtures.picked.prefix(2)), others: [], by: nil), finder = URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app")
                 free.state = .ready(FreeUpModel.review(plan), FreeUpModel.note(plan))
                 AlsoUsing.shared.items = [.init(name: "Xcode", note: "Build files and simulators. Clear them in Xcode’s settings.", size: 21_400_000_000, button: "Open Xcode", app: URL(fileURLWithPath: "/Applications/Xcode.app"), open: finder), .init(name: "App caches", note: "Apps make these again by themselves, and macOS clears them when it needs room.", size: 3_200_000_000, button: "Show in Finder", app: nil, open: finder), .init(name: "Trash", note: "Still takes up room until you empty it.", size: nil, button: "Open Trash", app: nil, open: finder)]
                 await take("also", { model.openTool = Tools.find("free-up-space") }, wait: 1.5); model.openTool = nil; free.state = .idle; AlsoUsing.shared.items = []
@@ -204,7 +204,7 @@ static let picked = [("Downloads/Installer 4.2.dmg", 8_400.0, 240.0, "An install
             }
             measured = StorageModel(); measured?.scan(root)
         }
-        func asked(_ words: String, _ state: AskModel.State) -> AnyView { let m = AskModel(); m.asked = words; m.state = state; return AnyView(AskView(ask: m)) }
+        func asked(_ words: String, _ state: AskModel.State) -> AnyView { let m = AskModel(); m.asked = words; m.state = state; return AnyView(AskView(ask: m).paper(Theme.color(.files))) }
         let found = [("Downloads/Lease 2026.pdf", 2.1, 31.0), ("Documents/Home/Lease signed.pdf", 1.4, 40)].map { file($0.0, $0.1, $0.2) }.map { IndexedFile(path: $0.path, size: $0.size, added: $0.modified, modified: $0.modified, lastUsed: $0.opened) }
         let trash = URL.homeDirectory.appending(path: ".Trash"), finder = URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app")
         AlsoUsing.shared.items = [.init(name: "App caches", note: "Apps make these again by themselves, and macOS clears them when it needs room.", size: 14_200_000_000, button: "Show in Finder", app: finder, open: trash), .init(name: "Trash", note: "Still takes up room until you empty it.", size: nil, button: "Open Trash", app: nil, open: trash)]

@@ -239,7 +239,7 @@ struct AskView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         Text(ask.asked).font(.system(size: 22, weight: .bold)).lineLimit(3).textSelection(.enabled)
-                        AnswerView(ask: ask)
+                        AnswerView(ask: ask).controlSize(.large)
                     }.frame(maxWidth: 640).padding(28).frame(maxWidth: .infinity)
                 }
             }

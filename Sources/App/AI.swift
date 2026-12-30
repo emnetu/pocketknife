@@ -116,7 +116,7 @@ struct AISettingsLink: View {
     var sparkle = false
     @AppStorage("settingsPage") private var page = "general"
     var body: some View {
-        SettingsLink { if sparkle { Label(title, systemImage: "sparkles") } else { Text(title) } }.main(primary)
+        SettingsLink { if sparkle { Label { Text(title) } icon: { Spark(size: 13).accessibilityHidden(true) } } else { Text(title) } }.main(primary)
             .simultaneousGesture(TapGesture().onEnded { page = "ai"; NSApp.activate() })
     }
 }
