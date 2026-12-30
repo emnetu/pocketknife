@@ -37,7 +37,7 @@ import Testing
         func sort() -> [Running] {
             let mine = Set(pids.values); var seen = ProcessReader.read(); seen.processes = seen.processes.filter { mine.contains($0.pid) }; seen.others = []; watch.add(seen)
             var a = Surroundings(); a.watching = .now; a.now = .now + 3 * 3600; a.busy = watch.busy; a.worked = watch.worked; a.open = open
-            let guarded: [String] = []; a.project = { Project.around($0, guarded: guarded) }
+            let guarded: [String] = []; a.project = { NearbyProject.around($0, guarded: guarded) }
             return Sorting.sort(seen, parents: ProcessReader.parents(), a)
         }
         var quitter: Quitter { let mine = Set(pids.values); return Quitter(patience: 2, slowPatience: 2) { mine.contains($0) } }
@@ -97,9 +97,9 @@ import Testing
         let s = try Stage(), root = try s.project("shop"), deep = root.appendingPathComponent("node_modules/vite"), old = Date.now - 40 * 86_400
         try FileManager.default.createDirectory(at: deep, withIntermediateDirectories: true); try Data("a".utf8).write(to: deep.appendingPathComponent("index.js"))
         try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: root.appendingPathComponent("package.json").path)
-        let p = try #require(Project.around(deep.path, guarded: [])); #expect(p.name == "shop" || p.name == "vite"); #expect(abs(try #require(Project.around(root.path, guarded: [])?.changed).timeIntervalSince(old)) < 2, "packages don't count")
+        let p = try #require(NearbyProject.around(deep.path, guarded: [])); #expect(p.name == "shop" || p.name == "vite"); #expect(abs(try #require(NearbyProject.around(root.path, guarded: [])?.changed).timeIntervalSince(old)) < 2, "packages don't count")
         try FileManager.default.createDirectory(at: root.appendingPathComponent("src"), withIntermediateDirectories: true); try Data("a".utf8).write(to: root.appendingPathComponent("src/a.js"))
-        #expect(try #require(Project.around(root.path, guarded: [])?.changed).timeIntervalSinceNow > -60)
-        #expect(Project.around(root.path, guarded: [s.folder.path])?.changed == nil, "never looked into without asking"); #expect(Project.around(NSHomeDirectory()) == nil && Project.around("/") == nil)
+        #expect(try #require(NearbyProject.around(root.path, guarded: [])?.changed).timeIntervalSinceNow > -60)
+        #expect(NearbyProject.around(root.path, guarded: [s.folder.path])?.changed == nil, "never looked into without asking"); #expect(NearbyProject.around(NSHomeDirectory()) == nil && NearbyProject.around("/") == nil)
     }
 }

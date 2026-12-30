@@ -15,7 +15,7 @@ import Testing
         for f in all { a.busy[f.key] = busy.contains(f.pid); a.worked[f.key] = busy.contains(f.pid) ? now : f.key.started }
         // Every folder is a project of its own. "open" ones changed a minute ago.
         let now = now
-        a.project = { $0.hasPrefix("/w/") ? Project(root: $0, name: String($0.dropFirst(3)), changed: $0.contains("open") ? now - 60 : now - 90_000) : nil }
+        a.project = { $0.hasPrefix("/w/") ? NearbyProject(root: $0, name: String($0.dropFirst(3)), changed: $0.contains("open") ? now - 60 : now - 90_000) : nil }
         change(&a)
         let sorted = Sorting.sort(Snapshot(date: now, processes: all), parents: Dictionary(uniqueKeysWithValues: all.map { ($0.pid, $0.parent) }), a)
         return Dictionary(sorted.flatMap { one in one.members.map { ("\($0.pid)", one) } }, uniquingKeysWith: { a, _ in a })
@@ -50,7 +50,7 @@ import Testing
         #expect(group(program(10, "npm run dev", folder: "/w/shop")) { $0.open = ["/w"] } == .inUse, "an editor has the folder it's in")
         #expect(group(program(10, "npm run dev", folder: "/w/shop") { $0.ports = [3000]; $0.hasVisitors = true }) == .inUse, "a browser has it open")
         #expect(group(program(10, "npm run dev", folder: "/w/shop")) { $0.awake = [10] } == .inUse)
-        #expect(group(program(10, "npm run dev", folder: "/w/shop")) { $0.project = { Project(root: $0, name: "a", changed: nil) } } == .inUse, "one it can't look into counts as open")
+        #expect(group(program(10, "npm run dev", folder: "/w/shop")) { $0.project = { NearbyProject(root: $0, name: "a", changed: nil) } } == .inUse, "one it can't look into counts as open")
         // A terminal being typed in keeps its project open for everything else in there.
         let shell = program(5, "-zsh", parent: 4, folder: "/w/shop", path: "/bin/zsh") { $0.terminalUsed = now - 300 }, terminal = program(4, "Term", path: "/Applications/Term.app/Contents/MacOS/Term")
         let all = sort([terminal, shell, program(10, "npm run dev", folder: "/w/shop")]) { $0.apps = [.init(pid: 4, place: "/Applications/Term.app", bundleID: "x.term", name: "Term")] }

@@ -51,7 +51,7 @@ public struct Surroundings: Sendable {
     public var worked: [ProcessFacts.Key: Date] = [:], busy: [ProcessFacts.Key: Bool] = [:]
     public var me = getpid()
     /// Finds the project a folder belongs to.
-    public var project: @Sendable (String) -> Project? = { Project.around($0) }
+    public var project: @Sendable (String) -> NearbyProject? = { NearbyProject.around($0) }
     public init() {}
 }
 
@@ -64,8 +64,8 @@ public enum Sorting {
     public static func sort(_ snapshot: Snapshot, parents: [Int32: Int32], _ around: Surroundings) -> [Running] {
         var units = units(snapshot, parents: parents, around)
         // A project is open while an editor has it, a terminal in it is in use, or its files are changing.
-        var projects: [String: Project?] = [:]
-        func project(_ folder: String?) -> Project? {
+        var projects: [String: NearbyProject?] = [:]
+        func project(_ folder: String?) -> NearbyProject? {
             guard let folder else { return nil }
             if let known = projects[folder] { return known }
             let found = around.project(folder); projects[folder] = .some(found); return found
@@ -75,7 +75,7 @@ public enum Sorting {
             guard let used = f.terminalUsed, around.now.timeIntervalSince(used) < cold, let folder = f.folder, let root = project(folder)?.root else { continue }
             active.insert(root)
         } }
-        func isOpen(_ p: Project) -> Bool {
+        func isOpen(_ p: NearbyProject) -> Bool {
             if active.contains(where: { $0 == p.root || p.root.hasPrefix($0 + "/") || $0.hasPrefix(p.root + "/") }) { return true }
             guard let changed = p.changed else { return true }
             return around.now.timeIntervalSince(changed) < (around.quietEditor ? 24 * 3600 : cold)
@@ -153,7 +153,7 @@ public enum Sorting {
 
     // MARK: What to do with it
 
-    private static func judge(_ u: inout Unit, project: Project?, isOpen: Bool, _ around: Surroundings) {
+    private static func judge(_ u: inout Unit, project: NearbyProject?, isOpen: Bool, _ around: Surroundings) {
         func say(_ group: Running.Group, _ reason: String) { u.group = group; u.reason = reason }
         let all = u.members, now = around.now
         if all.contains(where: { $0.pid == around.me }) { return say(.inUse, "This is the app you’re looking at.") }
@@ -245,7 +245,7 @@ public enum Sorting {
 }
 
 /// The folder a program works for: the nearest one that holds a repository or a build file.
-public struct Project: Equatable, Sendable {
+public struct NearbyProject: Equatable, Sendable {
     public let root: String, name: String
     /// The last time anything near its top changed. Nil when it can't be looked at, which counts as open.
     public let changed: Date?
@@ -255,16 +255,16 @@ public struct Project: Equatable, Sendable {
     /// Places macOS asks about before an app may look in them. Tidying up is no reason to bring up that question.
     public static let guarded = ["Desktop", "Documents", "Downloads", "Library/Mobile Documents", "Library/CloudStorage"].map { NSHomeDirectory() + "/" + $0 }
 
-    public static func around(_ folder: String, home: String = NSHomeDirectory(), guarded: [String] = guarded) -> Project? {
+    public static func around(_ folder: String, home: String = NSHomeDirectory(), guarded: [String] = guarded) -> NearbyProject? {
         var place = URL(fileURLWithPath: folder).standardizedFileURL
         guard folder != "/", folder != home, !folder.hasPrefix("/Volumes/") else { return nil }
-        if guarded.contains(where: { folder == $0 || folder.hasPrefix($0 + "/") }) { return Project(root: folder, name: place.lastPathComponent, changed: nil) }
+        if guarded.contains(where: { folder == $0 || folder.hasPrefix($0 + "/") }) { return NearbyProject(root: folder, name: place.lastPathComponent, changed: nil) }
         var found: URL?
         for _ in 0..<12 where place.path != "/" && place.path != home {
             if let sign = signs.first(where: { FileManager.default.fileExists(atPath: place.appendingPathComponent($0).path) }) { found = place; if sign == ".git" { break } }
             place.deleteLastPathComponent()
         }
-        return found.map { Project(root: $0.path, name: $0.lastPathComponent, changed: lastChange($0)) }
+        return found.map { NearbyProject(root: $0.path, name: $0.lastPathComponent, changed: lastChange($0)) }
     }
 
     /// Looks two levels down, and at what Git writes when someone commits, switches or stages. Builds and packages don't count: programs write those by themselves.
