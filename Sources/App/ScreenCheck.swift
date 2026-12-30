@@ -651,6 +651,25 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         check((try? String(contentsOf: lease, encoding: .utf8)) == words, "Language tools: the original is unchanged")
     }
 
+    /// In the smallest window and the usual one, the list starts at Home and stops above Settings, whatever was open before.
+    private static func sidebar() async {
+        guard ["", "sidebar"].contains(ProcessInfo.processInfo.environment["PK_ONLY"] ?? "") else { return }
+        let model = AppModel.shared, window = Shots.stage(NSHostingView(rootView: AnyView(WindowView().environmentObject(model))))
+        defer { window.orderOut(nil); model.openTool = nil; model.go(.home) }
+        func list() -> NSScrollView? {
+            var left = window.contentView.map { [$0] } ?? []
+            while !left.isEmpty { let v = left.removeFirst(); if let t = v as? NSTableView, let s = t.enclosingScrollView, s.frame.width < 300 { return s }; left += v.subviews }
+            return nil
+        }
+        for size in [CGSize(width: 1060, height: 720), .init(width: 860, height: 560)] {
+            window.setContentSize(size)
+            for id in ["convert-images", "rules", "json-formatter"] { model.openTool = Tools.find(id); try? await Task.sleep(for: .milliseconds(500)); _ = await sees(window, "Back"); await ClickThrough.scroll(window, by: 300); model.openTool = nil; try? await Task.sleep(for: .milliseconds(300)) }
+            guard let list = list() else { check(false, "Sidebar: there’s a list at \(Int(size.height))"); continue }
+            check(abs(list.contentView.bounds.minY + list.contentInsets.top) < 1, "Sidebar: Home is still at the top after tools were used, at \(Int(size.height))")
+            let bottom = list.convert(list.bounds, to: nil).minY
+            check(bottom >= 70, "Sidebar: the list stops above Settings and the free space, at \(Int(size.height)) (\(Int(bottom)))")
+        }
+    }
     /// Connecting an AI from the pages that use one. The providers' states are made up here, and nothing is signed in to.
     private static func connecting(_ window: NSWindow, _ pictures: URL?) async {
         guard ProcessInfo.processInfo.environment["PK_ONLY"].map({ $0 == "connect" }) ?? true, Finders.fixture != nil else { return }
@@ -723,6 +742,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         await moves(window, root, pictures); await organize(window, root, pictures); await rules(window, root, pictures); await projects(window, root, pictures)
         await suggestions(window, root, pictures); await steps(window, root, pictures)
         await connecting(window, pictures)
+        await sidebar()
         await askAlone(window, root, pictures)
         await language(window, root, pictures)
         model.openTool = nil; window.close()

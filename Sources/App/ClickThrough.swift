@@ -82,10 +82,11 @@ import SwiftUI
     }
     static func scroll(_ window: NSWindow, by distance: Double) async {
         var left = window.contentView.map { [$0] } ?? [], widest: NSScrollView?
-        while let view = left.popLast() { if let s = view as? NSScrollView, s.frame.width * s.frame.height > (widest.map { $0.frame.width * $0.frame.height } ?? 0) { widest = s }; left += view.subviews }
+        // Never the sidebar: on a page with nothing to scroll it would be the largest, and nobody scrolls that to find a button.
+        while let view = left.popLast() { if let s = view as? NSScrollView, !(s.documentView is NSTableView && s.frame.width < 300), s.frame.width * s.frame.height > (widest.map { $0.frame.width * $0.frame.height } ?? 0) { widest = s }; left += view.subviews }
         guard let clip = widest?.contentView, let page = widest?.documentView else { return }
-        let way = page.isFlipped ? 1.0 : -1.0, limit = max(0, page.frame.height - clip.bounds.height)
-        clip.scroll(to: .init(x: 0, y: min(limit, max(0, clip.bounds.minY + distance * way)))); widest?.reflectScrolledClipView(clip)
+        let way = page.isFlipped ? 1.0 : -1.0, top = -(widest?.contentInsets.top ?? 0), limit = max(top, page.frame.height - clip.bounds.height)
+        clip.scroll(to: .init(x: 0, y: min(limit, max(top, clip.bounds.minY + distance * way)))); widest?.reflectScrolledClipView(clip)
         await settle(80)
     }
     private static func type(_ window: NSWindow, _ text: String) async {

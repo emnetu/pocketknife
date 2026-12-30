@@ -81,6 +81,8 @@ private struct SearchOnTop: ViewModifier {
 struct Sidebar: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject var queue: JobQueue
+    /// Rows are hidden below, so a line shows where the list stops.
+    @State private var more = false
 
     private var selection: Binding<Place?> {
         Binding {
@@ -91,6 +93,10 @@ struct Sidebar: View {
     private func go(_ place: Place) { if case .tool(let id) = place { model.openTool = Tools.find(id) } else { model.go(place) } }
 
     var body: some View {
+        // The list ends above Settings. Laid over the list, Settings and the rows under it were drawn on top of each other in a small window.
+        VStack(spacing: 0) { list; Divider().opacity(more ? 1 : 0); SettingsRow(); DiskGauge() }
+    }
+    private var list: some View {
         List(selection: selection) {
             Section {
                 item(.home, "Home", "house")
@@ -116,7 +122,7 @@ struct Sidebar: View {
         }
         .listStyle(.sidebar)
         .modifier(SearchOnTop())
-        .safeAreaInset(edge: .bottom, spacing: 0) { VStack(spacing: 0) { SettingsRow(); DiskGauge() } }
+        .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height - $0.visibleRect.maxY > 20 } action: { more = $1 }
     }
 
     private func item(_ place: Place, _ title: String, _ symbol: String, _ color: Color? = nil) -> some View {

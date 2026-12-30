@@ -21,7 +21,7 @@ import SwiftUI
 
     static func settle(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
     /// A window of its own for each made-up screen, so one can't leave marks on the next.
-    private static func stage(_ view: NSView) -> NSWindow {
+    static func stage(_ view: NSView) -> NSWindow {
         let made = Aside(contentRect: .init(x: -4000, y: 200, width: 1060, height: 720), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         made.isReleasedWhenClosed = false; made.toolbarStyle = .unified; made.titlebarAppearsTransparent = true; made.appearance = NSApp.appearance; made.contentView = view; made.setContentSize(.init(width: 1060, height: 720)); made.setFrameOrigin(.init(x: -4000, y: 200)); made.orderFrontRegardless()
         return made
