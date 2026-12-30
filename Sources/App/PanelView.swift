@@ -24,7 +24,7 @@ struct PanelView: View {
                     AnswerView(ask: ask, compact: true)
                     Notice()
                 } else {
-                    SlowCard { open(Tools.find("slow-mac")) }
+                    SlowCard { SlowModel.shared.showsList = true; open(Tools.find("slow-mac")) }
                     if model.attached.isEmpty, let item = recents.items.first, recents.access == .allowed { Newest(item: item, step: steps.first { $0.files.contains(item.url) }, open: open) }
                     tray
                     if model.attached.isEmpty { quick }

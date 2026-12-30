@@ -5,17 +5,16 @@ import SwiftUI
 /// What's slowing the Mac, and what can go. First the answer and one button, then the whole list for whoever wants to look.
 struct SlowView: View {
     @ObservedObject var slow = SlowModel.shared
-    @State var reviewing = false
     @State private var asking: Running?
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         Group {
             if !slow.isReady { VStack(spacing: 14) { ProgressView().controlSize(.large); Text("Looking at what’s running").font(.system(size: 17, weight: .semibold)) }.frame(maxWidth: .infinity, maxHeight: .infinity) }
-            else if reviewing { review } else { answer }
+            else if slow.showsList { review } else { answer }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity).paper(Theme.color(.mac))
-        .animation(still ? nil : Theme.quick, value: reviewing).animation(still ? nil : Theme.quick, value: slow.step)
+        .animation(still ? nil : Theme.quick, value: slow.showsList).animation(still ? nil : Theme.quick, value: slow.step)
         .onAppear { slow.appear() }.onDisappear { slow.disappear() }
         .confirmationDialog("Quit “\(asking?.name ?? "")”?", isPresented: Binding { asking != nil } set: { if !$0 { asking = nil } }, presenting: asking) { one in
             Button("Quit \(one.name)", role: .destructive) { slow.quitOne(one) }
@@ -34,9 +33,9 @@ struct SlowView: View {
                 }.multilineTextAlignment(.center)
                 SlowGauges(slow: slow)
                 VStack(spacing: 10) {
-                    SlowButton(slow: slow)
+                    if !slow.chosen.isEmpty || slow.step == .quitting { SlowButton(slow: slow) }
                     Text(slow.promise).font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                    if !slow.list.isEmpty { Button("Review \(slow.list.count.of("process"))") { reviewing = true }.buttonStyle(.link).font(.system(size: 13)) }
+                    if !slow.list.isEmpty { Button("Review \(slow.list.count.of("process"))") { slow.showsList = true }.buttonStyle(.link).font(.system(size: 13)) }
                 }
                 VStack(spacing: 5) {
                     Label(slow.opening, systemImage: "lock.fill")
@@ -53,7 +52,7 @@ struct SlowView: View {
             VStack(alignment: .leading, spacing: 14) {
                 SlowResult(slow: slow)
                 HStack(alignment: .center, spacing: 14) {
-                    Button { reviewing = false } label: { Image(systemName: "chevron.up").font(.system(size: 12, weight: .semibold)).frame(width: 26, height: 26).background(Theme.well, in: .circle).contentShape(.circle) }.buttonStyle(.plain).help("Back to the summary").accessibilityLabel("Back to the summary")
+                    Button { slow.showsList = false } label: { Image(systemName: "chevron.up").font(.system(size: 12, weight: .semibold)).frame(width: 26, height: 26).background(Theme.well, in: .circle).contentShape(.circle) }.buttonStyle(.plain).help("Back to the summary").accessibilityLabel("Back to the summary")
                     VStack(alignment: .leading, spacing: 2) { Text(slow.headline).font(.system(size: 20, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8); Text(slow.opening).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2) }
                     Spacer(minLength: 8)
                     chooser
@@ -94,8 +93,10 @@ struct SlowView: View {
             ProgramIcon(one: one, size: 32)
             VStack(alignment: .leading, spacing: 2) { Text(one.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle); Text(one.about).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
                 .frame(maxWidth: .infinity, alignment: .leading).help(one.isApp ? one.name : one.command)
-            Text(one.reason).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(3).frame(width: 270, alignment: .leading).help(one.reason)
-            if one.group == .onPurpose { Button("Quit…") { asking = one }.controlSize(.small).accessibilityLabel("Quit \(one.name)…") }
+            HStack(spacing: 10) {
+                Text(one.reason).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading).help(one.reason)
+                if one.group == .onPurpose { Button("Quit…") { asking = one }.controlSize(.small).accessibilityLabel("Quit \(one.name)…") }
+            }.frame(width: 280)
             VStack(alignment: .trailing, spacing: 1) {
                 Text(one.memory.bytes).font(.system(size: 14, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(going ? .primary : .secondary)
                 if let cores = slow.processor(one), cores >= 0.1 { Text("\(Int(cores * 100))% of a core").font(.system(size: 11)).monospacedDigit().foregroundStyle(cores >= 0.7 ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary)) }

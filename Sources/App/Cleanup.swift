@@ -48,7 +48,7 @@ import SwiftUI
 }
 
 extension Int64 { var bytes: String { self == 0 ? "0 KB" : formatted(.byteCount(style: .file)).replacingOccurrences(of: "kB", with: "KB") } }
-extension Int { func of(_ one: String) -> String { "\(formatted()) \(self == 1 ? one : one + "s")" } }
+extension Int { func of(_ one: String) -> String { "\(formatted()) \(self == 1 ? one : one + (one.hasSuffix("s") ? "es" : "s"))" } }
 
 struct ConfirmRemoval: View {
     @ObservedObject var cleanup: Cleanup

@@ -15,7 +15,7 @@ extension Surroundings {
         async let jobs = ProcessReader.jobs()
         var around = around, watch = watch
         let ids = around.apps.compactMap(\.bundleID)
-        var (snapshot, parents, scheduled, awake, open) = await Task.detached(priority: .utility) { (ProcessReader.read(), ProcessReader.parents(), ProcessReader.scheduled(), ProcessReader.keepingAwake(), Editors.open(ids)) }.value
+        var (snapshot, parents, scheduled, awake, open) = await Task.detached(priority: .utility) { (ProcessReader.read(), ProcessReader.parents(), ProcessReader.scheduled(), ProcessReader.keepingAwake(), only == nil ? Editors.open(ids) : (folders: [], quiet: false)) }.value
         if let only { snapshot.processes.removeAll { !only.contains($0.pid) }; snapshot.others = [] }
         watch.add(snapshot)
         around.now = snapshot.date + later; around.jobs = await jobs; around.scheduled = scheduled; around.awake = awake; around.open.formUnion(open.folders); around.quietEditor = open.quiet

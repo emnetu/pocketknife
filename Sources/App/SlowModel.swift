@@ -17,6 +17,8 @@ import SwiftUI
     @Published private(set) var asking: String?
     @Published private(set) var answer: SlowAI.Answer?
     @Published var problem: String?
+    /// The whole list rather than the summary. The card in the menu bar panel opens straight to it.
+    @Published var showsList = false
     /// Leftovers someone wants to keep, and quiet ones they want gone. Everything else follows the list.
     @Published private var kept: Set<String> = []
     @Published private var added: Set<String> = []
@@ -63,7 +65,7 @@ import SwiftUI
         next.tolerance = every / 4; RunLoop.main.add(next, forMode: .common); timer = next
     }
     func appear() { viewers += 1; look(); pace() }
-    func disappear() { viewers = max(0, viewers - 1); pace() }
+    func disappear() { viewers = max(0, viewers - 1); if viewers == 0 { showsList = false }; pace() }
 
     private func surroundings() -> Surroundings {
         var a = Surroundings(); a.watching = watching; a.apps = Surroundings.running(); a.used = used; a.quit = quit
@@ -133,6 +135,6 @@ import SwiftUI
         isStaged = true; timer?.invalidate(); self.list = list; self.diagnosis = diagnosis; self.load = load; self.opening = opening; self.step = step; isReady = true; problem = nil; kept = []; added = []
         answer = by.map(SlowAI.Answer.init(by:))
     }
-    func unstage() { isStaged = false; list = []; diagnosis = .init(); step = .idle; answer = nil; looks = 0; isReady = false; watch = LoadWatch(); kept = []; added = []; load = ProcessReader.load() }
+    func unstage() { isStaged = false; showsList = false; list = []; diagnosis = .init(); step = .idle; answer = nil; looks = 0; isReady = false; watch = LoadWatch(); kept = []; added = []; load = ProcessReader.load() }
     #endif
 }

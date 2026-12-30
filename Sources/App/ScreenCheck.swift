@@ -59,8 +59,10 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
             var left: [AnyObject] = window.contentView.map { [$0] } ?? [], seen = 0
             while let next = left.popLast(), seen < 4_000 {
                 seen += 1
+                // A list names its rows only through the rows themselves.
+                if let list = next as? NSTableView { left += (0..<list.numberOfRows).compactMap { list.view(atColumn: 0, row: $0, makeIfNecessary: false) }; continue }
                 let role = (next.accessibilityRole?() as NSAccessibility.Role??)??.rawValue ?? ""
-                if ["AXButton", "AXCheckBox"].contains(role), [read(next, "accessibilityLabel"), read(next, "accessibilityTitle")].contains(label), next.isAccessibilityEnabled?() ?? true, let done = next.accessibilityPerformPress?() {
+                if ["AXButton", "AXCheckBox", "AXLink"].contains(role), [read(next, "accessibilityLabel"), read(next, "accessibilityTitle")].contains(label), next.isAccessibilityEnabled?() ?? true, let done = next.accessibilityPerformPress?() {
                     // A dialog's button closes the dialog and can say no even though it worked.
                     if done || isDialog { return true }
                 }
@@ -85,7 +87,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
 
     private static func mac(_ window: NSWindow, _ root: URL, _ pictures: URL?) async {
         // Each screen opens and says what it should. Nothing here changes a setting of this Mac.
-        let shows = ["battery-health": "Charge cycles", "network-speed": "Apple's servers", "disk-speed": "1 GB file", "keep-awake": "Keep the screen on too", "eject-disks": "ejected", "wifi-qr": "Get the Saved One", "clipboard-history": "Remember what I copy", "uninstall-app": "Choose an app", "presentation-mode": "Presenting", "clean-keyboard": "Turn the Keyboard Off",
+        let shows = ["slow-mac": "Processor, ", "battery-health": "Charge cycles", "network-speed": "Apple's servers", "disk-speed": "1 GB file", "keep-awake": "Keep the screen on too", "eject-disks": "ejected", "wifi-qr": "Get the Saved One", "clipboard-history": "Remember what I copy", "uninstall-app": "Choose an app", "presentation-mode": "Presenting", "clean-keyboard": "Turn the Keyboard Off",
                      "dead-pixels": "Fills the screen", "startup-items": "Programs that start", "damaged-app": "marks apps from the internet", "reset-permissions": "asks again", "hidden-settings": "Show hidden files", "display-control": "Every size", "mouse-fixes": "The trackpad keeps"]
         let only = ProcessInfo.processInfo.environment["PK_ONLY"]
         for tool in Tools.ready where tool.engine == .mac && (only == nil || tool.id == only) {
@@ -94,6 +96,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
             let ok = await sees(window, text, seconds: 10)
             check(ok, "Screen, \(tool.name)" + (ok ? "" : ": \(words(window).suffix(20))")); photo(window, tool.id, pictures)
         }
+        if only == nil || only == "slow-mac" { await slow(window, pictures) }
         guard only == nil else { return }
         let mac = MacModel.shared
         await open(window, "keep-awake"); await press(window, "Keep Awake")
@@ -126,6 +129,44 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         let gone = await waitFor { !files.fileExists(atPath: app.path) && !files.fileExists(atPath: settings.path) }; check(gone, "Uninstall App moves them to the Trash")
         await press(window, "Undo")
         let back = await waitFor { files.fileExists(atPath: app.path) && files.fileExists(atPath: settings.path) }; check(back, "Undo brings them back")
+    }
+    /// What's Slowing My Mac, with real programs that are all started here, seen as if three hours had gone by. It can't see or quit anything else.
+    private static func slow(_ window: NSWindow, _ pictures: URL?) async {
+        let slow = SlowModel.shared, files = FileManager.default, folder = files.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("slow-\(UUID().uuidString)")
+        var pids: [String: Int32] = [:]
+        defer { for pid in pids.values { kill(pid, SIGKILL) }; try? files.removeItem(at: folder); slow.rehearsal = .init(); slow.unstage() }
+        guard let python = ["/opt/homebrew/bin/python3", "/usr/local/bin/python3", "/usr/bin/python3"].first(where: { files.isExecutableFile(atPath: $0) }) else { check(false, "Slow Mac: no Python to pretend with"); return }
+        let wait = "time.sleep(300)", listen = "s=socket.socket();s.bind(('127.0.0.1',0));s.listen()\ntime.sleep(300)"
+        for (script, project, code) in [("vite.py", "old-shop", listen), ("webpack.py", "old-shop", "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n" + wait), ("notes-mcp.py", "old-notes", wait), ("webhook_listener.py", "hooks", listen), ("next.py", "shop", listen)] {
+            let root = folder.appendingPathComponent(project), file = root.appendingPathComponent(script), note = root.appendingPathComponent("\(script).pid"), old = Date.now - 30 * 86_400
+            try? files.createDirectory(at: root, withIntermediateDirectories: true); try? Data("{}".utf8).write(to: root.appendingPathComponent("package.json"))
+            try? Data("import os,signal,socket,time\nopen(\(String(reflecting: note.path)),'w').write(str(os.getpid()))\n\(code)\n".utf8).write(to: file)
+            // Its starter goes away at once, as when an agent or an editor quits.
+            let shell = Process(); shell.executableURL = URL(fileURLWithPath: "/bin/sh"); shell.currentDirectoryURL = root; shell.arguments = ["-c", "\(python) '\(file.path)' </dev/null >/dev/null 2>&1 &"]; shell.environment = ["PATH": "/usr/bin:/bin", "HOME": NSHomeDirectory(), "XPC_SERVICE_NAME": "0"]
+            do { try shell.run() } catch { check(false, "Slow Mac: \(error)"); return }; shell.waitUntilExit()
+            _ = await waitFor(10) { pids[script] = (try? String(contentsOf: note, encoding: .utf8)).flatMap(Int32.init); return pids[script] != nil }
+            try? files.removeItem(at: note); for path in [file, root.appendingPathComponent("package.json")] { try? files.setAttributes([.modificationDate: old], ofItemAtPath: path.path) }
+        }
+        check(pids.count == 5, "Slow Mac: five made-up programs run"); func alive(_ s: String) -> Bool { pids[s].map { kill($0, 0) == 0 } ?? false }
+        slow.unstage(); slow.rehearsal = .init(pids: Set(pids.values), later: 3 * 3600, open: [folder.appendingPathComponent("shop").path])
+        window.contentView = CheckHost(rootView: AnyView(EmptyView())); await open(window, "slow-mac")
+        let found = await sees(window, "Quits 3 leftovers", seconds: 12); check(found, "Slow Mac: the three left over are ticked. \(slow.list.map { "\($0.name): \($0.group), \($0.reason)" })"); photo(window, "slow-mac-summary", pictures)
+        await press(window, "Review 5 processes"); let listed = await sees(window, "Running on purpose"); check(listed, "Slow Mac: Review shows everything in its groups"); photo(window, "slow-mac-list", pictures)
+        // Untick one, and it stays.
+        let keep = slow.list.first { $0.root.pid == pids["notes-mcp.py"] }?.name ?? "?"; await press(window, "Quit \(keep)"); let two = await waitFor { slow.chosen.count == 2 }; check(two, "Slow Mac: unticking \(keep) keeps it")
+        await press(window, "Free Up"); let done = await sees(window, "Quit 2 processes", seconds: 15); check(done, "Slow Mac: says what was quit"); let forced = await sees(window, "had stopped answering"); check(forced, "Slow Mac: says what had to be forced"); photo(window, "slow-mac-done", pictures)
+        check(!alive("vite.py") && !alive("webpack.py"), "Slow Mac: both ticked leftovers are gone")
+        check(alive("notes-mcp.py") && alive("webhook_listener.py") && alive("next.py"), "Slow Mac: the one kept, the webhook listener and the open project’s server still run")
+        // What runs on purpose asks first, and only that one goes.
+        let hook = slow.list.first { $0.root.pid == pids["webhook_listener.py"] }?.name ?? "?"; await press(window, "Quit \(hook)…"); let asked = await waitFor { window.attachedSheet != nil }; check(asked && alive("webhook_listener.py"), "Slow Mac: \(hook) is asked about first")
+        if let sheet = window.attachedSheet { await press(sheet, "Quit \(hook)") }; let gone = await waitFor(10) { !alive("webhook_listener.py") }; check(gone && alive("next.py") && alive("notes-mcp.py"), "Slow Mac: then only it goes")
+        _ = await waitFor(10) { slow.step != .quitting }
+        // The card shows only while memory is tight.
+        for (state, shown) in [(Fixtures.Slow.calm, false), (.memory, true)] {
+            Fixtures.slow(state); window.contentView = CheckHost(rootView: AnyView(PanelView(queue: AppModel.shared.queue, open: { _ in }).environmentObject(AppModel.shared))); let there = await sees(window, "Memory is running low", seconds: shown ? 6 : 1)
+            check(there == shown, "Slow Mac: the menu bar card is \(shown ? "there when memory is low" : "away when it isn’t")")
+        }
+        AppModel.shared.openTool = nil
     }
     private static func waitFor(_ seconds: Double = 6, _ done: () -> Bool) async -> Bool { let end = Date.now + seconds; while !done(), .now < end { try? await Task.sleep(for: .milliseconds(40)) }; return done() }
 
