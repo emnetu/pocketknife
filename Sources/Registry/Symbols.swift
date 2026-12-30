@@ -8,7 +8,7 @@ extension Tool {
         "mute-video": "speaker.slash.fill", "change-speed": "gauge.with.needle", "resize-video": "crop.rotate", "merge-videos": "rectangle.stack.badge.plus", "replace-audio": "music.note.tv",
         "extract-frames": "square.grid.3x3", "burn-subtitles": "captions.bubble",
         // Audio
-        "extract-audio": "waveform", "trim-audio": "scissors", "convert-audio": "music.note", "clean-audio": "waveform.badge.magnifyingglass",
+        "extract-audio": "waveform", "trim-audio": "scissors", "compress-audio": "arrow.down.right.and.arrow.up.left", "convert-audio": "music.note", "clean-audio": "waveform.badge.magnifyingglass",
         // Images
         "mark-up": "pencil.tip.crop.circle", "convert-images": "photo.on.rectangle.angled", "compress-images": "arrow.down.right.and.arrow.up.left", "remove-background": "person.and.background.dotted", "resize-images": "arrow.up.left.and.arrow.down.right",
         "upscale-image": "plus.magnifyingglass", "rotate-images": "rotate.right", "remove-metadata": "location.slash", "blur-faces": "face.dashed", "beautify-screenshot": "macwindow.on.rectangle", "watermark": "signature",

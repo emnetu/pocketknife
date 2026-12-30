@@ -44,7 +44,7 @@ import SwiftUI
         for item in items.filter(\.sure).sorted(by: { $0.file.size > $1.file.size }) where sum + item.file.size / 2 <= amount { chosen.insert(item.id); sum += item.file.size }
         if chosen != removing { removing = chosen }
     }
-    func confirm() { cleanup.ask(picked) }
+    func confirm() { cleanup.ask(picked, onlyCopies: Set(visible.flatMap(\.items).filter { $0.canGetBack == false }.map(\.id))) }
 }
 
 /// What's leaving, drawn to scale: one block for each file. Drag the edge to take more or less.
@@ -169,12 +169,17 @@ struct ReviewList<More: View>: View {
                 Text(item.file.url.lastPathComponent).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
                 Text("\(item.file.url.place), last opened \(item.file.opened.formatted(.dateTime.month(.wide).year()))").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
             }.frame(maxWidth: .infinity, alignment: .leading)
-            Text(item.reason).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2).help(item.reason).frame(maxWidth: 220, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.reason).foregroundStyle(.secondary).lineLimit(removing && item.canGetBack == false ? 1 : 2).help(item.reason)
+                if removing, item.canGetBack == false { Label("May be your only copy", systemImage: "exclamationmark.triangle.fill").symbolRenderingMode(.multicolor).labelStyle(Tight()) }
+            }.font(.system(size: 12)).frame(maxWidth: 220, alignment: .leading)
             Text(item.file.size.bytes).font(.system(size: 14, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(removing ? .primary : .secondary).frame(width: 78, alignment: .trailing)
         }.padding(.vertical, 5)
     }
 }
 extension ReviewList where More == EmptyView { init(review: Review, note: String? = nil) { self.init(review: review, note: note) { EmptyView() } } }
+
+private struct Tight: LabelStyle { func makeBody(configuration: Configuration) -> some View { HStack(spacing: 4) { configuration.icon.font(.system(size: 11)); configuration.title } } }
 
 /// The Mac's own checkbox, with the dash for some but not all.
 struct Tick: View {

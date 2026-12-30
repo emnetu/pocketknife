@@ -185,10 +185,10 @@ import SwiftUI
                 staged.frame = host.frame; staged.sizingOptions = []; staged.sceneBridgingOptions = [.toolbars, .title]; model.openTool = id.flatMap(Tools.find); let stage = Self.stage(staged); await settle(1.2); if stage.frame.height > 760 { print("\(name) grew the window to \(stage.frame.size)") }
                 shoot(stage, "\(name)-\(look)", folder); stage.orderOut(nil); model.openTool = nil
             }
-            for (name, view) in [("settings-general", AnyView(SettingsView())), ("settings-ai", AnyView(AISettings())), ("confirm", Fixtures.confirm)] where name.hasPrefix(only) {
+            for (name, view) in [("settings-general", AnyView(SettingsView())), ("settings-ai", AnyView(AISettings())), ("confirm", Fixtures.confirm), ("confirm-only", Fixtures.confirmOnly), ("size-target", Fixtures.sizes)] where name.hasPrefix(only) {
                 let stood = AIModel.shared.stand; AIModel.shared.stand = MockProvider { _ in "" }; AIModel.shared.statuses = ["claude": .signedIn(as: nil), "chatgpt": .signedOut, "copilot": .missing]
                 let small = NSHostingView(rootView: view.environmentObject(model).environment(\.controlActiveState, .key)), box = Aside(contentRect: .init(origin: .zero, size: small.fittingSize), styleMask: [.titled, .closable], backing: .buffered, defer: false)
-                box.appearance = NSApp.appearance; box.contentView = small; box.title = name == "confirm" ? "" : "Settings"; box.setFrameOrigin(.init(x: -4000, y: 100)); box.orderFrontRegardless(); await settle(0.8)
+                box.appearance = NSApp.appearance; box.contentView = small; box.title = name.hasPrefix("confirm") || name == "size-target" ? "" : "Settings"; box.setFrameOrigin(.init(x: -4000, y: 100)); box.orderFrontRegardless(); await settle(0.8)
                 shoot(box, "\(name)-\(look)", folder); box.orderOut(nil); AIModel.shared.stand = stood
             }
             if "editor".hasPrefix(only) || only.hasPrefix("editor"), let data = try? Data(contentsOf: folder.appendingPathComponent("home-\(look).png")), let picture = CIImage(data: data) {
@@ -235,12 +235,21 @@ import SwiftUI
     }
     /// Small files that exist in the pretend Mac, so they have pictures, given the sizes real ones have.
     private static func made(_ name: String, _ megabytes: Double, _ days: Double, _ reason: String, sure: Bool) -> Proposal {
-        Proposal(file: file(Finders.fixture.map { $0.appendingPathComponent(name).path } ?? name, megabytes, days), reason: reason, sure: sure)
+        Proposal(file: file(Finders.fixture.map { $0.appendingPathComponent(name).path } ?? name, megabytes, days), reason: reason, sure: sure, canGetBack: sure)
     }
 static let picked = [("Downloads/Installer 4.2.dmg", 8_400.0, 240.0, "An installer you can download again."), ("Downloads/Studio 11.pkg", 3_100, 410, "An installer you can download again."), ("Downloads/Fonts backup.zip", 940, 320, "Everything in it is already unpacked beside it.")]
         .map { made($0.0, $0.1, $0.2, $0.3, sure: true) }
     static let others = [("Downloads/Holiday photos.zip", 6_100.0, 190.0, "A download not opened in 6 months."), ("Downloads/Conference talk.mov", 5_200, 400, "A download not opened in a year."), ("Downloads/Poster large.jpg", 310, 150, "A download not opened in 5 months."), ("Movies/Beach day.mov", 12_000.0, 800.0, "A video not opened in 2 years."), ("Documents/Archive 2023.zip", 2_300, 760, "Not opened in 2 years."), ("Music/Live set.wav", 1_700, 740, "Not opened in 2 years.")]
         .map { made($0.0, $0.1, $0.2, $0.3, sure: false) }
+    /// Picked, typed, larger than the file, and not a size at all.
+    static var sizes: AnyView {
+        AnyView(VStack(spacing: 14) {
+            ForEach(Array([(10_000_000, 128_400_000), (2_500_000, 48_000_000), (25_000_000, 8_200_000), (nil, nil)] as [(Int64?, Int64?)]).enumerated().map { ($0, $1.0, $1.1) }, id: \.0) { _, bytes, original in SizeTarget(bytes: .constant(bytes), original: original).padding(16).frame(width: 262).card(16) }
+        }.padding(20).font(.system(size: 13)).paper(Theme.color(.video)))
+    }
+    /// What Claude might pick: things that can be got back, and two that can't.
+    static let chosen = picked + [made("Movies/Beach day.mov", 12_000, 800, "A long video you haven't opened in two years.", sure: false), made("Downloads/Holiday photos.zip", 6_100, 190, "An old archive of photos.", sure: false)]
+    static var confirmOnly: AnyView { let c = Cleanup(); c.ask(chosen.map(\.file), onlyCopies: Set(chosen.filter { !$0.sure }.map(\.id))); return AnyView(ConfirmRemoval(cleanup: c)) }
     static var confirm: AnyView { let c = Cleanup(); c.ask(picked.map(\.file)); return AnyView(ConfirmRemoval(cleanup: c)) }
 
     private static var measured: StorageModel?
@@ -248,8 +257,8 @@ static let picked = [("Downloads/Installer 4.2.dmg", 8_400.0, 240.0, "An install
         func tool(_ id: String) -> Tool { Tools.find(id)! }
         let free = FreeUpModel(), plan = FreeUpPlan(target: .max, picked: picked, others: others, by: nil)
         free.state = .ready(FreeUpModel.review(plan), FreeUpModel.note(plan))
-        let pictures = ((try? FileManager.default.contentsOfDirectory(at: shots, includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "png" && $0.lastPathComponent.contains("light") && !$0.lastPathComponent.hasPrefix("grid") }.sorted { $0.path < $1.path }
-        let shotsOf = pictures.enumerated().map { i, url in Proposal(file: file(url.path, 0.4 + Double(i % 5) * 0.5, i < 8 ? 380 + Double(i * 9) : 20 + Double(i)), reason: ["Other", "Error message", "Code", "Receipt", "Chat"][i % 5], sure: i < 8 && i % 5 != 3) }
+        let pictures = PretendShot.all(in: shots.appendingPathComponent("pretend"))
+        let shotsOf = pictures.enumerated().map { i, url in Proposal(file: file(url.path, 0.4 + Double(i % 5) * 0.5, i < 8 ? 380 + Double(i * 9) : 20 + Double(i)), reason: PretendShot.kinds[i % 5], sure: i < 8 && i % 5 != 3) }
         let sweep = SweepModel()
         sweep.review = Review([.init(title: "Over a year old", items: Array(shotsOf.prefix(8))), .init(title: "Last six months", items: Array(shotsOf.dropFirst(8).prefix(8)))], removing: []); sweep.state = .ready
         let copies = DuplicatesModel()
@@ -270,7 +279,9 @@ static let picked = [("Downloads/Installer 4.2.dmg", 8_400.0, 240.0, "An install
         AlsoUsing.shared.items = [.init(name: "App caches", note: "Apps make these again by themselves, and macOS clears them when it needs room.", size: 14_200_000_000, button: "Show in Finder", app: finder, open: trash), .init(name: "Trash", note: "Still takes up room until you empty it.", size: nil, button: "Open Trash", app: nil, open: trash)]
         let clean = CleanUp(free: free, sweep: sweep, copies: copies, map: measured!)
         let installers = picked.filter { $0.reason.hasPrefix("An installer") }
-        return [("review", "Clean Up", AnyView(CleanUpView(opening: "free-up-space", clean: clean))), ("grid", "Clean Up", AnyView(CleanUpView(opening: "screenshot-sweep", clean: clean))),
+        let byClaude = FreeUpModel(), theirs = FreeUpPlan(target: .max, picked: chosen, others: others.filter { o in !chosen.contains { $0.id == o.id } }, by: "Claude")
+        byClaude.state = .ready(FreeUpModel.review(theirs), FreeUpModel.note(theirs))
+        return [("review", "Clean Up", AnyView(CleanUpView(opening: "free-up-space", clean: clean))), ("review-ai", "Clean Up", AnyView(CleanUpView(opening: "free-up-space", clean: CleanUp(free: byClaude, sweep: sweep, copies: copies, map: measured!)))), ("grid", "Clean Up", AnyView(CleanUpView(opening: "screenshot-sweep", clean: clean))),
             ("map", "Clean Up", AnyView(CleanUpView(opening: "storage-explorer", clean: clean))), ("copies", "Clean Up", AnyView(CleanUpView(opening: "find-duplicates", clean: clean))),
             ("answer-found", "Ask", asked("Find the lease I downloaded last month", .answer(.found("Your lease", found, byName: false)))),
             ("answer-plan", "Ask", asked("Clear out old installers", .answer(.plan("Old installers", "These can all be downloaded again.", Review([.init(title: "Old installers", items: installers)], removing: Set(installers.map(\.id))))))),

@@ -68,7 +68,7 @@ import SwiftUI
         case .clean(let title, let reason, let query):
             state = .working("Looking through your files")
             let all = try await finder.files(for: query)
-            let items = await Task.detached { query.pick(from: all, limit: 500).compactMap { $0.fresh() }.map { Proposal(file: $0, reason: Self.why($0, query), sure: true) } }.value
+            let items = await Task.detached { query.pick(from: all, limit: 500).compactMap { file in file.fresh().map { Proposal(file: $0, reason: Self.why($0, query), sure: true, canGetBack: FreeUp.canGetBack(file)) } } }.value
             try Task.checkCancellation()
             state = .answer(items.isEmpty ? .nothing("Nothing like that is taking up space.") : .plan(title, reason, Review([.init(title: title, items: items)], removing: Set(items.map(\.id)))))
         case .action(let id, let files, let settings, let reason):

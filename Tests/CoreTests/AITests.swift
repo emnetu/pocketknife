@@ -144,6 +144,14 @@ private func found(_ path: String, megabytes: Int64) -> FoundFile {
         #expect(plan.picked.map(\.file.path) == [files[0].path] && plan.reachesTarget)
         #expect(plan.others.map(\.file.path) == [files[2].path, files[1].path])
     }
+    /// Whoever picks, only this Mac says whether a file can be got back.
+    @Test func whatCantBeGotBackIsMarked() throws {
+        let reply = Data(#"{"remove":[{"id":0,"reason":"a"},{"id":2,"reason":"You can download this again."}],"unsure":[]}"#.utf8)
+        let plan = try FreeUp.check(reply, files: files, target: .max, by: "Claude", back: [files[0].path])
+        #expect(plan.picked.first { $0.id == files[0].path }?.canGetBack == true && plan.picked.first { $0.id == files[2].path }?.canGetBack == false)
+        let local = FreeUp.localPlan([(files[0], 0.95, ""), (files[2], 0.45, "")], target: .max)
+        #expect(local.picked.map(\.canGetBack) == [true] && local.others.map(\.canGetBack) == [false])
+    }
     @Test func doubtfulFilesAreNeverPicked() throws {
         let plan = try FreeUp.check(Data(#"{"remove":[],"unsure":[{"id":2,"reason":"c"}]}"#.utf8), files: files, target: 100, by: "Claude")
         #expect(plan.picked.isEmpty && !plan.reachesTarget && plan.others.count == 1)
