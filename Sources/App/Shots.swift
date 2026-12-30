@@ -270,7 +270,7 @@ import SwiftUI
                 if let menu = NSApp.mainMenu?.items.first?.submenu, let i = menu.items.firstIndex(where: { $0.keyEquivalent == "," }) { menu.performActionForItem(at: i) } else { print("no Settings in the menu") }
                 await settle(1.5)
                 if let real = NSApp.windows.first(where: { $0.isVisible && !before.contains($0.windowNumber) }) {
-                    print("real settings \(real.frame.size)"); shoot(real, "window-settings", folder)
+                    print("real settings \(real.frame.size)"); shoot(real, "window-settings", folder); ClickThrough.ready(); await settle(0.5)
                     await ClickThrough.scroll(real, by: 2_000); _ = await ClickThrough.click(real, "What gets sent"); await settle(0.6); await ClickThrough.scroll(real, by: 2_000); await settle(0.4); shoot(real, "window-settings-sent", folder)
                     Kept.store.set("general", forKey: "settingsPage"); await settle(0.8); shoot(real, "window-settings-general", folder); real.close()
                 } else { print("FAIL no Settings window") }
