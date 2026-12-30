@@ -32,6 +32,7 @@ public struct Asker: Sendable {
                     case .choice(let options): (setting.id, "one of: " + options.map(\.id).joined(separator: ", "))
                     case .range(let range, _, _): (setting.id, "number from \(range.lowerBound) to \(range.upperBound)")
                     case .toggle: (setting.id, "true or false")
+                    case .size: (setting.id, "the size in megabytes each file must end up under, such as 2.5. Leave it out unless they gave a size")
                     case .words(let hint, _): (setting.id, "short text, such as: \(hint)")
                     case .edits: (setting.id, "not available")
                     }

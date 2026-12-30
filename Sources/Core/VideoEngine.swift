@@ -23,10 +23,12 @@ struct Media: Equatable, Sendable {
     var isHDR = false, isEightBit420 = true, hasCover = false, isDeepSound = false
     /// Size as people see it, after any rotation. `rate` is written the way FFmpeg wants it, such as 30000/1001.
     var width = 0, height = 0, rate = "30", transfer: String?
+    var channels = 2, soundRate = 44_100
+    var framesASecond: Double { let parts = rate.split(separator: "/").compactMap { Double($0) }; return parts.count == 2 && parts[1] > 0 ? parts[0] / parts[1] : parts.first ?? 30 }
 
     static func read(_ url: URL) async throws -> Media {
         struct Reply: Decodable {
-            struct Stream: Decodable { var codec_type: String?, codec_name: String?, color_transfer: String?, pix_fmt: String?, bits_per_raw_sample: String?, width: Int?, height: Int?, avg_frame_rate: String?; var disposition: [String: Int]?, side_data_list: [Side]? }
+            struct Stream: Decodable { var codec_type: String?, codec_name: String?, color_transfer: String?, pix_fmt: String?, bits_per_raw_sample: String?, width: Int?, height: Int?, avg_frame_rate: String?, channels: Int?, sample_rate: String?; var disposition: [String: Int]?, side_data_list: [Side]? }
             struct Side: Decodable { var rotation: Double? }
             struct Container: Decodable { var duration: String? }
             var streams: [Stream]?, format: Container?
@@ -47,6 +49,7 @@ struct Media: Equatable, Sendable {
         let turned = abs(picture?.side_data_list?.compactMap(\.rotation).first ?? 0).truncatingRemainder(dividingBy: 180) == 90
         media.width = (turned ? picture?.height : picture?.width) ?? 0; media.height = (turned ? picture?.width : picture?.height) ?? 0
         media.transfer = picture?.color_transfer
+        if let sound = reply.streams?.first(where: { $0.codec_type == "audio" }) { media.channels = sound.channels ?? 2; media.soundRate = sound.sample_rate.flatMap(Int.init) ?? 44_100 }
         let rate = (picture?.avg_frame_rate ?? "").split(separator: "/").compactMap { Double($0) }
         if rate.count == 2, rate[1] > 0, (1...240).contains(rate[0] / rate[1]) { media.rate = picture?.avg_frame_rate ?? "30" }
         return media
@@ -97,29 +100,6 @@ extension Media {
         }
     }
 
-    func smaller(_ size: String, compatible: Bool) throws -> [String] {
-        guard video != nil else { throw Problem("This file has no picture to compress.") }
-        // HDR only survives in the newer format, so it wins over playing everywhere.
-        let old = compatible && !isHDR
-        let short = ["small": 1080, "tiny": 720][size]
-        let scale = short.map { "scale='if(gte(iw,ih),-2,min(\($0),iw))':'if(gte(iw,ih),min(\($0),ih),-2)':flags=lanczos,\(Self.even)" } ?? Self.even
-        let picture = old ? ["-c:v", "h264_videotoolbox", "-pix_fmt", "yuv420p", "-q:v", "50"]
-            : isHDR ? ["-c:v", "hevc_videotoolbox", "-profile:v", "main10", "-pix_fmt", "p010le", "-q:v", "48", "-tag:v", "hvc1"]
-            : ["-c:v", "hevc_videotoolbox", "-pix_fmt", "yuv420p", "-q:v", "48", "-tag:v", "hvc1"]
-        return ["-map", "0:V:0", "-map", "0:a:0?", "-map_metadata", "0", "-vf", scale] + picture + ["-c:a", "aac_at", "-b:a", "128k", "-movflags", "+faststart"]
-    }
-}
-
-struct CompressVideo: Engine {
-    func run(_ work: Work) async throws -> [Made] {
-        let size = work.settings["size"]?.text ?? "same", compatible = work.settings["compatible"]?.flag ?? false
-        return try await work.each { input, progress in
-            let media = try await Media.read(input), out = work.scratch("mp4")
-            try await FFmpeg.run(["-i", FFmpeg.file(input)] + media.smaller(size, compatible: compatible) + [FFmpeg.file(out)], length: media.duration, progress: progress)
-            try mustBeSmaller(out, than: input)
-            return out
-        }.map { Made($0.file, name: "\($0.name) smaller", from: $0.original) }
-    }
 }
 
 struct VideoToGIF: Engine {

@@ -489,6 +489,7 @@ struct SettingControl: View {
             let now = value.number ?? range.lowerBound
             ValueSlider(title: setting.title, value: Binding { now } set: { value = .number(min(range.upperBound, max(range.lowerBound, ($0 / step).rounded() * step))) }, range: range) { unit == "%" ? "\(Int(($0 * 100).rounded()))%" : "\($0.formatted()) \(unit)" }
         case .toggle: Toggle(setting.title, isOn: Binding { value.flag ?? false } set: { value = .flag($0) })
+        case .size(let picks): SizePicker(title: setting.title, picks: picks, value: $value)
         case .edits: EmptyView()
         case .words(let hint, let secret):
             let words = Binding { value.text ?? "" } set: { value = .text($0) }

@@ -35,7 +35,7 @@ Estimate at the start (29 December 2026, 6:20 PM): about three hours of working 
 | README screenshots | Done in the new design, with made-up files and sample pictures drawn for this |
 | README demo, made with our own recorder | Waiting for one real recording |
 
-That covers every job on the list of 102, in 86 tools. Upscale Image was added later and makes 87. Some do two or three of the jobs, and the 14 developer tools are tabs of one Developer panel, as Thomas asked.
+That covers every job on the list of 102, in 86 tools. Upscale Image and Compress Audio were added later and make 88. Some do two or three of the jobs, and the 14 developer tools are tabs of one Developer panel, as Thomas asked.
 
 What was checked for the 79 new tools:
 
@@ -104,6 +104,7 @@ Estimate at the start (29 December 2026): about two to three hours of working ti
 
 | Tool | Tests | Finder request | Window, by click | Result checked |
 | --- | --- | --- | --- | --- |
+| Compress Video, Compress Audio, Compress Images, Compress PDF at a chosen size | Pass | Pass | Opens | Just under the size, original untouched, length, sound, words, colours, turned photos |
 | Compress Video, Convert Video, Video to GIF | Pass | Pass | Opens | Size, codec, length, frame count |
 | Extract Audio, Convert Audio | Pass | Pass | Opens | Format, length, cover art, title |
 | Convert Images | Pass | Pass | Converts, then Undo | Every format opens again |
@@ -133,5 +134,5 @@ All of them work on files they make themselves, in a folder that must not exist 
 - The first launch after each rebuild can take over 8 seconds while macOS checks the new binary. Later launches were ready in 0.6 to 1.4 seconds.
 - macOS took 2.5 to 4.5 seconds to say whether the Finder extension is on. That check runs in the background.
 - Word to PDF uses macOS's own reading of the file. Headers, footers and automatic page numbers don't come through, and table columns can be narrower than in Word.
-- Compress Images can't reduce the colours of a PNG with soft transparent edges, so those shrink less.
+- Compress Images can't reduce the colours of a PNG with soft transparent edges, so those lose pixels sooner to reach a small size.
 - Not clicked by a test: the Services menu, the keyboard shortcut, drag and drop, and the sign-in buttons.

@@ -13,6 +13,12 @@ public enum Finding {
     }
 
     public static func hits(_ text: String, in tools: [Tool] = Tools.ready) -> [Hit] {
+        let found = matches(text, in: tools)
+        // "Under 2 MB" is a choice already made.
+        guard let size = TargetSize.mentioned(in: text) else { return found }
+        return found.map { hit in hit.tool.sizeSetting.map { Hit(tool: hit.tool, settings: hit.settings.merging([$0.id: .number(size)]) { $1 }, score: hit.score, from: hit.from) } ?? hit }
+    }
+    private static func matches(_ text: String, in tools: [Tool]) -> [Hit] {
         let said = words(text)
         // A tab is found by its own name, though browsing shows only the panel it's in.
         let tools = tools + tools.filter { $0.engine == .panel }.flatMap { Tools.tabs(of: $0.id) }
@@ -175,7 +181,7 @@ public enum Finding {
         "convert-video": "convert change format mov mp4 webm mkv avi", "video-to-gif": "gif loop animate animation meme make", "mute-video": "mute silent silence sound audio remove no off strip volume", "change-speed": "slow slower motion fast faster speed timelapse time lapse double",
         "resize-video": "resize crop rotate vertical portrait tall square landscape sideways turn aspect tiktok reel shorts instagram story 9 16", "merge-videos": "merge join combine clip stitch together concatenate append", "replace-audio": "replace add swap music sound song soundtrack voiceover background dub",
         "extract-frames": "frame still picture photo grab snapshot image", "burn-subtitles": "caption subtitle srt vtt add text translate",
-        "extract-audio": "extract sound audio music rip save mp3 pull", "convert-audio": "convert change format mp3 m4a wav flac aac ogg song", "clean-audio": "clean noise background hiss hum denoise volume louder level normalise normalize voice podcast",
+        "extract-audio": "extract sound audio music rip save mp3 pull", "convert-audio": "convert change format mp3 m4a wav flac aac ogg song", "compress-audio": "compress shrink smaller reduce email size big large heavy long upload send sound song music podcast voice memo recording mp3 wav", "clean-audio": "clean noise background hiss hum denoise volume louder level normalise normalize voice podcast",
         "convert-images": "convert change format heic jpg jpeg png webp tiff photo picture open iphone windows android compatible", "compress-images": "compress shrink smaller reduce big large heavy upload email send size photo picture optimise optimize lighter",
         "remove-background": "remove background transparent cut cutout out subject erase delete isolate sticker", "upscale-image": "upscale enlarge enhance sharpen sharper bigger larger increase resolution quality blurry unblur pixelated 4k hd low small photo picture improve restore ai", "resize-images": "resize smaller shrink big large upload dimension pixel scale size photo picture thumbnail half", "rotate-images": "rotate turn sideway flip mirror upside down photo picture straighten",
         "remove-metadata": "metadata exif location gps place camera date private privacy strip remove photo picture", "blur-faces": "blur face hide anonymise anonymize pixelate censor cover people person", "beautify-screenshot": "beautify screenshot nice pretty look mockup background frame shadow polish",
@@ -220,7 +226,6 @@ public enum Finding {
         ([["crop"], ["photo", "picture", "image", "pic", "screenshot", "jpg", "png"]], "cropping pictures", ["resize-images"]),
         ([["brightness", "brighter", "dim", "dimmer", "night"], ["screen", "display", "monitor", "mac"]], "screen brightness", ["display-control"]),
         ([["gif"], ["big", "large", "smaller", "compress", "shrink", "size", "heavy", "reduce"]], "making a GIF smaller", ["video-to-gif"]),
-        ([["compress", "shrink", "smaller", "reduce"], ["mp3", "audio", "song", "music", "podcast", "m4a"]], "making sound files smaller", ["convert-audio"]),
         ([["video", "movie", "clip"], ["no", "lost", "missing", "without"], ["sound", "audio"], ["has", "have", "lost", "missing", "why"]], "bringing back lost sound", ["replace-audio", "media-info"]),
         ([["schedule"], ["email", "mail", "message"]], "scheduling email", []),
         ([["colorize", "colourize", "colorise"]], "coloring old photos", []),

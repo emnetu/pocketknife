@@ -21,22 +21,6 @@ extension PDFs {
     }
 }
 
-struct CompressPDF: Engine {
-    func run(_ work: Work) async throws -> [Made] {
-        try await work.each { input, _ in
-            let document = try PDFs.open(input, name: input.lastPathComponent), out = work.scratch("pdf")
-            // Pictures become JPEGs at 150 dots an inch. Words, lines and links stay as they are.
-            // PDFKit's own "optimize for screen" option leaves pictures inside existing PDFs alone, so this uses a Quartz filter.
-            let pictures: [String: Any] = ["Compression Quality": 0.6, "ImageCompression": "ImageJPEGCompress", "ImageScaleSettings": ["ImageResolution": 150, "ImageScaleInterpolate": 3]]
-            guard let filter = QuartzFilter(properties: ["Domains": ["Applications": true], "FilterType": 1, "Name": "Lighter", "FilterData": ["ColorSettings": ["ImageSettings": pictures]]]) else { throw Problem("This Mac couldn't prepare the compression.") }
-            try PDFs.save(document, to: out, options: [PDFDocumentWriteOption(rawValue: "QuartzFilter"): filter])
-            guard PDFDocument(url: out)?.pageCount == document.pageCount else { throw Problem("“\(input.lastPathComponent)” couldn't be compressed.") }
-            try mustBeSmaller(out, than: input)
-            return out
-        }.map { $0.named("smaller") }
-    }
-}
-
 struct SplitPDF: Engine {
     func run(_ work: Work) async throws -> [Made] {
         let every = work.settings["every"]?.text ?? "1"

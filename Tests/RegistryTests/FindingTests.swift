@@ -24,7 +24,7 @@ import Testing
         #expect(Set(tools).isSubset(of: ids.prefix(4)), "“\(phrase)” gave \(ids.prefix(5))")
         if let format { #expect(hits.first?.settings["format"] == .text(format), "“\(phrase)” chose \(String(describing: hits.first?.settings))") }
     }
-    @Test func halfAWord() { #expect(Set(["compress-video", "compress-images", "compress-pdf"]).isSubset(of: Finding.hits("comp").map(\.tool.id))) }
+    @Test func halfAWord() { #expect(Set(["compress-video", "compress-images", "compress-pdf", "compress-audio"]).isSubset(of: Finding.hits("comp").map(\.tool.id))) }
     @Test(arguments: ["invoice march", "tax 2025", "holiday barcelona", "budget final"]) func leavesFilesAlone(_ phrase: String) { #expect(Finding.hits(phrase).isEmpty, "“\(phrase)” gave \(Finding.hits(phrase).map(\.tool.id))") }
     static let second: [(String, String)] = [
         ("find big files", "storage-explorer"), ("cut video", "trim-video"), ("which apps start at login", "startup-items"), ("clean downloads", "organize-downloads"), ("color picker", "color-picker"), ("what colour is this", "color-picker"),
@@ -37,11 +37,11 @@ import Testing
     static let third: [(String, String)] = [
         ("join two clips", "merge-videos"), ("turn my pictures into one pdf", "images-to-pdf"), ("translate a letter to french", "translate"), ("mp3 from youtube video", "download-video"), ("make a photo less than 2mb", "compress-images"), ("iphone photos won't open on windows", "convert-images"),
         ("black out my address", "redact"), ("what's eating my disk", "storage-explorer"), ("is my battery ok", "battery-health"), ("get rid of an app completely", "uninstall-app"), ("get words off a picture", "extract-text"),
-        ("take the sound out of a video", "mute-video"), ("put two pdfs together", "merge-pdfs"), ("find photos I have twice", "find-duplicates"), ("compress mp4", "compress-video"),
+        ("take the sound out of a video", "mute-video"), ("put two pdfs together", "merge-pdfs"), ("find photos I have twice", "find-duplicates"), ("compress mp4", "compress-video"), ("compress mp3", "compress-audio"), ("make a podcast smaller", "compress-audio"), ("shrink a voice memo", "compress-audio"),
     ]
     @Test(arguments: third) func neverSaysNoWrongly(_ phrase: String, _ tool: String) { let ids = Finding.hits(phrase).map(\.tool.id); #expect(ids.first == tool, "“\(phrase)” gave \(ids.prefix(5))"); #expect(Finding.missing(phrase) == nil) }
     /// One shared word isn't a match. It says so instead.
-    @Test(arguments: ["pdf to excel", "screen brightness", "gif too big", "crop photo", "open rar", "photo to video", "video to avi", "schedule email", "colorize photo", "stabilize video", "pdf to powerpoint", "recover deleted photos", "compress mp3", "video has no sound"]) func saysWhatIsMissing(_ phrase: String) {
+    @Test(arguments: ["pdf to excel", "screen brightness", "gif too big", "crop photo", "open rar", "photo to video", "video to avi", "schedule email", "colorize photo", "stabilize video", "pdf to powerpoint", "recover deleted photos", "video has no sound"]) func saysWhatIsMissing(_ phrase: String) {
         #expect(Finding.hits(phrase).isEmpty || Finding.missing(phrase) != nil, "“\(phrase)” gave \(Finding.hits(phrase).map(\.tool.id))")
         #expect(Finding.missing(phrase) != nil, "“\(phrase)” says nothing")
     }

@@ -98,41 +98,21 @@ enum Pictures {
     }
 }
 
-/// Makes a picture lighter in its own format, keeping its size, date, place and colours.
-struct CompressImages: Engine {
-    func run(_ work: Work) async throws -> [Made] {
-        let quality = work.settings["quality"]?.number ?? 0.7
-        return try await work.each { input, _ in
-            let source = try Pictures.open(input), ext = input.pathExtension.lowercased(), out = work.scratch(ext.isEmpty ? "jpg" : ext)
-            guard CGImageSourceGetCount(source) == 1 || ["heic", "heif"].contains(ext) else { throw Problem("“\(input.lastPathComponent)” is animated or has several pages, which this tool leaves alone.") }
-            switch CGImageSourceGetType(source).flatMap({ UTType($0 as String) }) {
-            case .jpeg?, .heic?, .heif?:
-                guard let destination = CGImageDestinationCreateWithURL(out as CFURL, CGImageSourceGetType(source)!, 1, nil) else { throw Problem("This Mac can't write that format.") }
-                CGImageDestinationAddImageFromSource(destination, source, CGImageSourceGetPrimaryImageIndex(source), [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
-                guard CGImageDestinationFinalize(destination) else { throw Problem("“\(input.lastPathComponent)” couldn't be compressed.") }
-            case .webP?: try await Pictures.convert(input, to: .webp, quality: quality, at: out, scratch: work.scratch("png"))
-            case .png?: try await PNG.compress(input, to: out, quality: quality, scratch: work.scratch)
-            default: throw Problem("This kind of image can't be made smaller as it is. Convert it to JPEG or HEIC instead.")
-            }
-            try mustBeSmaller(out, than: input)
-            return out
-        }.map { Made($0.file, name: "\($0.name) smaller", from: $0.original) }
-    }
-}
-
 enum PNG {
-    /// Fewer colours when nobody would see it, and otherwise a tighter pack of exactly the same pixels.
-    static func compress(_ input: URL, to out: URL, quality: Double, scratch: (String) -> URL) async throws {
+    /// The same pixels packed as tightly as they go, and a version with 256 colours with how far it strays, from 0 to 1.
+    /// FFmpeg's palette is either clear or solid, which would leave soft edges jagged, so pictures with those have no second version.
+    /// `hard` takes about six times as long for the last tenth.
+    static func pack(_ input: URL, details: URL, hard: Bool = true, scratch: (String) -> URL) async throws -> (same: URL, few: (file: URL, shift: Double)?) {
         let few = scratch("png"), same = scratch("png")
-        async let a: Void = FFmpeg.run(["-i", FFmpeg.file(input), "-filter_complex", "[0:v]format=rgba,split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=sierra2_4a", "-frames:v", "1", "-pred", "none", "-compression_level", "9", FFmpeg.file(few)])
-        async let b: Void = FFmpeg.run(["-i", FFmpeg.file(input), "-frames:v", "1", "-pred", "mixed", "-compression_level", "9", FFmpeg.file(same)])
+        async let a: Void = FFmpeg.run(["-i", FFmpeg.file(input), "-filter_complex", "[0:v]format=rgba,split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=sierra2_4a", "-frames:v", "1", "-pred", "none", "-compression_level", hard ? "9" : "6", FFmpeg.file(few)])
+        async let b: Void = FFmpeg.run(["-i", FFmpeg.file(input), "-frames:v", "1", "-pred", "mixed", "-compression_level", hard ? "9" : "6", FFmpeg.file(same)])
         _ = try await (a, b)
-        // FFmpeg's palette is either clear or solid, which would leave soft edges jagged, so those keep every colour.
+        try carryDetails(from: details, to: same)
         let pixels = try bytes(input), soft = stride(from: 3, to: pixels.count, by: 4).contains { pixels[$0] != 0 && pixels[$0] != 255 }
-        // At 70% quality this allows about one step in a hundred of difference; at 95%, almost none.
-        let close = try !soft && difference(input, few) < (1 - quality) * 0.04
-        try carryDetails(from: input, to: close ? few : same)
-        try FileManager.default.moveItem(at: close ? few : same, to: out)
+        if soft { return (same, nil) }
+        let shift = try difference(input, few)
+        try carryDetails(from: details, to: few)
+        return (same, (few, shift))
     }
 
     private static func bytes(_ url: URL) throws -> [UInt8] {

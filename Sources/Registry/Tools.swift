@@ -63,8 +63,8 @@ public enum Tools {
              [Setting("format", "Save as", .choice([.init("mp4", "MP4"), .init("gif", "GIF")]), initial: .text("mp4")), Setting("size", "Size", .choice([.init("hd", "1080p"), .init("4k", "4K")]), initial: .text("hd"))], verb: "Record", .ready),
         tool("trim-video", "Trim Video", "Keep only the good part", .video, [.video], .ffmpeg, everywhere,
              [edits, Setting("quick", "Cut without encoding again", .toggle, initial: .flag(false))], verb: "Save", .ready),
-        tool("compress-video", "Compress Video", "Smaller, looks the same", .video, [.video], .ffmpeg, everywhere,
-             [choice("size", "Aim for", ["same": "Same size picture", "small": "Up to 1080p", "tiny": "Up to 720p"]), Setting("compatible", "Plays on older devices", .toggle, initial: .flag(false))], verb: "Compress", .ready),
+        tool("compress-video", "Compress Video", "Down to the size you choose", .video, [.video], .ffmpeg, everywhere,
+             [target([5, 10, 25, 50, 100, 500]), Setting("compatible", "Plays on older devices", .toggle, initial: .flag(false))], verb: "Compress", .ready),
         tool("convert-video", "Convert Video", "MP4, MOV, WebM or GIF", .video, [.video], .ffmpeg, [.menuBar, .window], [format([.mp4, .mov, .gif, .mp3, .webm])], verb: "Convert", .ready),
         tool("video-to-gif", "Video to GIF", "A loop, ready to paste", .video, [.video], .ffmpeg, everywhere,
              [choice("width", "Width", ["480": "480", "720": "720", "1080": "1080"], first: "720"), choice("fps", "Frames a second", ["10": "10", "15": "15", "25": "25"], first: "15")], verb: "Make GIF", .ready),
@@ -83,6 +83,7 @@ public enum Tools {
         tool("burn-subtitles", "Burn In Subtitles", "Captions that always show", .video, [.video, .subtitle], .apple, everywhere,
              [choice("size", "Text size", ["small": "Small", "medium": "Medium", "large": "Large"], first: "medium")], minimum: 2, verb: "Add Subtitles", .ready),
         tool("convert-audio", "Convert Audio", "MP3, M4A, WAV or FLAC", .audio, [.audio], .ffmpeg, [.menuBar, .window], [format([.mp3, .m4a, .wav, .flac])], verb: "Convert", .ready),
+        tool("compress-audio", "Compress Audio", "Sound files, down to size", .audio, [.audio], .ffmpeg, everywhere, [target([1, 2, 5, 10, 25, 50])], verb: "Compress", .ready),
         tool("clean-audio", "Clean Up Audio", "Less noise, even volume", .audio, [.audio, .video], .ffmpeg, everywhere,
              [choice("strength", "Noise removal", ["light": "Light", "medium": "Medium", "strong": "Strong"], first: "medium")], verb: "Clean Up", .ready),
         tool("mark-up", "Mark Up", "Arrows, boxes and words", .images, [.image], .apple, everywhere, [edits], verb: "Save", .ready),
@@ -91,8 +92,8 @@ public enum Tools {
              [format([.jpeg, .png, .heic, .webp, .pdf, .tiff]), Setting("quality", "Quality", .range(0.4...1, step: 0.05, unit: "%"), initial: .number(0.85))], verb: "Convert", .ready),
         tool("upscale-image", "Upscale Image", "Larger and sharper, up to 4K and beyond", .images, [.image], .apple, everywhere,
              [choice("size", "Make it", ["2x": "2x", "4k": "4K", "max": "Max"], first: "4k"), Setting("model", "Model", .words(hint: "fast"), initial: .text("fast"))], verb: "Upscale", .ready),
-        tool("compress-images", "Compress Images", "Lighter photos, same size", .images, [.image], .apple, everywhere,
-             [Setting("quality", "Quality", .range(0.3...0.95, step: 0.05, unit: "%"), initial: .number(0.7))], verb: "Compress", .ready),
+        tool("compress-images", "Compress Images", "Photos under the size you need", .images, [.image], .apple, everywhere,
+             [target([0.5, 1, 2, 5, 10, 25])], verb: "Compress", .ready),
         tool("remove-background", "Remove Background", "Lift the subject out", .images, [.image], .apple, everywhere,
              [Setting("trim", "Trim to the subject", .toggle, initial: .flag(false))], verb: "Remove Background", .ready),
         tool("resize-images", "Resize Images", "Smaller, same proportions", .images, [.image], .apple, everywhere,
@@ -114,7 +115,7 @@ public enum Tools {
              [choice("backdrop", "Background", ["green": "Green", "blue": "Blue", "orange": "Orange", "pink": "Pink", "amber": "Amber", "foam": "Light", "night": "Dark"]), Setting("space", "Space around", .range(0.02...0.2, step: 0.01, unit: "%"), initial: .number(0.08))], verb: "Beautify", .ready),
         tool("watermark", "Watermark", "Your name on every picture", .images, [.image], .apple, [.menuBar, .window],
              [Setting("words", "Text", .words(hint: "Your name"), initial: .text("")), choice("place", "Where", ["corner": "Corner", "middle": "Middle", "tiled": "All over"]), Setting("strength", "Strength", .range(0.1...1, step: 0.05, unit: "%"), initial: .number(0.5))], verb: "Add Watermark", .ready),
-        tool("compress-pdf", "Compress PDF", "Lighter pictures, sharp text", .docs, [.pdf], .apple, everywhere, verb: "Compress", .ready),
+        tool("compress-pdf", "Compress PDF", "Lighter pictures, sharp text", .docs, [.pdf], .apple, everywhere, [target([1, 2, 5, 10, 25, 50])], verb: "Compress", .ready),
         tool("split-pdf", "Split PDF", "One document into several", .docs, [.pdf], .apple, everywhere,
              [choice("every", "New file every", ["1": "Page", "2": "2 pages", "5": "5 pages", "10": "10 pages", "half": "Half"])], verb: "Split", .ready),
         tool("searchable-pdf", "Make PDF Searchable", "Find words in a scan", .docs, [.pdf], .apple, everywhere, verb: "Make Searchable", .ready),
@@ -219,6 +220,8 @@ public enum Tools {
     private static let everywhere: Set<Tool.Place> = [.finder, .menuBar, .window]
 
     private static let edits = Setting("edits", "Changes", .edits, initial: .text(""))
+
+    private static func target(_ picks: [Double]) -> Setting { Setting("target", "Make it smaller than", .size(picks: picks), initial: .number(TargetSize.automatic)) }
 
     private static func format(_ formats: [Format]) -> Setting {
         Setting("format", "Convert to", .choice(formats.map { .init($0.rawValue, $0.title) }), initial: .text(formats[0].rawValue))

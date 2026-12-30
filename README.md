@@ -1,6 +1,6 @@
 # Pocketknife
 
-87 everyday tools for your Mac, in one free app. Convert a video, merge PDFs, cut out a background or clear out old files, from the menu bar or a right-click in Finder. The tools work on your Mac, and your files stay there.
+88 everyday tools for your Mac, in one free app. Convert a video, merge PDFs, cut out a background or clear out old files, from the menu bar or a right-click in Finder. The tools work on your Mac, and your files stay there.
 
 Built with Swift and Blood. Open source, no account, no analytics, no paid tier.
 
@@ -28,7 +28,7 @@ The files in these pictures are made up.
 | | |
 | --- | --- |
 | Video | Burn In Subtitles, Change Speed, Compress Video, Convert Video, Download Video, Extract Frames, Media Info, Merge Videos, Mute Video, Record Screen, Replace Audio, Resize & Rotate Video, Trim Video, Video to GIF |
-| Audio | Clean Up Audio, Convert Audio, Extract Audio, Record Audio, Trim Audio |
+| Audio | Clean Up Audio, Compress Audio, Convert Audio, Extract Audio, Record Audio, Trim Audio |
 | Images | Beautify Screenshot, Blur Faces, Color Picker, Compress Images, Convert Images, Mark Up, Remove Background, Remove Metadata, Resize Images, Rotate Images, Screenshot, Upscale Image, Watermark |
 | Docs | Add Password, Compress PDF, Convert Documents, Crop PDF, Extract Text, Fill & Sign, Images to PDF, Make PDF Searchable, Merge PDFs, Organize PDF, PDF to Images, PDF to Word, PowerPoint & Excel to PDF, Redact, Remove Password, Scan Document, Split PDF, Web Page to PDF, Word to PDF |
 | Text and speech | Ask a Document, Capture Text, Case Converter, Summarize, Text to Speech, Transcribe, Translate, Word Counter |
