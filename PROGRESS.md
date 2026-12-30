@@ -14,6 +14,10 @@ Nothing here stops the build. Each item says what stays unproven until it's done
 - **Apple Developer account**, to sign and notarize a download other people can open. The steps are in `docs/releasing.md`.
 - **Say when to push.** The GitHub repo is already public, with only the first commit. Everything since is local.
 
+## Known problem
+
+- **Don't share a build made before the redesign lands.** Free Up Space ticks some files by default that can't be got back, such as old archives, old screenshots and disk images someone made themselves. Nothing moves without a confirmation, and it only goes to the Trash, but the starting picks are too bold. The fix is on the redesign branch.
+
 ## Phase 2
 
 Estimate at the start (29 December 2026, 6:20 PM): about three hours of working time for the engines, tool logic and tests. The new design is being made separately, and the README, screenshots and click-through wait for it.
