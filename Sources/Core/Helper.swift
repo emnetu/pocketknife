@@ -13,11 +13,14 @@ public enum Helper {
     /// Runs a program, handing over each line it prints. Cancelling the task stops the program.
     /// Returns the end of its error output.
     @discardableResult
-    public static func run(_ program: URL, _ arguments: [String], onLine: @escaping @Sendable (String) -> Void = { _ in }) async throws -> String {
+    public static func run(_ program: URL, _ arguments: [String], input: Data? = nil, environment: [String: String]? = nil, folder: URL? = nil, onLine: @escaping @Sendable (String) -> Void = { _ in }) async throws -> String {
         let process = Process(), out = Pipe(), err = Pipe()
         process.executableURL = program
         process.arguments = arguments
-        process.standardInput = FileHandle.nullDevice
+        let into = input.map { _ in Pipe() }
+        if let into { process.standardInput = into } else { process.standardInput = FileHandle.nullDevice }
+        if let environment { process.environment = environment }
+        if let folder { process.currentDirectoryURL = folder }
         process.standardOutput = out
         process.standardError = err
         try Task.checkCancellation()
@@ -28,6 +31,11 @@ public enum Helper {
             }
             try process.run()
             if Task.isCancelled { process.terminate() }
+            if let into, let input {
+                // Off to the side: a full pipe would block, and a program that quits early mustn't take the app with it.
+                fcntl(into.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+                Task.detached { try? into.fileHandleForWriting.write(contentsOf: input); try? into.fileHandleForWriting.close() }
+            }
             async let errors: String = Task.detached {
                 String(decoding: ((try? err.fileHandleForReading.readToEnd()) ?? Data()).suffix(4_000), as: UTF8.self)
             }.value

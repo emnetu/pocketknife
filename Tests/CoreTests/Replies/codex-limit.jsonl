@@ -1,0 +1,4 @@
+{"type": "thread.started", "thread_id": "removed"}
+{"type": "turn.started"}
+{"type": "error", "message": "You\u2019ve hit your usage limit. Visit https://chatgpt.com/settings/usage to purchase more credits or try again at Jan 4th, 2027 3:23 PM."}
+{"type": "turn.failed", "error": {"message": "You\u2019ve hit your usage limit. Visit https://chatgpt.com/settings/usage to purchase more credits or try again at Jan 4th, 2027 3:23 PM."}}

@@ -15,6 +15,6 @@ done
 failed=0
 for i in "${!pids[@]}"; do
   wait "${pids[$i]}" || failed=1
-  grep -E "✘|recorded an issue|Test run|rror:" "$LOGS/${suites[$i]}" || { echo "${suites[$i]}: no result"; tail -5 "$LOGS/${suites[$i]}"; failed=1; }
+  grep -E "✘|LIVE|recorded an issue|Test run|rror:" "$LOGS/${suites[$i]}" || { echo "${suites[$i]}: no result"; tail -5 "$LOGS/${suites[$i]}"; failed=1; }
 done
 exit $failed

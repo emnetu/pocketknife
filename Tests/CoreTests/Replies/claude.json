@@ -1,0 +1,12 @@
+{
+ "type": "result",
+ "subtype": "success",
+ "is_error": false,
+ "result": "{\"title\":\"Safest to remove: Installer.dmg (900 MB)\",\"remove\":[1]}",
+ "structured_output": {
+  "title": "Safest to remove: Installer.dmg (900 MB)",
+  "remove": [
+   1
+  ]
+ }
+}
