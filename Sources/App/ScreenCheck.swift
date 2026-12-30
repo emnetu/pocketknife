@@ -417,7 +417,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
                 var left = window.contentView.map { [$0] } ?? [], field: NSTextField?
                 while let view = left.popLast() { if let f = view as? NSTextField, f.isEditable { field = f }; left += view.subviews }
                 if let field, window.makeFirstResponder(field), let typed = window.firstResponder as? NSTextView { typed.insertText("When does the lease end?", replacementRange: typed.selectedRange()) } else { check(false, "Ask a Document: no box for the question") }
-                await press(window, tool.verb); let ok = await sees(window, "From the text", seconds: 25); let said = self.words(window), right = ok && said.contains { $0.contains("2027") }; check(right, "Ask a Document: an answer and where it came from" + (right ? "" : ". On screen: \(said.prefix(40))"))
+                await press(window, tool.verb); let ok = await sees(window, "From the text", seconds: 25), date = await sees(window, "2027", seconds: 3); let said = self.words(window), right = ok && date; check(right, "Ask a Document: an answer and where it came from" + (right ? "" : ". On screen: \(said.prefix(40))"))
             case "translate":
                 await press(window, tool.verb); let ok = await sees(window, "Åse", seconds: 25), said = self.words(window); check(ok && said.contains { $0.contains("2027") && !$0.contains("The lease") }, "Translate: \(said.first { $0.contains("Åse") }?.prefix(90) ?? self.words(window).suffix(8).joined(separator: "|").prefix(300))")
                 await press(window, "Save as Text"); _ = await sees(window, "Show in Finder"); check(fresh("Lease in") != nil, "Translate: saved as text")
