@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import PDFKit
 import Registry
 import WebKit
 
@@ -12,6 +13,40 @@ struct ConvertDocuments: Engine {
             let out = work.scratch(format.fileExtension), folder = work.workspace.appendingPathComponent(UUID().uuidString, isDirectory: true)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try await Documents.convert(input, to: format, at: out, scratch: folder)
+            return out
+        }
+    }
+}
+
+/// PowerPoint and Excel, as Quick Look draws them.
+struct OfficeToPDF: Engine {
+    func run(_ work: Work) async throws -> [Made] {
+        try await work.each { input, progress in
+            let out = work.scratch("pdf"), folder = work.workspace.appendingPathComponent(UUID().uuidString, isDirectory: true), name = input.lastPathComponent
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            guard let page = try await Documents.preview(input, in: folder) else { throw Problem("“\(name)” can't be opened. It may be damaged or protected with a password.") }
+            let html = try String(decoding: Data(contentsOf: page), as: UTF8.self)
+            if html.contains("class=\"slide\"") { try await Paper.slides(page, to: out); return out }
+            // A workbook with several sheets is a page of tabs, each pointing at a sheet.
+            let tab = try NSRegularExpression(pattern: #"<div class="TabHeader">(.*?)</div><a href="([^"/]+)">"#, options: .dotMatchesLineSeparators)
+            let tabs = tab.matches(in: html, range: NSRange(html.startIndex..., in: html)).compactMap { m -> (String, URL)? in
+                guard let title = Range(m.range(at: 1), in: html), let file = Range(m.range(at: 2), in: html) else { return nil }
+                return (String(html[title]).unescapedFromHTML, page.deletingLastPathComponent().appendingPathComponent(String(html[file])))
+            }
+            guard html.contains("<table") || !tabs.isEmpty else { throw Problem("“\(name)” has nothing this app can turn into a PDF.") }
+            if tabs.isEmpty { try await Paper.sheet(page, title: nil, to: out); return out }
+            let result = PDFDocument()
+            for (i, (title, file)) in tabs.enumerated() {
+                try Task.checkCancellation()
+                guard let text = try? Data(contentsOf: file), text.range(of: Data("<td".utf8)) != nil else { continue }
+                let one = work.scratch("pdf")
+                try await Paper.sheet(file, title: title, to: one)
+                let part = try PDFs.open(one, name: name)
+                for p in 0..<part.pageCount { if let sheet = part.page(at: p)?.copy() as? PDFPage { result.insert(sheet, at: result.pageCount) } }
+                progress(Double(i + 1) / Double(tabs.count))
+            }
+            guard result.pageCount > 0 else { throw Problem("Every sheet in “\(name)” is empty.") }
+            try PDFs.save(result, to: out)
             return out
         }
     }
@@ -91,7 +126,7 @@ enum Documents {
     }
     private static func unreadable(_ url: URL) -> Problem { Problem("“\(url.lastPathComponent)” can't be opened. It may be damaged or protected with a password.") }
 
-    private static func preview(_ input: URL, in scratch: URL) async throws -> URL? {
+    static func preview(_ input: URL, in scratch: URL) async throws -> URL? {
         // It names its folder after the file, so give it a plain copy to work from.
         let copy = scratch.appendingPathComponent("document").appendingPathExtension(input.pathExtension)
         try FileManager.default.copyItem(at: input, to: copy)
@@ -114,6 +149,7 @@ enum Documents {
 }
 
 extension String {
+    var unescapedFromHTML: String { [("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&amp;", "&")].reduce(self) { $0.replacingOccurrences(of: $1.0, with: $1.1) } }
     var escapedForHTML: String { replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;") }
 }
 
@@ -142,11 +178,7 @@ extension String {
     }
 
     static func print(_ page: URL, reading folder: URL, to out: URL, previewFont: String? = nil) async throws {
-        let allowed = ["file", "data", "about"].map { #",{"trigger":{"url-filter":"^\#($0):"},"action":{"type":"ignore-previous-rules"}}"# }.joined()
-        let block = #"[{"trigger":{"url-filter":".*"},"action":{"type":"block"}}"# + allowed + "]"
-        guard let rules = try await WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "offline", encodedContentRuleList: block) else { throw Problem("The page couldn't be laid out.") }
-        let paper = Paper(rules)
-        try await withCheckedThrowingContinuation { paper.loaded = $0; paper.web.loadFileURL(page, allowingReadAccessTo: folder) }
+        let paper = try await open(page, reading: folder)
         var margins = NSEdgeInsets(top: 56, left: 60, bottom: 56, right: 60), sheet = CGSize(width: 595, height: 842)
         if Locale.current.measurementSystem == .us { sheet = CGSize(width: 612, height: 792) }
         if let previewFont {
@@ -162,16 +194,62 @@ extension String {
                 margins = NSEdgeInsets(top: max(18, f[1]), left: f[2], bottom: max(18, f[3]), right: f[4])
             }
         }
+        try await paper.save(sheet, margins, to: out)
+    }
+
+    private static func open(_ page: URL, reading folder: URL? = nil) async throws -> Paper {
+        let allowed = ["file", "data", "about"].map { #",{"trigger":{"url-filter":"^\#($0):"},"action":{"type":"ignore-previous-rules"}}"# }.joined()
+        let block = #"[{"trigger":{"url-filter":".*"},"action":{"type":"block"}}"# + allowed + "]"
+        guard let rules = try await WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "offline", encodedContentRuleList: block) else { throw Problem("The page couldn't be laid out.") }
+        let paper = Paper(rules)
+        try await withCheckedThrowingContinuation { paper.loaded = $0; paper.web.loadFileURL(page, allowingReadAccessTo: folder ?? page.deletingLastPathComponent()) }
+        return paper
+    }
+
+    private func save(_ sheet: CGSize, _ margins: NSEdgeInsets, to out: URL) async throws {
         let info = NSPrintInfo()
         info.paperSize = sheet
         info.topMargin = margins.top; info.leftMargin = margins.left; info.bottomMargin = margins.bottom; info.rightMargin = margins.right
         info.horizontalPagination = .fit; info.verticalPagination = .automatic; info.isHorizontallyCentered = false; info.isVerticallyCentered = false
         info.jobDisposition = .save; info.dictionary()[NSPrintInfo.AttributeKey.jobSavingURL] = out
-        let job = paper.web.printOperation(with: info)
+        let job = web.printOperation(with: info)
         job.showsPrintPanel = false; job.showsProgressPanel = false
         job.view?.frame = CGRect(origin: .zero, size: sheet)
-        let done = await withCheckedContinuation { paper.printed = $0; job.runModal(for: paper.window, delegate: paper, didRun: #selector(ran(_:success:context:)), contextInfo: nil) }
+        let done = await withCheckedContinuation { printed = $0; job.runModal(for: window, delegate: self, didRun: #selector(ran(_:success:context:)), contextInfo: nil) }
         guard done, FileManager.default.fileExists(atPath: out.path) else { throw Problem("The PDF couldn't be written.") }
+    }
+
+    /// Each slide on a page of its own size, with its colours, straight from Quick Look's drawing.
+    static func slides(_ page: URL, to out: URL) async throws {
+        let paper = try await open(page)
+        let found = try await paper.web.evaluateJavaScript("""
+        (() => { const css = document.createElement('style'); css.textContent = 'body{margin:0!important;background:#fff!important}div.slide{margin:0!important;box-shadow:none!important;-webkit-box-shadow:none!important}div.loading-slide{display:none!important}'; document.head.appendChild(css);
+          return [...document.querySelectorAll('div.slide')].map(e => { const r = e.getBoundingClientRect(); return [r.left + scrollX, r.top + scrollY, r.width, r.height] }) })()
+        """) as? [[Double]] ?? []
+        guard let last = found.last, found.allSatisfy({ $0.count == 4 && $0[2] > 10 && $0[3] > 10 }) else { throw Problem("No slides could be read.") }
+        // Tall enough to hold every slide, because only what fits is drawn.
+        paper.web.setFrameSize(CGSize(width: found.map { $0[0] + $0[2] }.max() ?? 960, height: min(16_000, last[1] + last[3])))
+        let result = PDFDocument()
+        for place in found {
+            try Task.checkCancellation()
+            let one = WKPDFConfiguration(); one.rect = CGRect(x: place[0], y: place[1], width: place[2], height: place[3])
+            guard let document = PDFDocument(data: try await paper.web.pdf(configuration: one)), let sheet = document.page(at: 0)?.copy() as? PDFPage else { throw Problem("Slide \(result.pageCount + 1) couldn't be drawn.") }
+            result.insert(sheet, at: result.pageCount)
+        }
+        try PDFs.save(result, to: out)
+    }
+
+    /// One worksheet. The paper turns or grows to suit a wide one, so the words stay big enough to read.
+    static func sheet(_ page: URL, title: String?, to out: URL) async throws {
+        let paper = try await open(page)
+        let heading = title.map { "const h = document.createElement('div'); h.textContent = \(quoted($0)); h.style.cssText = 'font:bold 15px Helvetica;margin:0 0 10px'; document.body.prepend(h);" } ?? ""
+        let width = try await paper.web.evaluateJavaScript("""
+        (() => { const css = document.createElement('style'); css.textContent = 'body{margin:0!important}*{-webkit-print-color-adjust:exact}.showGridlines td{border:0.5px solid #d2d2df}tr{break-inside:avoid}'; document.head.appendChild(css); \(heading)
+          const w = Math.max(...[...document.querySelectorAll('table')].map(t => t.getBoundingClientRect().width), 0); document.body.style.zoom = 1.25; return w })()
+        """) as? Double ?? 0
+        let us = Locale.current.measurementSystem == .us, short = us ? 612.0 : 595.0, long = us ? 792.0 : 842.0, margin = 36.0
+        let size = width <= short - margin * 2 ? CGSize(width: short, height: long) : width <= long - margin * 2 ? CGSize(width: long, height: short) : CGSize(width: width + margin * 2, height: (width + margin * 2) * short / long)
+        try await paper.save(size, NSEdgeInsets(top: margin, left: margin, bottom: margin, right: margin), to: out)
     }
 
     /// Text made safe to put inside a script.

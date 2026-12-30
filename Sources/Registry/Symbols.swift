@@ -15,7 +15,7 @@ extension Tool {
         "screenshot-sweep": "camera.viewfinder",
         // Documents
         "merge-pdfs": "doc.on.doc", "organize-pdf": "square.grid.2x2", "fill-sign": "signature", "redact": "eye.slash.fill", "images-to-pdf": "photo.on.rectangle", "pdf-to-images": "photo.stack", "convert-documents": "arrow.triangle.2.circlepath", "word-to-pdf": "doc.badge.arrow.up",
-        "extract-text": "text.viewfinder", "compress-pdf": "arrow.down.right.and.arrow.up.left", "split-pdf": "scissors", "searchable-pdf": "doc.text.magnifyingglass", "pdf-to-word": "doc.richtext",
+        "extract-text": "text.viewfinder", "office-to-pdf": "chart.bar.doc.horizontal", "compress-pdf": "arrow.down.right.and.arrow.up.left", "split-pdf": "scissors", "searchable-pdf": "doc.text.magnifyingglass", "pdf-to-word": "doc.richtext",
         "crop-pdf": "crop", "scan-document": "doc.viewfinder", "lock-pdf": "lock.fill", "unlock-pdf": "lock.open.fill",
         // Files
         "storage-explorer": "internaldrive", "find-duplicates": "square.on.square", "free-up-space": "wand.and.sparkles", "ask": "sparkle.magnifyingglass",

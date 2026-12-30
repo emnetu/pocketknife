@@ -123,6 +123,7 @@ public enum Tools {
         tool("unlock-pdf", "Remove Password", "Open a PDF you have the password for", .docs, [.pdf], .apple, [.menuBar, .window], [Setting("password", "Its password", .words(hint: "Password", secret: true), initial: .text(""))], verb: "Unlock", .ready),
         tool("convert-documents", "Convert Documents", "Word, text, Markdown and HTML", .docs, [.document], .apple, [.menuBar, .window], [format([.pdf, .docx, .markdown, .txt, .html, .rtf])], verb: "Convert", .ready),
         tool("word-to-pdf", "Word to PDF", "Ready to send or print", .docs, [.document], .apple, [.menuBar, .window], [format([.pdf])], verb: "Make PDF", .ready),
+        tool("office-to-pdf", "PowerPoint & Excel to PDF", "Slides and sheets, ready to send", .docs, [.office], .apple, [.menuBar, .window], [format([.pdf])], verb: "Make PDF", .ready),
         tool("extract-text", "Extract Text", "From photos, scans and PDFs", .docs, [.image, .pdf], .apple, everywhere, verb: "Extract text", .ready),
         tool("storage-explorer", "Storage Explorer", "See what’s filling the disk", .files, [.folder], .disk, [.menuBar, .window], verb: "Scan", .ready),
         tool("find-duplicates", "Find Duplicates", "Exact copies only", .files, [.folder], .disk, everywhere, verb: "Find duplicates", .ready),
@@ -184,7 +185,8 @@ public enum Tools {
         case .audio: find("convert-audio")
         case .document: find("convert-documents")
         case .pdf: find("pdf-to-images")
-        case .office, .archive, .subtitle, .folder, .other: nil
+        case .office: find("office-to-pdf")
+        case .archive, .subtitle, .folder, .other: nil
         }
     }
 

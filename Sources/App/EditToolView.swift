@@ -185,7 +185,8 @@ struct MarkEditor: View {
     @Binding var edits: Edits
     @State private var pages = 1
     @State private var page = 0
-    @State private var image: CGImage?
+    /// With the page it shows, so nobody draws on one page while looking at another.
+    @State private var shown: (page: Int, image: CGImage)?
     @State private var problem: String?
     @State private var kind: Mark.Kind?
     @State private var selected: Mark.ID?
@@ -211,7 +212,8 @@ struct MarkEditor: View {
     var body: some View {
         VStack(spacing: Theme.Space.s) {
             bar
-            if let image {
+            if let shown, shown.page == page {
+                let image = shown.image
                 ZStack {
                     MarkCanvas(image: image, page: page, marks: Binding { edits.marks } set: { edits.marks = $0 }, selected: $selected, tool: kind, color: color, size: size, words: kind == .number ? "\(edits.marks.filter { $0.kind == .number }.count + 1)" : (words.isEmpty ? "Text" : words), signature: signature) { mark in
                         past.append(Array(edits.marks.dropLast()))
@@ -230,7 +232,7 @@ struct MarkEditor: View {
         }
         .task(id: page) {
             let file = file, page = page
-            switch await Task.detached(operation: { Result { try Peek.page(page, of: file) } }).value { case .success(let made): image = made; case .failure(let error): problem = error.localizedDescription }
+            switch await Task.detached(operation: { Result { try Peek.page(page, of: file) } }).value { case .success(let made): if page == self.page { shown = (page, made) }; case .failure(let error): problem = error.localizedDescription }
         }
         .onChange(of: fields) { before, now in if !before.isEmpty { edits.fields = now.map { .init($0.id, $0.value) } } }
         .onDisappear { AppModel.shared.notice = nil }
