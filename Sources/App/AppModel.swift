@@ -25,7 +25,7 @@ final class AppModel: ObservableObject {
     /// Set when the choice has already been made, so the tool starts as it opens.
     var startsAtOnce = false
     /// How often each tool has been used, on this Mac only.
-    @AppStorage("toolUses") private var uses = ""
+    @AppStorage("toolUses", store: Kept.store) private var uses = ""
     private var counts: [String: Int] { Dictionary(uses.split(separator: ",").compactMap { let p = $0.split(separator: ":"); return p.count == 2 ? (String(p[0]), Int(p[1]) ?? 0) : nil }, uniquingKeysWith: +) }
     func count(_ tool: Tool) { var all = counts; all[tool.id, default: 0] += 1; uses = all.map { "\($0.key):\($0.value)" }.joined(separator: ",") }
     var favourites: (tools: [Tool], used: Bool) {
@@ -34,7 +34,7 @@ final class AppModel: ObservableObject {
     }
     /// Where the window is when no tool is open.
     @Published var place = Place.home
-    @AppStorage("pinnedTools") private var pinnedIDs = "record-screen,free-up-space,convert-images,compress-video,merge-pdfs"
+    @AppStorage("pinnedTools", store: Kept.store) private var pinnedIDs = "record-screen,free-up-space,convert-images,compress-video,merge-pdfs"
     var pinned: [Tool] { pinnedIDs.split(separator: ",").compactMap { id in tools.first { $0.id == id } } }
     func isPinned(_ tool: Tool) -> Bool { pinnedIDs.split(separator: ",").contains { $0 == tool.id } }
     func pin(_ tool: Tool, _ on: Bool) {
@@ -56,10 +56,10 @@ final class AppModel: ObservableObject {
     /// Brings the window forward on a tool. The app delegate fills this in.
     var showTool: (Tool?) -> Void = { _ in }
 
-    @AppStorage("resultsFolder") var resultsFolder = ""
-    @AppStorage("imageQuality") var imageQuality = 0.85
-    @AppStorage("welcomed") var welcomed = false
-    @AppStorage("shortcut") var shortcut = Shortcut.optionCommandK.rawValue
+    @AppStorage("resultsFolder", store: Kept.store) var resultsFolder = ""
+    @AppStorage("imageQuality", store: Kept.store) var imageQuality = 0.85
+    @AppStorage("welcomed", store: Kept.store) var welcomed = false
+    @AppStorage("shortcut", store: Kept.store) var shortcut = Shortcut.optionCommandK.rawValue
 
     /// Where results from the window go: the folder people picked, or a new dated one in Downloads.
     var windowDestination: Destination {

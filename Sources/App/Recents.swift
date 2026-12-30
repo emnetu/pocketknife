@@ -18,9 +18,9 @@ import SwiftUI
     @Published var biggest: [URL] = []
     private var looking = false
 
-    init() { access = UserDefaults.standard.bool(forKey: "showsLatest") || Finders.fixture != nil ? .allowed : .unasked }
+    init() { access = Kept.store.bool(forKey: "showsLatest") || Finders.fixture != nil ? .allowed : .unasked }
 
-    func allow() { UserDefaults.standard.set(true, forKey: "showsLatest"); access = .allowed; refresh() }
+    func allow() { Kept.store.set(true, forKey: "showsLatest"); access = .allowed; refresh() }
 
     func refresh() {
         guard access != .unasked, !looking else { return }

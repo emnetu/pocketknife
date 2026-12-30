@@ -7,13 +7,13 @@ import UserNotifications
 /// Looks now and then for things worth tidying. Off until someone turns it on, silent unless they ask for notifications, and all on this Mac.
 @MainActor final class SuggestionModel: ObservableObject {
     static let shared = SuggestionModel()
-    @AppStorage("suggest.on") var isOn = false
-    @AppStorage("suggest.asked") var asked = false
-    @AppStorage("suggest.notify") private(set) var notifies = false
-    @AppStorage("suggest.looked") private var looked = 0.0
-    @AppStorage("suggest.told") private var told = 0.0
-    @AppStorage("suggest.found") private var stored = Data()
-    @AppStorage("suggest.hidden") private var hidden = Data()
+    @AppStorage("suggest.on", store: Kept.store) var isOn = false
+    @AppStorage("suggest.asked", store: Kept.store) var asked = false
+    @AppStorage("suggest.notify", store: Kept.store) private(set) var notifies = false
+    @AppStorage("suggest.looked", store: Kept.store) private var looked = 0.0
+    @AppStorage("suggest.told", store: Kept.store) private var told = 0.0
+    @AppStorage("suggest.found", store: Kept.store) private var stored = Data()
+    @AppStorage("suggest.hidden", store: Kept.store) private var hidden = Data()
     @Published private(set) var isLooking = false
     private var timer: Timer?
     var folders = (downloads: URL.downloadsDirectory, desktop: URL.desktopDirectory)

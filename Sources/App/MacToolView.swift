@@ -142,8 +142,8 @@ private struct DiskSpeedScreen: View {
 
 private struct AwakeScreen: View {
     @ObservedObject private var mac = MacModel.shared
-    @AppStorage("mac.awake.minutes") private var minutes = 60
-    @AppStorage("mac.awake.screen") private var screenToo = true
+    @AppStorage("mac.awake.minutes", store: Kept.store) private var minutes = 60
+    @AppStorage("mac.awake.screen", store: Kept.store) private var screenToo = true
     var body: some View {
         Rows {
             if mac.isAwake {

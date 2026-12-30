@@ -12,9 +12,9 @@ import SwiftUI
 
     @Published var state = State.ready
     @Published var recent: [URL] = []
-    @AppStorage("recordCamera") var camera = ""
-    @AppStorage("recordMicrophone") var microphone = ""
-    @AppStorage("recordSound") var sound = false
+    @AppStorage("recordCamera", store: Kept.store) var camera = ""
+    @AppStorage("recordMicrophone", store: Kept.store) var microphone = ""
+    @AppStorage("recordSound", store: Kept.store) var sound = false
     private var capture: Capture?
     private var overlay: NSPanel?
     private var counting: Task<Void, Never>?
@@ -137,7 +137,7 @@ struct RecorderView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var calm
 
-    @AppStorage("shortcut") private var shortcut = Shortcut.optionCommandK.rawValue
+    @AppStorage("shortcut", store: Kept.store) private var shortcut = Shortcut.optionCommandK.rawValue
     var body: some View {
         Group {
             switch recorder.state {

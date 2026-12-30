@@ -18,8 +18,8 @@ import SwiftUI
 
     /// Picks up what was left on last time. Never asks for anything.
     func resume() {
-        if UserDefaults.standard.bool(forKey: "mac.clipboard") { clipboard.start() }
-        if UserDefaults.standard.bool(forKey: "mac.wheel"), InputTap.isAllowed { wheelReversed = wheel.start() }
+        if Kept.store.bool(forKey: "mac.clipboard") { clipboard.start() }
+        if Kept.store.bool(forKey: "mac.wheel"), InputTap.isAllowed { wheelReversed = wheel.start() }
     }
 
     func stayAwake(minutes: Int?, screenToo: Bool) {
@@ -29,11 +29,11 @@ import SwiftUI
     }
     func sleepAgain() { timer?.cancel(); timer = nil; awake.stop(); isAwake = false; awakeUntil = nil }
 
-    func keepClipboard(_ on: Bool) { UserDefaults.standard.set(on, forKey: "mac.clipboard"); if on { clipboard.start() } else { clipboard.stop() } }
+    func keepClipboard(_ on: Bool) { Kept.store.set(on, forKey: "mac.clipboard"); if on { clipboard.start() } else { clipboard.stop() } }
     /// False when macOS hasn't allowed it yet.
     @discardableResult func reverseWheel(_ on: Bool) -> Bool {
         if on { guard InputTap.isAllowed else { InputTap.ask(); return false }; wheelReversed = wheel.start() } else { wheel.stop(); wheelReversed = false }
-        UserDefaults.standard.set(wheelReversed, forKey: "mac.wheel")
+        Kept.store.set(wheelReversed, forKey: "mac.wheel")
         return wheelReversed == on
     }
 

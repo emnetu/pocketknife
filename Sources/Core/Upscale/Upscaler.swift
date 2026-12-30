@@ -139,7 +139,7 @@ public enum Upscaler {
 /// How this Mac compares with the estimate for each model, learned from its own runs.
 public enum Pace {
     /// Checks keep theirs apart from the person's own.
-    nonisolated(unsafe) public static var store = UserDefaults.standard
+    nonisolated(unsafe) public static var store = Kept.store
     public static func of(_ model: UpscaleModel) -> Double { let value = store.double(forKey: "upscale.pace.\(model.id)"); return value > 0 ? value : 1 }
     /// Whether the time shown comes from this Mac, rather than from a similar one.
     public static func isKnown(_ model: UpscaleModel) -> Bool { store.double(forKey: "upscale.pace.\(model.id)") > 0 }

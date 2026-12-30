@@ -17,7 +17,7 @@ struct DeveloperView: View {
     /// The tab asked for. Opened as a whole, it's one that takes the file in hand, or else the last one used.
     static func tab(for tool: Tool, _ model: AppModel) -> Tool {
         if tool.panel != nil { return tool }
-        let kinds = model.attached.map(FileKind.init(url:)), last = UserDefaults.standard.string(forKey: "developer.tab") ?? "json-formatter"
+        let kinds = model.attached.map(FileKind.init(url:)), last = Kept.store.string(forKey: "developer.tab") ?? "json-formatter"
         return tabs.first { !kinds.isEmpty && $0.takes(kinds) } ?? tabs.first { $0.id == last } ?? tabs[0]
     }
 
@@ -47,7 +47,7 @@ struct DeveloperView: View {
     private func strip(_ shown: Tool, _ width: Double) -> some View {
         HStack(spacing: 0) { ForEach(Self.tabs) { one in Tab(tool: one, name: Self.short[one.id] ?? one.name, on: one.id == shown.id, width: width) { choose(one) }.id(one.id) } }
     }
-    private func choose(_ one: Tool) { UserDefaults.standard.set(one.id, forKey: "developer.tab"); model.openTool = one }
+    private func choose(_ one: Tool) { Kept.store.set(one.id, forKey: "developer.tab"); model.openTool = one }
     private func step(_ shown: Tool, _ by: Int) { let all = Self.tabs; if let i = all.firstIndex(where: { $0.id == shown.id }) { choose(all[(i + by + all.count) % all.count]) } }
 
     private struct Tab: View {
