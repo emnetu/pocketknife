@@ -417,13 +417,16 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         for name in ["Downloads", "Desktop"] { try? FileManager.default.removeItem(at: root.appendingPathComponent(name)) }
         do { try await SelfCheck.arrivals(root) } catch { check(false, "Next steps: making files, \(error)"); return }
         func wait(_ seconds: Double = 20, _ done: () -> Bool) async -> Bool { let end = Date.now + seconds; while !done(), .now < end { try? await Task.sleep(for: .milliseconds(50)) }; return done() }
+        // The checks before this one leave finished work and a window as narrow as the panel behind.
+        model.queue.clearFinished(); window.setContentSize(.init(width: 900, height: 620))
         model.showTool = { model.openTool = $0 }; model.attached = []; model.openTool = nil; model.place = .home
         window.contentView = CheckHost(rootView: AnyView(HomeView(queue: model.queue).environmentObject(model))); window.orderBack(nil)
         recents.refresh()
         let all: Set<String> = ["Make Searchable", "Make 2 JPEGs", "Make MP4", "Shrink for Slack"], came = await wait { Set(recents.steps.map(\.title)) == all }
         check(came, "Next steps: one for each file that needs something, none for the PDF with text. \(recents.steps.map(\.title))")
         let shown = recents.waiting(model.queue).prefix(3), card = await sees(window, "Next steps"); check(card, "Next steps: shown on Home"); photo(window, "steps-home", pictures)
-        let said = words(window); check(said.filter { s in recents.steps.contains { s == "\($0.title), \($0.name). \($0.why)" } }.count >= shown.count, "Next steps: each card says what, which file and why")
+        let labels = shown.map { "\($0.title), \($0.name). \($0.why)" }, named = await wait(4) { Set(labels).isSubset(of: words(window)) }
+        check(named, "Next steps: each card says what, which file and why" + (named ? "" : ". Wanted \(labels), saw \(words(window).prefix(60))"))
         // Every card sets up its tool with the right files and settings, and nothing runs until the tool does.
         for step in recents.steps {
             model.take(step)
