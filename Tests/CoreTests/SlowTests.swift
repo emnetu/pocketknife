@@ -128,6 +128,42 @@ import Testing
         var load = MacLoad(); load.pressure = pressure; load.allTicks = UInt64(1000 + s * 1000); load.busyTicks = UInt64(100 + s * 1000 * busy); load.graphics = graphics
         return Snapshot(date: now + s, processes: cpu.map { id, rate in program(id, "render") { $0.cpu = rate * s } }, load: load, others: others.map { .init(pid: $0.0, name: $0.1, cpu: $0.2 * s) })
     }
+    /// On an overloaded Mac a program can want to work and get nothing done. None of that may look like being idle.
+    @Test func gettingNoTurnsIsNotBeingIdle() throws {
+        let f = program(30, "python3 train.py", folder: "/w/shop"), start = Date(timeIntervalSince1970: 1_000_000)
+        func seen(_ steps: [(inout ProcessFacts) -> Void]) -> LoadWatch {
+            var w = LoadWatch(cores: 10)
+            for (i, step) in steps.enumerated() { var g = f; step(&g); w.add(Snapshot(date: start + Double(i) * 10, processes: [g])) }
+            return w
+        }
+        func group(_ w: LoadWatch, after: Double = 0) -> Running? {
+            sort([f]) { a in a.busy = w.busy; a.worked = w.worked; a.seenWorking = w.seenWorking.mapValues { _ in a.now - after } }["30"]
+        }
+        let asleep: (inout ProcessFacts) -> Void = { _ in }, starved: (inout ProcessFacts) -> Void = { $0.wantsTurn = true }
+        #expect(group(seen([asleep, asleep]))?.group == .leftover)
+        #expect(group(seen([starved, starved]))?.group == .onPurpose, "no processor time at all")
+        #expect(group(seen([asleep, { $0.wanted = 3 }]))?.group == .onPurpose, "macOS counts a wait once it's over")
+        #expect(group(seen([asleep, { $0.moved = 5_000_000 }]))?.group == .onPurpose, "held up by the disk")
+        #expect(group(seen([asleep, { $0.pagesBack = 400 }]))?.group == .onPurpose, "its memory is still coming back")
+        #expect(group(seen([asleep, { $0.isPartial = true }]))?.group == .onPurpose, "macOS didn't answer")
+        // Work, then a pause: it may only be between two rounds. An hour later it isn't.
+        let paused = seen([starved, starved, asleep, asleep]); #expect(paused.busy[f.key] == false)
+        #expect(group(paused)?.group == .onPurpose && group(paused)!.reason.contains("may not be finished")); #expect(group(paused, after: 2 * hour)?.group == .leftover)
+        // Waking up for an instant isn't work.
+        let blip = seen([asleep, starved, asleep]); #expect(blip.seenWorking.isEmpty && group(blip)?.group == .leftover)
+        // After a hole in the watching, nothing old counts.
+        var late = seen([asleep, asleep]); late.add(Snapshot(date: start + 900, processes: [f])); #expect(late.busy[f.key] == nil && group(late)?.group == .onPurpose)
+    }
+    @Test func notKnowingWhatStartsByItselfMeansNothingIsLeftOver() {
+        #expect(sort([program(10, "npm run dev", folder: "/w/shop"), program(20, "node /x/github-mcp-server/index.js")]) { $0.knowsJobs = false }.values.allSatisfy { $0.group == .onPurpose })
+        #expect(group(program(10, "vite build", folder: "/w/shop"), busy: true) == .onPurpose, "a build isn't a server")
+    }
+    @Test func hangingIsNotTheSameAsWaiting() {
+        let was = program(30, "python3 train.py") { $0.cpu = 5; $0.wantsTurn = true }
+        func held(_ change: (inout ProcessFacts) -> Void) -> Bool { var f = was; change(&f); return Quitter.isHeldUp(f, since: was, 0.1) }
+        #expect(held { _ in }, "wants a turn and got none"); #expect(!held { $0.cpu = 5.09 }, "got its turn and is still here"); #expect(!held { $0.wantsTurn = false }, "asleep, and ignoring it"); #expect(held { $0.wantsTurn = false; $0.pagesBack = 9 })
+    }
+
     private func watched(_ shots: [Snapshot]) -> (LoadWatch, [Running]) {
         var w = LoadWatch(cores: 10); shots.forEach { w.add($0) }
         return (w, shots.last!.processes.map { Running(id: "\($0.pid)", name: "P\($0.pid)", members: [$0], group: .idle, reason: "") })

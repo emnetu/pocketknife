@@ -42,6 +42,8 @@ public struct Surroundings: Sendable {
     public var apps: [App] = []
     /// When each app was last in front, and when it was seen to quit.
     public var used: [String: Date] = [:], quit: [String: Date] = [:]
+    /// False when macOS didn't say in time what it runs by itself. Then nothing can be called left over.
+    public var knowsJobs = true
     public var jobs: [Int32: String] = [:], scheduled: Set<String> = [], awake: Set<Int32> = []
     /// Folders open in an editor.
     public var open: Set<String> = []
@@ -49,6 +51,8 @@ public struct Surroundings: Sendable {
     public var quietEditor = false
     /// The last time each program did any real work, and whether it's doing some now. Nil until it's been seen twice.
     public var worked: [ProcessFacts.Key: Date] = [:], busy: [ProcessFacts.Key: Bool] = [:]
+    /// When each program was last seen at work, for the ones that were.
+    public var seenWorking: [ProcessFacts.Key: Date] = [:]
     public var me = getpid()
     /// Finds the project a folder belongs to.
     public var project: @Sendable (String) -> NearbyProject? = { NearbyProject.around($0) }
@@ -157,7 +161,9 @@ public enum Sorting {
         func say(_ group: Running.Group, _ reason: String) { u.group = group; u.reason = reason }
         let all = u.members, now = around.now
         if all.contains(where: { $0.pid == around.me }) { return say(.inUse, "This is the app you’re looking at.") }
-        let busy = all.contains { around.busy[$0.key] == true }, unseen = all.contains { around.busy[$0.key] == nil }
+        let busy = all.contains { around.busy[$0.key] == true }, unseen = !around.knowsJobs || all.contains { $0.isPartial || around.busy[$0.key] == nil }
+        // A pause isn't the end. What worked within the hour may only be between two rounds, or waiting on an overloaded Mac.
+        let lately = all.compactMap { around.seenWorking[$0.key] }.max().map { now.timeIntervalSince($0) }.flatMap { $0 < settled ? $0 : nil }
         let rest = all.map { around.worked[$0.key] ?? $0.key.started }.max().map { now.timeIntervalSince($0) } ?? 0
         let job = all.lazy.compactMap { around.jobs[$0.pid] ?? $0.job }.first ?? (all.contains { f in around.scheduled.contains(f.path) || f.arguments.contains(where: around.scheduled.contains) } ? "" : nil)
 
@@ -183,6 +189,7 @@ public enum Sorting {
             let gone = now.timeIntervalSince(around.quit[place] ?? around.watching)
             if !u.ports.isEmpty { return say(.onPurpose, "Other programs can connect to it\(port(u.ports)).") }
             if busy || all.contains(where: \.reachesOut) { return say(.onPurpose, "\(u.name) isn’t open, but this part of it is still working.") }
+            if let lately { return say(.onPurpose, "\(u.name) isn’t open, but this part of it worked \(ago(lately)) ago.") }
             guard gone >= settled, !unseen, all.allSatisfy({ now.timeIntervalSince($0.key.started) >= settled }) else { return say(.onPurpose, "Part of \(u.name), which isn’t open. It may still be closing.") }
             u.mayGo = true; u.idle = rest
             return say(.leftover, "Left behind by \(u.name), which quit \(around.quit[place] == nil ? "over " : "")\(ago(gone)) ago.")
@@ -211,10 +218,11 @@ public enum Sorting {
             return say(.leftover, "A development server for “\(project!.name)”, which nobody has open.")
         }
         if busy { return say(.onPurpose, "It’s working on something.") }
+        if let lately { return say(.onPurpose, "It worked \(ago(lately)) ago, so it may not be finished.") }
         guard !unseen else { return say(.onPurpose, "Still finding out what it does.") }
         if all.contains(where: { $0.keepsLog || $0.outlivesTerminal }) { return say(.onPurpose, "Started so that it keeps going by itself.") }
         // A script that has worked hard for its age may only be resting between two rounds.
-        guard all.reduce(0, { $0 + $1.cpu + $1.gpu }) < age * 0.02 else { return say(.onPurpose, "It has done a lot of work, so it may not be finished.") }
+        guard all.reduce(0, { $0 + max($1.cpu, $1.wanted) + $1.gpu }) < age * 0.02 else { return say(.onPurpose, "It has done a lot of work, so it may not be finished.") }
         u.mayGo = true; u.idle = rest
         switch own {
         case .agentHelper: return say(.leftover, "Helped an AI agent that has since finished.")

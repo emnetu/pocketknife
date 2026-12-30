@@ -18,8 +18,8 @@ extension Surroundings {
         var (snapshot, parents, scheduled, awake, open) = await Task.detached(priority: .utility) { (ProcessReader.read(), ProcessReader.parents(), ProcessReader.scheduled(), ProcessReader.keepingAwake(), only == nil ? Editors.open(ids) : (folders: [], quiet: false)) }.value
         if let only { snapshot.processes.removeAll { !only.contains($0.pid) }; snapshot.others = [] }
         watch.add(snapshot)
-        around.now = snapshot.date + later; around.jobs = await jobs; around.scheduled = scheduled; around.awake = awake; around.open.formUnion(open.folders); around.quietEditor = open.quiet
-        around.worked = watch.worked; around.busy = watch.busy
+        around.now = snapshot.date + later; let told = await jobs; around.jobs = told ?? [:]; around.knowsJobs = told != nil; around.scheduled = scheduled; around.awake = awake; around.open.formUnion(open.folders); around.quietEditor = open.quiet
+        around.worked = watch.worked; around.seenWorking = watch.seenWorking; around.busy = watch.busy
         let ready = around, seen = snapshot, tree = parents
         return (await Task.detached(priority: .utility) { Sorting.sort(seen, parents: tree, ready) }.value, watch)
     }

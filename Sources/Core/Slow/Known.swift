@@ -71,7 +71,7 @@ enum Known {
         if own.contains("manage"), words.contains("runserver") { return .devServer }
         if own.contains(where: ["uvicorn", "flask", "rails", "puma"].contains), line.contains("--reload") || line.contains("--debug") { return .devServer }
         if own.contains("docker") || own.contains("docker-compose") { return words.contains("up") || words.contains("logs") ? .devServer : .script }
-        if own.contains(where: servers.contains) { return .devServer }
+        if own.contains(where: servers.contains) { return words.contains("build") ? .script : .devServer }
         return isRuntime(words[0]) ? .script : nil
     }
 

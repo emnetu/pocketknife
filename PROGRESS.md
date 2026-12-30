@@ -61,6 +61,7 @@ What was checked for the 79 new tools:
 Built on 30 December 2026: the page, the list, the card in the menu bar panel and the AI button.
 
 - **Checked with real programs that the tests start themselves:** three leftovers, a webhook listener, a busy script and a server of an open project. Only the leftovers quit, one of them by force because it ignored being asked. The same is clicked through in the app, with one leftover unticked and the listener asked about by itself.
+- **Fixed on 30 December 2026:** on a very busy Mac, a script that was working but got no processor time was taken for idle, ticked, and quit. `SlowTests` and `SlowQuitTests` now cover it without needing a busy Mac. They fail with the old rule. The quit tests also passed 3 times out of 3 while held back to very little processor time.
 - **Checked by looking only:** the real programs on this Mac were read and sorted, and nothing was quit.
 - **Not checked:** memory really running low (the card was seen with a made-up level), a real reply from an AI provider, and quitting a real app that has unsaved work.
 - **Limits:** Docker containers aren't looked at, only programs on the Mac itself. When an editor doesn't say which folders it has open, projects count as open. macOS doesn't say when an app was last used, so that starts when Pocketknife does.

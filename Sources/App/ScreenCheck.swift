@@ -140,11 +140,13 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         for (script, project, code) in [("vite.py", "old-shop", listen), ("webpack.py", "old-shop", "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n" + wait), ("notes-mcp.py", "old-notes", wait), ("webhook_listener.py", "hooks", listen), ("next.py", "shop", listen)] {
             let root = folder.appendingPathComponent(project), file = root.appendingPathComponent(script), note = root.appendingPathComponent("\(script).pid"), old = Date.now - 30 * 86_400
             try? files.createDirectory(at: root, withIntermediateDirectories: true); try? Data("{}".utf8).write(to: root.appendingPathComponent("package.json"))
-            try? Data("import os,signal,socket,time\nopen(\(String(reflecting: note.path)),'w').write(str(os.getpid()))\n\(code)\n".utf8).write(to: file)
+            // It says it's there once it's fully set up, just before its last line.
+            var lines = code.split(separator: "\n").map(String.init); let last = lines.removeLast()
+            try? Data("import os,signal,socket,time\n\(lines.joined(separator: "\n"))\nopen(\(String(reflecting: note.path)),'w').write(str(os.getpid()))\n\(last)\n".utf8).write(to: file)
             // Its starter goes away at once, as when an agent or an editor quits.
             let shell = Process(); shell.executableURL = URL(fileURLWithPath: "/bin/sh"); shell.currentDirectoryURL = root; shell.arguments = ["-c", "\(python) '\(file.path)' </dev/null >/dev/null 2>&1 &"]; shell.environment = ["PATH": "/usr/bin:/bin", "HOME": NSHomeDirectory(), "XPC_SERVICE_NAME": "0"]
             do { try shell.run() } catch { check(false, "Slow Mac: \(error)"); return }; shell.waitUntilExit()
-            _ = await waitFor(10) { pids[script] = (try? String(contentsOf: note, encoding: .utf8)).flatMap(Int32.init); return pids[script] != nil }
+            _ = await waitFor(30) { pids[script] = (try? String(contentsOf: note, encoding: .utf8)).flatMap(Int32.init); return pids[script] != nil }
             try? files.removeItem(at: note); for path in [file, root.appendingPathComponent("package.json")] { try? files.setAttributes([.modificationDate: old], ofItemAtPath: path.path) }
         }
         check(pids.count == 5, "Slow Mac: five made-up programs run"); func alive(_ s: String) -> Bool { pids[s].map { kill($0, 0) == 0 } ?? false }
