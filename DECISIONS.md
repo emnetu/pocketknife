@@ -2,6 +2,10 @@
 
 Newest first. Each entry: what was chosen, what was rejected, and why.
 
+## Design direction: the fitted tray
+Every tool is a shape cut out of a foam tray, with its category's colour showing underneath. An empty cut-out is also the drop zone, so the look explains itself. Rejected "Handle" (steel tools on coloured knife handles: the tools go grey and hide behind the handle at menu size) and "Manual" (line drawings, serif headings, one red: elegant, but nothing separates video from PDFs once there are 102 tools). Five category colours carry the sorting; everything else stays neutral.
+Fixes to make while building it, seen in the mockups: cards must share one height, descriptions mustn't be cut off, and amber and orange need dark text on them. Boards are in `docs/design`.
+
 ## Blood helper walks one folder level at a time
 Each level is read in parallel and merged in order. Rejected Blood's own work-stealing `walk` package: it doesn't return access times or iCloud flags, and a level-by-level walk gives the same output every run, which makes it testable.
 
