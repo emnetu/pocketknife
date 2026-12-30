@@ -1,0 +1,264 @@
+import AppleArchive
+import CryptoKit
+import Foundation
+import System
+import Testing
+@testable import Core
+
+/// Only ever on projects made here, with a Trash of their own.
+private final class Place {
+    let root: URL, home: URL, bin: URL, list: ArchiveList
+    init() throws {
+        let made = FileManager.default.temporaryDirectory.appendingPathComponent("pk-archive-\(UUID().uuidString)")
+        for name in ["Home/Code", "Bin"] { try FileManager.default.createDirectory(at: made.appendingPathComponent(name), withIntermediateDirectories: true) }
+        root = URL(fileURLWithPath: String(cString: realpath(made.path, nil))); home = root.appendingPathComponent("Home"); bin = root.appendingPathComponent("Bin")
+        list = ArchiveList(file: root.appendingPathComponent("archived.json"))
+    }
+    deinit { Self.loosen(root); try? FileManager.default.removeItem(at: root) }
+
+    /// The pipes go first, because chmod would open one and wait for ever.
+    static func loosen(_ url: URL) { sh("chflags -R nouchg '\(url.path)'; find '\(url.path)' -type d -exec chmod u+rwx {} +; find '\(url.path)' -type p -delete; chmod -R -N '\(url.path)'; chmod -R u+rwx '\(url.path)'") }
+
+    var mac: ArchivePlace { .init(kind: .mac, name: "This Mac", folder: home.appendingPathComponent(Archives.folderName)) }
+    func archives(_ extra: [ArchivePlace] = [], open: @escaping @Sendable () -> OpenFiles = { OpenFiles(paths: []) }, trash: (@Sendable (URL) throws -> URL)? = nil) -> Archives {
+        let bin = bin, places = [mac] + extra
+        return Archives(list: list, limits: Limits(allowed: [home]), places: { places }, open: open, trash: trash ?? { url in
+            let to = bin.appendingPathComponent(UUID().uuidString + " " + url.lastPathComponent); try FileManager.default.moveItem(at: url, to: to); return to
+        })
+    }
+    func finder(open: @escaping @Sendable () -> OpenFiles = { OpenFiles(paths: []) }) -> ProjectFinder { ProjectFinder(limits: Limits(allowed: [home]), home: home, least: 100_000, open: open) }
+    func look(_ name: String) async throws -> OldProject { try #require(try await finder().look(in: home).projects.first { $0.name == name }) }
+
+    @discardableResult func write(_ path: String, _ text: String = "words", months: Int = 14) throws -> URL {
+        let url = home.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: url); try age(url, months); return url
+    }
+    func age(_ url: URL, _ months: Int) throws { try FileManager.default.setAttributes([.modificationDate: Calendar.current.date(byAdding: .month, value: -months, to: .now)!], ofItemAtPath: url.path) }
+
+    /// A project with everything awkward in it.
+    func shop(_ name: String = "Code/shop", months: Int = 14) throws -> URL {
+        let folder = home.appendingPathComponent(name)
+        try write("\(name)/package.json", "{}", months: months); try write("\(name)/src/index.js", "let a = 1", months: months); try write("\(name)/src/Ångström ☕️.txt", "é", months: months)
+        try write("\(name)/node_modules/lib/big.js", String(repeating: "module.exports = 1;\n", count: 40_000), months: 0)
+        try write("\(name)/.git/HEAD", "ref: refs/heads/main", months: months); try write("\(name)/.git/logs/HEAD", "x", months: months); try write("\(name)/.git/FETCH_HEAD", "x", months: 0)
+        // Random bytes don't shrink, and there are more than one read's worth.
+        var random = Data(count: 2_500_000); random.withUnsafeMutableBytes { arc4random_buf($0.baseAddress, $0.count) }
+        try random.write(to: folder.appendingPathComponent("photo.raw")); try age(folder.appendingPathComponent("photo.raw"), months)
+        sh("""
+        cd '\(folder.path)'; mkdir -p empty 'locked dir'; echo r > 'locked dir/read only'; chmod 444 'locked dir/read only'; : > nothing; touch -t 202401010101 nothing 'locked dir/read only'
+        chmod 755 src/index.js; ln -s src/index.js main; ln -s ../../nowhere broken; ln -s 'locked dir' folderlink; ln src/index.js twin; mkfifo pipe; touch -t 202401010101 pipe; mkfile -n 3m sparse; touch -t 202401010101 sparse
+        xattr -w user.note 'keep me' src/index.js; xattr -w user.note 'folder too' empty; xattr -ws user.note 'a link' main; chmod +a 'everyone deny delete' nothing; echo k > stuck; touch -t 202401010101 stuck; chflags uchg stuck
+        chmod 555 'locked dir'; touch -t 202401010101 empty 'locked dir' .
+        """)
+        return folder
+    }
+    /// Every name with its kind, permissions, date to the nanosecond, lock, tags and bytes. Worked out apart from the code being tested.
+    func picture(_ folder: URL) throws -> [String: String] {
+        var all: [String: String] = [:]
+        for name in [""] + (try FileManager.default.subpathsOfDirectory(atPath: folder.path)) where name != "pipe" {
+            let path = name.isEmpty ? folder.path : folder.path + "/" + name
+            var s = stat(); #expect(lstat(path, &s) == 0)
+            let kind = s.st_mode & S_IFMT, bytes = kind == S_IFREG ? SHA256.hash(data: try Data(contentsOf: URL(fileURLWithPath: path))).description : kind == S_IFLNK ? try FileManager.default.destinationOfSymbolicLink(atPath: path) : ""
+            var tag = [UInt8](repeating: 0, count: 64); let long = getxattr(path, "user.note", &tag, 64, 0, XATTR_NOFOLLOW)
+            all[name] = "\(s.st_mode) \(s.st_mtimespec.tv_sec).\(s.st_mtimespec.tv_nsec) \(s.st_flags) \(long > 0 ? String(decoding: tag.prefix(long), as: UTF8.self) : "-") \(bytes)"
+        }
+        return all
+    }
+    func names(_ url: URL) -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? []).sorted() }
+}
+
+@discardableResult private func sh(_ words: String) -> String {
+    let run = Process(), out = Pipe(); run.executableURL = URL(fileURLWithPath: "/bin/sh"); run.arguments = ["-c", words]; run.standardOutput = out; run.standardError = FileHandle.nullDevice
+    try? run.run(); let said = (try? out.fileHandleForReading.readToEnd()) ?? nil; run.waitUntilExit()
+    return String(decoding: said ?? Data(), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+}
+private final class Once: @unchecked Sendable { private let lock = NSLock(); private var done = false; func first() -> Bool { lock.withLock { defer { done = true }; return !done } } }
+
+@Suite struct ArchiveTests {
+    @Test func findsWhatNobodyHasTouched() async throws {
+        let p = try Place()
+        _ = try p.shop(); _ = try p.shop("Code/busy", months: 1); _ = try p.shop("Work/deep/older", months: 30)
+        try p.write("Code/tiny/Makefile"); try p.write("Notes/letter.txt", String(repeating: "a", count: 300_000))
+        // Home itself being a repository, and things in places that aren't looked into.
+        try p.write(".git/HEAD"); try p.write("Library/thing/package.json", String(repeating: "a", count: 300_000)); try p.write("Archived Projects/x/package.json", String(repeating: "a", count: 300_000))
+        let list = try await p.finder().look(in: p.home)
+        #expect(Set(list.projects.map(\.name)) == ["shop", "older"]); #expect(list.small == 1); #expect(list.seen == 4)
+        #expect(list.untouched(for: 24).map(\.name) == ["older"]); #expect(list.untouched(for: 6).count == 2)
+        let shop = try #require(list.projects.first { $0.name == "shop" })
+        // Installing packages or fetching in the background isn't working on it, but the packages are most of what it weighs.
+        #expect(shop.weight.madeAgain >= 800_000 && shop.size > shop.weight.madeAgain + 2_500_000); #expect(shop.hold == nil)
+        // One made today is offered, but not ticked for anyone.
+        #expect(shop.caution?.contains("put here") == true)
+        #expect(try await p.finder().look(in: p.home.appendingPathComponent("Code/shop")).projects.map(\.name) == ["shop"])
+    }
+
+    @Test func leavesAloneWhatWouldBreak() async throws {
+        let p = try Place(), git = "git -c user.name=a -c user.email=a@b.c"
+        for name in ["main", "alone"] { _ = try p.shop("Code/\(name)"); sh("cd '\(p.home.path)/Code/\(name)' && rm -rf .git && \(git) init -q && \(git) add package.json && \(git) commit -qm a") }
+        sh("cd '\(p.home.path)/Code/main' && \(git) worktree add -q ../branch"); sh("cd '\(p.home.path)/Code' && git clone -qs alone borrower")
+        #expect(ProjectFinder.tied(p.home.appendingPathComponent("Code/main"))?.contains("shares") == true)
+        #expect(ProjectFinder.tied(p.home.appendingPathComponent("Code/branch"))?.contains("another project") == true)
+        #expect(ProjectFinder.tied(p.home.appendingPathComponent("Code/borrower"))?.contains("another project") == true)
+        #expect(ProjectFinder.tied(p.home.appendingPathComponent("Code/alone")) == nil)
+        // A program working in it, for real.
+        let shop = try p.shop(), run = Process(); run.executableURL = URL(fileURLWithPath: "/bin/sleep"); run.arguments = ["30"]; run.currentDirectoryURL = shop.appendingPathComponent("src"); try run.run(); defer { run.terminate() }
+        let list = try await p.finder(open: { OpenFiles.now() }).look(in: p.home.appendingPathComponent("Code"))
+        #expect(list.projects.first { $0.name == "shop" }?.hold == "sleep is using it right now.")
+        let old = try await p.look("shop"), before = try p.picture(shop)
+        await #expect(throws: Problem("sleep is using it right now.")) { try await p.archives(open: { OpenFiles.now() }).archive(old, to: p.mac) }
+        #expect(try p.picture(shop) == before && p.names(p.home.appendingPathComponent("Archived Projects")).isEmpty)
+        // What macOS starts by itself from a project.
+        let agents = p.home.appendingPathComponent("Library/LaunchAgents"); try FileManager.default.createDirectory(at: agents, withIntermediateDirectories: true)
+        try PropertyListSerialization.data(fromPropertyList: ["ProgramArguments": [shop.path + "/src/index.js"]], format: .binary, options: 0).write(to: agents.appendingPathComponent("a.plist"))
+        #expect(try await p.look("shop").caution?.contains("starts by itself") == true)
+    }
+
+    @Test func comesBackExactlyAsItWas() async throws {
+        let p = try Place(), shop = try p.shop(), before = try p.picture(shop), old = try await p.look("shop"), archives = p.archives()
+        let done = try await archives.archive(old, to: p.mac)
+        #expect(p.names(p.home.appendingPathComponent("Code")) == ["shop.archived"]); #expect(p.names(p.mac.folder) == ["shop.aar"])
+        // The original is whole, in the Trash.
+        #expect(done.isInTrash); #expect(try p.picture(done.inTrash) == before)
+        #expect(done.project.packed < old.size); #expect(done.project.packed == Int64(try Data(contentsOf: URL(fileURLWithPath: done.project.archive)).count))
+        // The small file can be read by a person, a search or an agent, and is only a page long.
+        let stub = p.home.appendingPathComponent("Code/shop.archived"), words = try String(contentsOf: stub, encoding: .utf8)
+        #expect(words.contains("Open this file to bring it back") && words.contains(done.project.archive) && words.contains("package.json") && words.count < 3_000)
+        #expect(ArchiveList(file: p.root.appendingPathComponent("archived.json")).all.map(\.id) == [done.id])
+        // Neither one is ever offered for clearing out.
+        #expect(Limits(allowed: [p.home]).refusal(stub.path)?.contains("archived") == true && Limits(allowed: [p.home]).refusal(done.project.archive)?.contains("archived") == true && Limits(allowed: [p.home]).refusal(p.mac.folder.path, folders: true) != nil)
+        // Apple's own tool opens it too, with nothing of ours.
+        let other = p.root.appendingPathComponent("Other"); try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        sh("aa extract -i '\(done.project.archive)' -d '\(other.path)'"); #expect(try p.picture(other) == before)
+
+        Place.loosen(p.bin); sh("rm -rf '\(p.bin.path)'/*")
+        #expect(!done.isInTrash)
+        let back = try await archives.restore(Archives.read(stub: stub))
+        #expect(back.path == shop.path); #expect(try p.picture(back) == before)
+        #expect(p.names(p.home.appendingPathComponent("Code")) == ["shop"] && p.names(p.mac.folder).isEmpty && archives.list.all.isEmpty)
+        #expect(p.names(p.bin).count == 2, "The archive and the small file are in the Trash, not deleted")
+        #expect(try await p.look("shop").caution != nil, "Just brought back, so not ticked again")
+    }
+
+    @Test func undoPutsTheOriginalBack() async throws {
+        let p = try Place(), shop = try p.shop(), before = try p.picture(shop), old = try await p.look("shop"), archives = p.archives()
+        var info = stat(); lstat(shop.path, &info); let inode = info.st_ino
+        let done = try await archives.archive(old, to: p.mac)
+        // Something new has the name, so nothing is replaced.
+        try p.write("Code/shop/new.txt"); #expect(throws: Problem.self) { try archives.undo(done) }; #expect(done.isInTrash && archives.find(done.project) != nil)
+        // Restoring then takes a number.
+        let copy = try await archives.restore(done.project); #expect(copy.lastPathComponent == "shop 2"); #expect(try p.picture(copy) == before)
+        try FileManager.default.removeItem(at: shop); let again = try await archives.archive(OldProject(project: old.project.moved(to: copy), weight: Weight.of(copy, kind: .node)), to: p.mac)
+        try archives.undo(again); #expect(try p.picture(copy) == before); #expect(archives.list.all.isEmpty && p.names(p.home.appendingPathComponent("Code")) == ["shop 2"])
+        try archives.undoOnlyFolder(done, to: shop); lstat(shop.path, &info); #expect(info.st_ino == inode)
+    }
+
+    @Test func aProjectThatChangesStays() async throws {
+        let p = try Place(), shop = try p.shop(), old = try await p.look("shop"), file = shop.appendingPathComponent("src/index.js"), archives = p.archives()
+        func untouched() -> Bool { p.names(p.mac.folder).isEmpty && p.names(p.home.appendingPathComponent("Code")) == ["shop"] && archives.list.all.isEmpty && p.names(p.bin).isEmpty }
+        // While it's being packed, a file is edited, then one is added, then one goes.
+        for change in ["echo more >> src/index.js", "echo new > src/new.js", "rm src/new.js"] {
+            let now = OldProject(project: old.project, weight: Weight.of(shop, kind: .node)), once = Once()
+            await #expect(throws: Problem.self, "\(change)") { try await archives.archive(now, to: p.mac) { step, _ in if step == .checking, once.first() { sh("cd '\(shop.path)'; \(change)") } } }
+            #expect(untouched(), "\(change)")
+        }
+        // Edited between the look and the click.
+        try Data("let a = 2".utf8).write(to: file)
+        await #expect(throws: Problem("It changed after you looked. Look again first.")) { try await archives.archive(old, to: p.mac) }
+        #expect(untouched()); #expect(try String(contentsOf: file, encoding: .utf8) == "let a = 2")
+    }
+
+    @Test func stoppingOrFailingLeavesNothingBehind() async throws {
+        let p = try Place(), shop = try p.shop(), before = try p.picture(shop), old = try await p.look("shop"), archives = p.archives()
+        func untouched() throws -> Bool { try p.names(p.mac.folder).isEmpty && p.names(p.home.appendingPathComponent("Code")) == ["shop"] && archives.list.all.isEmpty && p.picture(shop) == before }
+        for step in [Archives.Step.packing, .checking] {
+            let once = Once(), gate = AsyncStream<Void>.makeStream()
+            let work = Task { try await archives.archive(old, to: p.mac) { now, _ in if now == step, once.first() { gate.continuation.yield(); usleep(300_000) } } }
+            for await _ in gate.stream { break }
+            work.cancel(); await #expect(throws: CancellationError.self) { try await work.value }; #expect(try untouched(), "\(step)")
+        }
+        let stuck = p.archives(trash: { _ in throw Problem("no") })
+        await #expect(throws: Problem("macOS wouldn’t move the original to the Trash, so nothing was changed.")) { try await stuck.archive(old, to: p.mac) }; #expect(try untouched())
+        // No permission to write where it would be kept.
+        chmod(p.mac.folder.path, 0o555); await #expect(throws: Problem.self) { try await archives.archive(old, to: p.mac) }; chmod(p.mac.folder.path, 0o755); #expect(try untouched())
+        // Restoring can be stopped as well, and the archive stays.
+        let done = try await archives.archive(old, to: p.mac), once = Once(), gate = AsyncStream<Void>.makeStream()
+        let work = Task { try await archives.restore(done.project) { now, _ in if now == .checking, once.first() { gate.continuation.yield(); usleep(300_000) } } }
+        for await _ in gate.stream { break }
+        work.cancel(); await #expect(throws: CancellationError.self) { try await work.value }
+        #expect(p.names(p.home.appendingPathComponent("Code")) == ["shop.archived"] && archives.find(done.project) != nil && archives.list.all.count == 1)
+    }
+
+    @Test func aDamagedArchiveIsNeverTrusted() async throws {
+        let p = try Place(), shop = try p.shop(), old = try await p.look("shop"), archives = p.archives(), tree = try Tree.read(shop), halt = Halt()
+        // Every kind of difference is noticed by the check that decides whether the original may go.
+        let file = p.root.appendingPathComponent("a.aar"); try Packer.pack(shop, tree, to: file, halt: halt) { _ in }
+        try Packer.check(file, against: shop, tree, halt: halt) { _ in }
+        for change in ["printf X | dd of=photo.raw bs=1 seek=2000000 conv=notrunc 2>/dev/null; touch -t 202401010101 photo.raw", "xattr -w user.note other src/index.js", "chmod 700 src", "rm broken; ln -s elsewhere broken", "touch src/extra", "rm main"] {
+            let copy = p.root.appendingPathComponent("copy \(UUID().uuidString)"); sh("cp -Rpc '\(shop.path)' '\(copy.path)'; cd '\(copy.path)'; \(change)")
+            #expect(throws: Problem.self, "\(change)") { try Packer.check(file, against: copy, Tree.read(copy), halt: halt) { _ in } }
+        }
+        let done = try await archives.archive(old, to: p.mac), archive = URL(fileURLWithPath: done.project.archive), whole = try Data(contentsOf: archive)
+        var bad = whole; bad[bad.count / 2] ^= 1; try bad.write(to: archive)
+        await #expect(throws: Problem.self) { try await archives.restore(done.project) }
+        await #expect(throws: Problem.self) { try await archives.deleteOriginal(done) }
+        #expect(done.isInTrash && p.names(p.home.appendingPathComponent("Code")) == ["shop.archived"])
+        try whole.dropLast(1_000).write(to: archive)
+        await #expect(throws: Problem(Archives.missing(done.project))) { try await archives.restore(done.project) }
+        // Moved somewhere else, and pointed at.
+        try whole.write(to: p.root.appendingPathComponent("elsewhere.aar")); try FileManager.default.removeItem(at: archive)
+        _ = try await archives.restore(done.project, from: p.root.appendingPathComponent("elsewhere.aar")); #expect(p.names(p.home.appendingPathComponent("Code")) == ["shop"])
+        // The original goes for good only once the archive has been read through again.
+        let last = try await p.look("shop"), next = try await archives.archive(last, to: p.mac); Place.loosen(next.inTrash); try await archives.deleteOriginal(next); #expect(!next.isInTrash)
+    }
+
+    @Test func anArchiveCannotReachOutsideItsFolder() throws {
+        let p = try Place()
+        func made(_ entries: [(String, ArchiveHeader.EntryType, String?)]) throws -> URL {
+            let file = p.root.appendingPathComponent("\(UUID().uuidString).aar")
+            try ArchiveByteStream.withFileStream(path: FilePath(file.path), mode: .writeOnly, options: [.create], permissions: [.ownerReadWrite]) { out in try ArchiveByteStream.withCompressionStream(using: .lzfse, writingTo: out) { small in try ArchiveStream.withEncodeStream(writingTo: small) { stream in
+                for (name, kind, target) in entries {
+                    let h = ArchiveHeader(); h.append(.uint(key: .init("TYP"), value: UInt64(kind.rawValue))); h.append(.string(key: .init("PAT"), value: name)); if let target { h.append(.string(key: .init("LNK"), value: target)) }
+                    if kind == .regularFile { h.append(.blob(key: .init("DAT"), size: 4)) }
+                    try stream.writeHeader(h); if kind == .regularFile { try Data("evil".utf8).withUnsafeBytes { try stream.writeBlob(key: .init("DAT"), from: $0) } }
+                }
+            } } }
+            return file
+        }
+        let outside = p.root.appendingPathComponent("outside"); try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        for entries: [(String, ArchiveHeader.EntryType, String?)] in [[("../outside/a", .regularFile, nil)], [("/tmp/pk-evil", .regularFile, nil)], [("x/../../outside/a", .regularFile, nil)], [("link", .link, outside.path), ("link/a", .regularFile, nil)], [("Link", .link, outside.path), ("link/a", .regularFile, nil)], [("f", .link, outside.path + "/a"), ("f", .regularFile, nil)]] {
+            let to = p.root.appendingPathComponent("to \(UUID().uuidString)")
+            #expect(throws: Problem.self, "\(entries)") { try Packer.unpack(made(entries), to: to, expecting: 4, halt: Halt()) { _ in } }
+        }
+        #expect(p.names(outside).isEmpty)
+        // A small file from a stranger can't name a place either.
+        let stub = try p.write("x.archived", #"{"about":"","project":{"name":"../../x"}}"#); #expect(throws: Problem.self) { try Archives.read(stub: stub) }
+    }
+
+    /// A real drive as far as macOS can tell, in the format most of them come in.
+    @Test func aDriveCanBeUnpluggedAndComeBack() async throws {
+        let p = try Place(), shop = try p.shop(), before = try p.picture(shop), old = try await p.look("shop"), image = p.root.appendingPathComponent("disk.sparseimage").path, name = "PKTEST\(Int.random(in: 1_000...9_999))"
+        sh("hdiutil create -type SPARSE -size 400m -fs ExFAT -volname \(name) '\(image)'"); sh("hdiutil attach -nobrowse '\(image)'")
+        let volume = "/Volumes/\(name)"; defer { sh("hdiutil detach -force '\(volume)'") }
+        try #require(FileManager.default.fileExists(atPath: volume), "The made-up drive didn't open")
+        #expect(sh("mount | grep -c '\(volume) (exfat'") == "1")
+        let drive = ArchivePlace(kind: .drive, name: name, folder: URL(fileURLWithPath: volume + "/Archived Projects")), archives = p.archives([drive])
+        let done = try await archives.archive(old, to: drive)
+        #expect(p.names(drive.folder).filter { !$0.hasPrefix("._") } == ["shop.aar"] && p.names(p.home.appendingPathComponent("Code")) == ["shop.archived"])
+        sh("hdiutil detach '\(volume)'"); #expect(archives.find(done.project) == nil)
+        await #expect(throws: Problem("Connect the drive “\(name)” to restore it.")) { try await archives.restore(done.project) }
+        await #expect(throws: Problem.self) { try await archives.deleteOriginal(done) }; #expect(done.isInTrash)
+        sh("hdiutil attach -nobrowse '\(image)'")
+        let back = try await archives.restore(done.project); #expect(try p.picture(back) == before)
+        // One that doesn't fit is left where it is, and so is one whose drive fills up half way. Neither leaves anything on the drive.
+        sh("dd if=/dev/urandom of='\(shop.path)/random' bs=1m count=40 2>/dev/null; touch -t 202401010101 '\(shop.path)/random'")
+        let big = try await p.look("shop"), once = Once()
+        await #expect(throws: Problem.self) { try await archives.archive(big, to: drive) { step, _ in if step == .packing, once.first() { sh("dd if=/dev/zero of='\(volume)/filler' bs=1m 2>/dev/null") } } }
+        #expect((Packer.room(at: drive.folder) ?? .max) < 40_000_000, "The drive did fill up")
+        await #expect(throws: Problem("There isn’t enough room on “\(name)”.")) { try await archives.archive(big, to: drive) }
+        #expect(p.names(drive.folder).filter { !$0.hasPrefix("._") }.isEmpty && p.names(p.home.appendingPathComponent("Code")) == ["shop"] && archives.list.all.isEmpty)
+    }
+}
+
+private extension Project { func moved(to url: URL) -> Project { Projects.recognize(url)! } }
+private extension Archives { func undoOnlyFolder(_ done: PutAway, to: URL) throws { #expect(Mover.rename(done.inTrash, to) == 0) } }
