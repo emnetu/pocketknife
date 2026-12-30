@@ -37,7 +37,7 @@ public actor RuleRunner {
     let setup: Setup, hands: RuleHands, file: URL
     private var book = RuleBook(), pending: [String: Pending] = [:], trouble: String?
     private var onChange: (@Sendable (State) -> Void)?, onNews: (@Sendable (News) -> Void)?
-    private var watch: FolderWatch?, loop: Task<Void, Never>?, nap: Task<Void, Never>?, again = false, isStepping = false, isOpen = false
+    private var watch: FolderWatch?, loop: Task<Void, Never>?, nap: Task<Void, Never>?, again = false, isStepping = false, isOpen = false, lock: Int32 = -1
 
     public init(_ setup: Setup = Setup()) {
         self.setup = setup; file = setup.place.appendingPathComponent("rules.json")
@@ -55,13 +55,27 @@ public actor RuleRunner {
         for (i, record) in MoveRecord.all(tool: RuleHands.tool, in: hands.logs).enumerated() where i >= 200 || record.date < .now - 30 * 86_400 { record.forget() }
     }
     /// Reads the rules and starts watching. What arrived while the app was closed is caught up on.
+    /// Two copies of the app never run the same rules at once. The second waits until the first has quit.
     public func start() {
+        guard watch == nil else { return }
+        guard takeLock() else {
+            open(); trouble = "Another copy of Pocketknife is open and runs your rules. This one takes over when it quits."; tell()
+            Task { [weak self] in try? await Task.sleep(for: .seconds(5)); await self?.takeOver() }
+            return
+        }
         open(); tell()
-        guard trouble == nil, watch == nil else { return }
+        guard trouble == nil else { return }
         watch = FolderWatch { [weak self] in Task { await self?.wake() } }
         rewatch(); wake()
     }
-    public func stop() { watch?.stop(); watch = nil; loop?.cancel(); nap?.cancel(); loop = nil }
+    public func stop() { watch?.stop(); watch = nil; loop?.cancel(); nap?.cancel(); loop = nil; if lock >= 0 { close(lock); lock = -1 } }
+    private func takeOver() { guard watch == nil else { return }; isOpen = false; trouble = nil; book = RuleBook(); start() }
+    private func takeLock() -> Bool {
+        guard lock < 0 else { return true }
+        try? FileManager.default.createDirectory(at: setup.place, withIntermediateDirectories: true)
+        lock = Darwin.open(setup.place.appendingPathComponent("running").path, O_CREAT | O_RDWR | O_EXLOCK | O_NONBLOCK | O_CLOEXEC, 0o600)
+        return lock >= 0
+    }
 
     private var active: [Rule] { trouble == nil ? book.rules.filter { !$0.isPaused } : [] }
     private func rewatch() { watch?.watch(Array(Set(active.flatMap(\.folders)))) }
@@ -127,6 +141,8 @@ public actor RuleRunner {
         save(); rewatch(); wake()
         await perform(rows, for: rule.id)
     }
+    /// Does to what's already there exactly what the preview showed. Anything that changed since is left.
+    public func carry(out rows: [Rehearsed.Row], for id: UUID) async { await perform(rows, for: id); save() }
     public func pause(_ id: UUID) { change(id) { $0.isPaused = true; $0.trouble = nil }; book.stuck[id] = nil; save(); rewatch() }
     public func resume(_ id: UUID) {
         guard let rule = book.rules.first(where: { $0.id == id }), rule.isPaused else { return }

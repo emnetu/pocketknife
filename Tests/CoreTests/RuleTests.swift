@@ -298,6 +298,13 @@ struct RulesHome {
         #expect(try String(contentsOf: r.f.at("Rules/rules.json"), encoding: .utf8) == "{broken")
     }
 
+    @Test func twoCopiesOfTheAppNeverRunTheSameRules() async throws {
+        let r = try await RulesHome(), other = RuleRunner(RulesHome.setup(r.f, r.home, r.bin, r.limits, r.box, 0)); await r.runner.start(); try await r.runner.keep(r.pdfs()); await other.start()
+        #expect(await other.state.trouble?.contains("Another copy") == true); await #expect(throws: (any Error).self) { try await other.keep(r.tidy()) }
+        await r.runner.stop(); let end = Date.now + 12; while await other.state.trouble != nil, .now < end { try await Task.sleep(for: .milliseconds(200)) }
+        #expect(await other.state.trouble == nil && other.state.rules.map(\.name) == ["PDFs"]); await other.stop()
+    }
+
     // MARK: From a sentence
 
     func draft(_ r: RulesHome, _ text: String, _ provider: AIProvider? = nil) async throws -> RuleWriter.Draft { try await RuleWriter.draft(text, home: r.home, limits: r.limits, provider: provider) }
