@@ -33,7 +33,7 @@ On macOS 26 or later with Apple Intelligence, Ask, Summarize, Ask a Document and
 
 For harder requests you can connect Claude, ChatGPT or GitHub Copilot. Pocketknife uses the provider's own command-line tool, which you install and sign in to yourself. It never sees your password or token. By default a provider gets your words and details such as file names, sizes and dates, not what's inside your files. Summarize and Ask a Document send the document's text only if you pick a provider for that document. [What each provider gets](docs/providers.md)
 
-A few tools use the internet because that's their job: Web Page to PDF, Download Video and Network Speed Test. Translate may ask macOS to download a language once.
+A few tools use the internet because that's their job: Web Page to PDF, Download Video and Network Speed Test. Translate may ask macOS to download a language once. Upscale Image comes with one model, and fetches a larger one from Hugging Face only if you press Download. Your pictures are never sent anywhere.
 
 ## Install
 
@@ -44,10 +44,14 @@ Scripts/build-ffmpeg.sh
 ```
 
 ```bash
+Scripts/build-upscaler.sh
+```
+
+```bash
 Scripts/build-app.sh
 ```
 
-The app lands in `build/`. The first script builds the video helper from official source and takes a few minutes. If you have [Blood](https://blood-lang.org), `Scripts/build-blood.sh` adds a faster disk scanner. Without it the app uses its own Swift one.
+The app lands in `build/`. The first script builds the video helper from official source and takes a few minutes. The second builds the upscaler and fetches its bundled model. If you have [Blood](https://blood-lang.org), `Scripts/build-blood.sh` adds a faster disk scanner. Without it the app uses its own Swift one.
 
 To get the right-click menu, open the app and follow the card that offers to turn on the Finder extension.
 

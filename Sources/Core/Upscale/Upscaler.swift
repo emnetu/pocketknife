@@ -53,6 +53,7 @@ public enum Upscaler {
     public static func enlarge(_ image: CGImage, to: (width: Int, height: Int), model: UpscaleModel, workspace: URL, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> CGImage {
         let mac = Mac.this
         guard model.fits(mac) else { throw Problem("\(model.name) needs a Mac with \(model.memory) GB of memory. This one has \(mac.memory) GB, so choose Fast.") }
+        guard model.hasRoom(width: to.width, height: to.height, on: mac) else { throw Problem(model.tooLarge()) }
         let files = try ModelStore.files(model), pixels = try Pixels(image)
         await turn.take()
         do {

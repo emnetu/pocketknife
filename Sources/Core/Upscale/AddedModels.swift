@@ -60,7 +60,7 @@ struct Tensors {
 
     /// Whether this is a RealPLKSR that enlarges four times, piece by piece.
     func checkRealPLKSR() throws {
-        guard let first = all["feats.0.weight"]?.shape, first.count == 4, all.keys.contains(where: { $0.hasSuffix(".lk.conv.weight") }) else { throw Problem("It isn't a kind of model this app can run. RealPLKSR, SeedVR2 3B and Kandinsky ImageSR 2.0 Flash are.") }
+        guard let first = all["feats.0.weight"]?.shape, first.count == 4, all.keys.contains(where: { $0.hasSuffix(".lk.conv.weight") }) else { throw Problem("It isn't a kind of model this app can run. RealPLKSR works, and so do SeedVR2 3B and Kandinsky ImageSR 2.0 Flash in the layout mflux saves.") }
         let d = first[0], blocks = all.keys.filter { $0.hasSuffix(".lk.conv.weight") }.count, last = "feats.\(blocks + 2)"
         guard let out = all["\(last).weight"]?.shape.first else { throw Problem("It's a version of RealPLKSR this app can't run.") }
         guard out == 48 else { throw Problem(out == 3 ? "It cleans pictures up without making them larger. This tool needs a RealPLKSR that enlarges 4x." : "It doesn't enlarge 4x, which is the only RealPLKSR size this tool runs.") }
@@ -143,7 +143,7 @@ public enum AddedModels {
         func finished(_ like: UpscaleModel, _ files: [UpscaleModel.File], title: String, cost: UpscaleModel.Cost) -> UpscaleModel {
             let extra = Double(files.reduce(0) { $0 + $1.bytes } - like.bytes) / 1_000_000_000
             let id = SHA256.hash(data: Data(files.map { $0.sha256 }.joined().utf8)).prefix(6).map { String(format: "%02x", $0) }.joined()
-            return UpscaleModel(id: "hf-" + id, name: String(title.prefix(60)), engine: like.engine, best: "Added by you, from \(place.owner)", family: like.family, files: files, memory: like.memory + max(0, Int((extra - 0.1).rounded(.up))), cost: cost,
+            return UpscaleModel(id: "hf-" + id, name: String(title.prefix(60)), engine: like.engine, best: "Added by you, from \(place.owner)", family: like.family, files: files, memory: like.memory + max(0, Int((extra - 0.1).rounded(.up))), held: .init(start: like.held.start + max(0, extra), perMegapixel: like.held.perMegapixel), cost: cost,
                                 licence: String((page.cardData?.license ?? "Not stated").prefix(60)), credit: place.owner, page: home + repo)
         }
 
@@ -173,7 +173,7 @@ public enum AddedModels {
     static func family(_ parts: [String: Tensors]) throws -> UpscaleModel.Family {
         if let model = parts["model"] { try model.checkRealPLKSR(); return .realPLKSR }
         let outlines = parts.mapValues(\.outline)
-        guard let found = UpscaleModel.outlines.first(where: { $0.value.allSatisfy { outlines[$0.key] == $0.value } }) else { throw Problem("It isn't a kind of model this app can run. RealPLKSR, SeedVR2 3B and Kandinsky ImageSR 2.0 Flash are, in MLX format for the last two.") }
+        guard let found = UpscaleModel.outlines.first(where: { $0.value.allSatisfy { outlines[$0.key] == $0.value } }) else { throw Problem("It isn't a kind of model this app can run. RealPLKSR works, and so do SeedVR2 3B and Kandinsky ImageSR 2.0 Flash in the layout mflux saves.") }
         return found.key
     }
     /// The same check on the files that arrived.

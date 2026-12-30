@@ -15,7 +15,7 @@ public struct UpscaleModel: Identifiable, Sendable, Equatable, Codable {
             self.role = role; self.name = name; self.bytes = bytes; self.sha256 = sha256; self.address = address.flatMap(URL.init(string:))
         }
     }
-    /// Seconds on the Mac the models were measured on, `Mac.measured`.
+    /// An amount that grows with the size of the picture. Times are seconds on the Mac the models were measured on, `Mac.measured`.
     public struct Cost: Sendable, Equatable, Codable {
         public let start: Double, perMegapixel: Double
         public init(start: Double, perMegapixel: Double) { self.start = start; self.perMegapixel = perMegapixel }
@@ -26,6 +26,8 @@ public struct UpscaleModel: Identifiable, Sendable, Equatable, Codable {
     public let files: [File]
     /// In gigabytes: the least a Mac needs.
     public let memory: Int
+    /// The most memory it held while running, in gigabytes: some at any size, and some for each megapixel made.
+    public let held: Cost
     public let cost: Cost
     public let licence: String, credit: String, page: String
 
@@ -65,6 +67,9 @@ public struct Mac: Sendable, Equatable {
 
 extension UpscaleModel {
     public func fits(_ mac: Mac) -> Bool { mac.memory >= memory }
+    /// Whether there's room for a picture this large. macOS lets graphics work use about 70% of the memory.
+    public func hasRoom(width: Int, height: Int, on mac: Mac = .this) -> Bool { held.start + held.perMegapixel * Double(width * height) / 1_000_000 <= Double(mac.memory) * 0.7 }
+    public func tooLarge(_ mac: Mac = .this) -> String { "\(name) needs more memory than this Mac has for a picture this large. Choose a smaller size, or Fast." }
 
     /// About how long a picture of this size takes. `pace` is how this Mac compared with the estimate the last time it ran this model.
     public func seconds(width: Int, height: Int, on mac: Mac = .this, pace: Double = 1) -> Double {

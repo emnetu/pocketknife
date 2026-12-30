@@ -70,6 +70,7 @@ struct UpscaleView: View {
         return results.reduce(0) { $0 + model.seconds(width: Int($1.width), height: Int($1.height), pace: Pace.of(model)) }
     }
     private var ready: Bool { store.state(chosen) == .ready && chosen.fits(.this) }
+    private var room: Bool { going.allSatisfy { file in result(file, size).map { chosen.hasRoom(width: Int($0.width), height: Int($0.height)) } ?? true } }
 
     // MARK: The picture
 
@@ -170,10 +171,11 @@ struct UpscaleView: View {
                 Button { undo(run) } label: { Text("Undo").frame(maxWidth: .infinity) }.controlSize(.large).help("Moves what was made to the Trash")
             } else {
                 if let why = run?.failed.first?.detail { Label { Text(why).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "exclamationmark.triangle") }.foregroundStyle(Theme.alert) }
-                if ready, !going.isEmpty { HStack { Text("Takes").foregroundStyle(.secondary); Spacer(); Text(Self.about(seconds(chosen))).fontWeight(.medium).monospacedDigit() }.font(.system(size: 13)) }
+                if !room { Text(chosen.tooLarge()).font(.system(size: 12)).foregroundStyle(Theme.alert).fixedSize(horizontal: false, vertical: true) }
+                else if ready, !going.isEmpty { HStack { Text("Takes").foregroundStyle(.secondary); Spacer(); Text(Self.about(seconds(chosen))).fontWeight(.medium).monospacedDigit() }.font(.system(size: 13)) }
                 else if !ready { Text("Download \(chosen.name) first.").font(.system(size: 12)).foregroundStyle(.secondary) }
                 Button { start() } label: { Text(files.count > 1 && !going.isEmpty ? "Upscale \(going.count.of("picture").capitalized)" : "Upscale").frame(maxWidth: .infinity) }
-                    .buttonStyle(.borderedProminent).controlSize(.extraLarge).keyboardShortcut(.defaultAction).disabled(!ready || going.isEmpty)
+                    .buttonStyle(.borderedProminent).controlSize(.extraLarge).keyboardShortcut(.defaultAction).disabled(!ready || !room || going.isEmpty)
             }
         }.transaction(value: done) { $0.animation = nil }
     }
@@ -278,7 +280,7 @@ struct AddModel: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Add a model").font(.system(size: 15, weight: .semibold))
-                Text("RealPLKSR, SeedVR2 3B and Kandinsky ImageSR 2.0 Flash work here. It has to have safetensors files.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text("Works with 4x RealPLKSR models, and with SeedVR2 3B and Kandinsky ImageSR 2.0 Flash as saved by mflux. Only safetensors files.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             HStack {
                 TextField("Hugging Face link", text: $address, prompt: Text(verbatim: "https://huggingface.co/…")).textFieldStyle(.roundedBorder).labelsHidden().focused($typing).onSubmit(look)

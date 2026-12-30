@@ -59,6 +59,8 @@ private final class FakeSite: URLProtocol, @unchecked Sendable {
         }
         #expect(UpscaleModel.recommended(for: Mac(chip: "Apple M1", cores: 8, memory: 8)).id == "fast")
         #expect(UpscaleModel.recommended(for: Mac(chip: "Apple M4 Max", cores: 40, memory: 64)).id != "fast")
+        let detail = UpscaleModel.curated[2], small = Mac(chip: "Apple M2", cores: 10, memory: 16)
+        #expect(detail.hasRoom(width: 3840, height: 2160, on: small) && !detail.hasRoom(width: 7680, height: 4320, on: small)); #expect(UpscaleModel.curated[0].hasRoom(width: 7680, height: 7680, on: Mac(chip: "Apple M1", cores: 8, memory: 8)))
         #expect(Mac.this.memory > 0 && Mac.this.cores > 0 && Mac.this.chip.contains("Apple"))
     }
 
@@ -95,7 +97,7 @@ private final class FakeSite: URLProtocol, @unchecked Sendable {
     }
 
     private func model(_ files: [String: Data]) -> UpscaleModel {
-        UpscaleModel(id: "test", name: "Test", engine: "", best: "", family: .seedVR2, files: files.sorted { $0.key < $1.key }.map { .init($0.key, $0.key, Int64($0.value.count), SHA256.hash(data: $0.value).map { String(format: "%02x", $0) }.joined(), "https://models.test/\($0.key)") }, memory: 1, cost: .init(start: 1, perMegapixel: 1), licence: "", credit: "", page: "")
+        UpscaleModel(id: "test", name: "Test", engine: "", best: "", family: .seedVR2, files: files.sorted { $0.key < $1.key }.map { .init($0.key, $0.key, Int64($0.value.count), SHA256.hash(data: $0.value).map { String(format: "%02x", $0) }.joined(), "https://models.test/\($0.key)") }, memory: 1, held: .init(start: 0, perMegapixel: 0), cost: .init(start: 1, perMegapixel: 1), licence: "", credit: "", page: "")
     }
     private func noise(_ count: Int) -> Data { Data((0..<count).map { UInt8(truncatingIfNeeded: $0 &* 31 ^ $0 >> 8) }) }
 
@@ -168,7 +170,7 @@ private final class FakeSite: URLProtocol, @unchecked Sendable {
         let again = ModelStore(folder: f.folder, configuration: FakeSite.configuration); #expect(again.added == [model] && again.state(model) == .ready)
         try await again.delete(model); #expect(again.added.isEmpty && ModelStore(folder: f.folder).added.isEmpty)
         // A list someone has tampered with is ignored.
-        let bad = UpscaleModel(id: model.id, name: "x", engine: "", best: "", family: .realPLKSR, files: [.init("model", "../../x.safetensors", 100, model.files[0].sha256, model.files[0].address?.absoluteString)], memory: 8, cost: model.cost, licence: "", credit: "", page: "")
+        let bad = UpscaleModel(id: model.id, name: "x", engine: "", best: "", family: .realPLKSR, files: [.init("model", "../../x.safetensors", 100, model.files[0].sha256, model.files[0].address?.absoluteString)], memory: 8, held: model.held, cost: model.cost, licence: "", credit: "", page: "")
         try AddedModels.save([bad], in: f.folder); #expect(AddedModels.saved(in: f.folder).isEmpty)
     }
 

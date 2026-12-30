@@ -143,3 +143,21 @@ The panel asks once. When on, it looks at Downloads and the Desktop at most ever
 
 ## The 14 developer tools are one panel with tabs
 Thomas asked for this. The panel counts as one tool, so the app has 86. Search still finds a tab by its own name and opens the panel there. What's typed is kept while moving between tabs and forgotten when the panel closes, because it can be a password or a token.
+
+## Upscale Image does its heavy work in a separate helper
+`pkupscale` is a small Swift program built on Apple's MLX. If a model runs out of memory, it stops and the app doesn't. The helper only does the numbers. The app handles rotation, colour, transparency, metadata and saving, so every model gets those right in the same way. It lives in its own folder in Resources because MLX looks for its GPU programs beside itself.
+
+## The upscaler's large parts are fetched by a script
+The Fast model (30 MB) and MLX's compiled GPU programs aren't in git. `Scripts/build-upscaler.sh` fetches exact versions and checks their checksums. The GPU programs come as a 153 MB file for every use of MLX. Keeping only what the helper calls makes it 2 MB. Rejected compiling them here, because that needs a separate download from Apple.
+
+## One list of models, and downloads only on request
+`UpscaleModels.swift` holds everything about each model: address, exact version, checksums, memory, speed and licence. Changing a model means changing that file. A larger model is fetched only when someone presses Download. A finished one goes to the Trash when removed. Half a download is deleted, since it's the app's own and no use to anyone.
+
+## 4K means the longest side is 3,840 pixels
+Portrait pictures get the same treatment as landscape ones. A tiny picture grows eight times at most, because there's too little in it to fill a screen. 2x and Max stop at 7,680, and Max is four times. A picture that's already as large as the chosen size is left alone, with a line saying so.
+
+## Times come from this Mac once it has run a model
+Before that, they're worked out from runs on an M3 Pro and the graphics power Apple publishes for each chip. Previews and small pictures don't count, because most of their time is starting up. Only the M3 Pro was measured, so other Macs' first estimates are guesses.
+
+## Added models have to match what the app already runs
+"Add a model" reads the start of each file, which lists what's inside, and compares it with the kinds the helper knows. It doesn't trust the page's description. Only safetensors files are accepted, since those can't hold code, and the version is pinned the moment it's added. The same check runs again on what arrived. RealPLKSR models that end in DySample work too, because most of the ones people share do. SeedVR2 7B, and layouts other than mflux's, are refused with a reason.
