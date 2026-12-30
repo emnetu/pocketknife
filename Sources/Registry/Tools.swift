@@ -92,7 +92,7 @@ public enum Tools {
              [format([.jpeg, .png, .heic, .webp, .pdf, .tiff]), Setting("quality", "Quality", .range(0.4...1, step: 0.05, unit: "%"), initial: .number(0.85))], verb: "Convert", .ready),
         tool("upscale-image", "Upscale Image", "Larger and sharper, to 4K", .images, [.image], .apple, everywhere,
              [choice("size", "Make it", ["2x": "2x", "4k": "4K", "max": "Max"], first: "4k"), Setting("model", "Model", .words(hint: "fast"), initial: .text("fast"))], verb: "Upscale", .ready),
-        tool("compress-images", "Compress Images", "Photos under the size you need", .images, [.image], .apple, everywhere,
+        tool("compress-images", "Compress Images", "Under the size you need", .images, [.image], .apple, everywhere,
              [target([0.5, 1, 2, 5, 10, 25])], verb: "Compress", .ready),
         tool("remove-background", "Remove Background", "Lift the subject out", .images, [.image], .apple, everywhere,
              [Setting("trim", "Trim to the subject", .toggle, initial: .flag(false))], verb: "Remove Background", .ready),
