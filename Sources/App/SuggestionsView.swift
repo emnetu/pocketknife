@@ -63,19 +63,66 @@ import UserNotifications
     }
 }
 
-/// One or two quiet lines in the menu bar panel.
+/// A file that just arrived and what it very likely needs. One click sets that up.
+struct StepCard: View {
+    let step: NextStep
+    @EnvironmentObject var model: AppModel
+    @State private var over = false
+    @FocusState private var onClose: Bool
+    @Environment(\.accessibilityReduceMotion) private var still
+    var body: some View {
+        HStack(spacing: 4) {
+            Button { model.take(step) } label: {
+                HStack(spacing: 12) {
+                    Thumbnail(url: step.files[0], size: 40).frame(width: 40, height: 40)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(step.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                        Text(step.name).lineLimit(1).truncationMode(.middle).font(.system(size: 11)).foregroundStyle(.secondary)
+                        Text(step.why).lineLimit(1).minimumScaleFactor(0.85).font(.system(size: 11)).foregroundStyle(.secondary)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }.contentShape(.rect)
+            }.buttonStyle(.plain).accessibilityLabel("\(step.title), \(step.name). \(step.why)")
+            StepClose(step: step, shows: over || onClose).focused($onClose)
+        }.padding(.leading, 12).padding(.trailing, 6).frame(height: 64).card(14, over: over).onHover { over = $0 }.animation(still ? nil : Theme.quick, value: over)
+    }
+}
+/// Never for this file again. It's always there for VoiceOver and the keyboard, and shows under the pointer.
+struct StepClose: View {
+    let step: NextStep
+    var shows = true
+    @Environment(\.accessibilityReduceMotion) private var still
+    var body: some View {
+        Button { withAnimation(still ? nil : Theme.quick) { Recents.shared.dismiss(step) } } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(shows ? AnyShapeStyle(.secondary) : AnyShapeStyle(.clear)).frame(width: 22, height: 22).contentShape(.rect) }
+            .buttonStyle(.plain).help("Don’t suggest this for \(step.files.count == 1 ? "this file" : "these files") again").accessibilityLabel("Dismiss \(step.title), \(step.name)")
+    }
+}
+/// Up to three of them on Home, under the newest files.
+struct StepRow: View {
+    let steps: [NextStep]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Next steps").font(Theme.Text.heading)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 236), spacing: 14)], spacing: 14) { ForEach(steps) { StepCard(step: $0).transition(.opacity) } }
+        }
+    }
+}
+
+/// One or two quiet lines in the menu bar panel. A new file's next step comes before tidying.
 struct SuggestionsView: View {
+    var steps: [NextStep] = []
     @ObservedObject private var tips = SuggestionModel.shared
     @EnvironmentObject var model: AppModel
     var body: some View {
+        let few = Array(steps.prefix(tips.shown.isEmpty ? 2 : 1))
         VStack(alignment: .leading, spacing: 8) {
+            ForEach(few) { StepCard(step: $0).transition(.opacity) }
             if !tips.asked {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("\(AppInfo.name) can say so here when Downloads or the Desktop fill up. It looks every few hours, and nothing leaves this Mac.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     HStack { Button("Turn On") { tips.turn(on: true) }; Button("No Thanks") { tips.turn(on: false) } }.controlSize(.small)
                 }.padding(.horizontal, 4).frame(maxWidth: .infinity, alignment: .leading)
             }
-            ForEach(tips.shown) { one in
+            ForEach(tips.shown.prefix(2 - few.count)) { one in
                 HStack(spacing: 10) {
                     Button { tips.open(one, in: model) } label: {
                         HStack(spacing: 10) { ToolIcon(id: one.tool, category: .files, size: 28); Text(one.text).font(.system(size: 13, weight: .medium)).lineLimit(2).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading) }.contentShape(.rect)
@@ -90,7 +137,9 @@ struct SuggestionsView: View {
 /// The same choices, in Settings.
 struct SuggestionSettings: View {
     @ObservedObject private var tips = SuggestionModel.shared
+    @ObservedObject private var recents = Recents.shared
     var body: some View {
+        Toggle("Suggest next steps for new files, on Home and in the menu bar", isOn: Binding { recents.suggests && recents.access != .unasked } set: { recents.suggest($0) })
         Toggle("Suggest things to tidy, in the menu bar", isOn: Binding { tips.isOn } set: { tips.turn(on: $0) })
         if tips.isOn { Toggle("Also send a notification, once a week at most", isOn: Binding { tips.notifies } set: { tips.notify($0) }) }
     }

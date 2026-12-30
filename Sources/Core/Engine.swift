@@ -14,7 +14,9 @@ public struct Work: Sendable {
 
 public struct Made: Sendable {
     public let file: URL, name: String, original: URL
-    public init(_ file: URL, name: String, from original: URL) { self.file = file; self.name = name; self.original = original }
+    /// What else changed, when that isn't plain from the file, such as "Now 1280 × 720 to fit."
+    public let note: String?
+    public init(_ file: URL, name: String, from original: URL, note: String? = nil) { self.file = file; self.name = name; self.original = original; self.note = note }
 }
 
 extension Work {
@@ -33,13 +35,13 @@ extension Work {
 
 extension Made {
     /// The same result with something added to its name.
-    func named(_ extra: String) -> Made { Made(file, name: "\(name) \(extra)", from: original) }
+    func named(_ extra: String) -> Made { Made(file, name: "\(name) \(extra)", from: original, note: note) }
 }
 
 /// Throws if a smaller version isn't smaller, so nobody swaps a good file for a worse one that saves nothing.
 func mustBeSmaller(_ file: URL, than original: URL) throws {
     let size = { (url: URL) in (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0 }
-    guard size(file) < size(original) * 97 / 100 else { throw Problem("“\(original.lastPathComponent)” is already about as small as it can be at this setting.") }
+    guard size(file) < size(original) * 97 / 100 else { throw Problem("“\(original.lastPathComponent)” is already about as small as it can be.") }
 }
 
 public protocol Engine: Sendable {
@@ -54,6 +56,7 @@ public enum Engines {
         case "compress-video": CompressVideo()
         case "video-to-gif": VideoToGIF()
         case "extract-audio", "convert-audio": SaveAudio()
+        case "compress-audio": CompressAudio()
         case "compress-images": CompressImages()
         case "remove-background": RemoveBackground()
         case "images-to-pdf": ImagesToPDF()

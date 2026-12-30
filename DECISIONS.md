@@ -2,6 +2,21 @@
 
 Newest first. Each entry: what was chosen, what was rejected, and why.
 
+## Compress tools aim at a size, not a quality
+You type or pick a size and each file lands just under it. A megabyte is 1,000,000 bytes, as in Finder, which also keeps the result under any limit that counts in larger ones. Quality gives way first, then pixels, and the tool says so when pixels go. A PNG stays a PNG and an MP3 stays an MP3.
+
+## With several files, the size is for each one
+The control says "Each file lands just under this." Files already under it are left out and stay as they are. Rejected one total for all of them, because most limits are for a single file. Ask is the exception: "small enough to email" shares one 14 MB email between the files, since mail grows an attachment by about a third and iCloud Mail stops at 20 MB.
+
+## A size that would ruin the file is refused
+The tool says how small the file can go, offers that size, and saves nothing. Rejected going a little over, which nobody would notice until an upload fails, and going under at any cost, which leaves a film nobody can watch.
+
+## Compress in Finder needs no size
+One click has no room for a question, so it aims for the first round size at or below two thirds of the file and never gives up pixels. If that would show, it stops earlier. Rejected a fixed 10 MB, which does nothing for most photos and too much to a long film.
+
+## Compress Audio is a tool of its own
+Thomas asked for a target size for audio, and no tool made sound smaller. MP3 stays MP3. WAV, FLAC and the rest become M4A, because they can't go small, and the tool says so.
+
 ## The look: a drawing and a colour for every tool
 This replaces the fitted tray, which Thomas found ugly and hard to use. Each tool has one big object on a colour of its own, the same on its tile, its icon and its page, so it can be found without reading. Pictures are hardly ever shared: the pears are on Convert Images and nowhere else. The rest is ordinary macOS: sidebar, toolbar, system font and standard controls. Rejected one shared photo with small changes, because nine image tools looked the same at a glance.
 
@@ -157,6 +172,11 @@ Asked for a whole name, the model used the one that a sentence inside the file t
 
 ## Suggestions start off, and stay quiet
 The panel asks once. When on, it looks at Downloads and the Desktop at most every six hours, never in Low Power Mode, and shows two lines at most. Each can be hidden for a month. Notifications are a second switch, at most one a week and only for 1 GB or more.
+
+## A new file gets a next step only when it's very likely the right one
+Six rules, no AI and no provider: a scan becomes searchable, a recording of 250 MB or more shrinks, HEIC, WebP and AVIF become JPEG (PNG if see-through), films and sounds this Mac can't play become MP4 or MP3, and an archive nobody has opened is unzipped. macOS itself is asked what it can play, so the answer follows the version. Only a recording over 1 GB is said to be for Slack, because that's Slack's limit for a file on its help page (read 30 December 2026). Rejected, because they'd be wrong too often: Word to PDF, removing a PDF's password, transcribing sound, and shrinking films someone downloaded.
+Files count for a week, one card of each kind, three on Home and two rows in the panel. A card whose title says exactly what comes out starts at once. Shrinking waits for Run, because it costs quality.
+Waving a card away is remembered by the number macOS gives the file, so a rename doesn't bring it back and no name is stored. Files that are only in iCloud are never looked into. Cards use the folder access Home already asks for, and Settings can turn them off.
 
 ## The 14 developer tools are one panel with tabs
 Thomas asked for this. The panel counts as one tool, so the app has 86. Search still finds a tab by its own name and opens the panel there. What's typed is kept while moving between tabs and forgotten when the panel closes, because it can be a password or a token.

@@ -58,6 +58,11 @@ import SwiftUI
             if "home-room".hasPrefix(only) { let free = CleanUp.shared.free, plan = FreeUpPlan(target: .max, picked: Fixtures.picked, others: Fixtures.others, by: nil); free.state = .ready(FreeUpModel.review(plan), FreeUpModel.note(plan)); await take("home-room", { model.go(.home) }); AIModel.shared.stand = MockProvider { _ in "" }; await take("home-room-ai", { model.go(.activity); model.go(.home) }); AIModel.shared.stand = nil; free.state = .idle }
             for (name, state) in [("home-first", Recents.Access.unasked), ("home-refused", .refused)] { await take(name, { model.go(.home); Recents.shared.access = state }) }
             Recents.shared.access = .allowed
+            if only.hasPrefix("steps"), let root = Finders.fixture {
+                if look == "light" { try? await SelfCheck.arrivals(root) }
+                Recents.shared.refresh(); model.go(.home); await settle(5); shoot(window, "steps-home-\(look)", folder)
+                if let slack = Recents.shared.steps.first(where: { $0.kind == .shrink }) { model.take(slack); model.openTool = Tools.find(slack.tool); await settle(2); shoot(window, "steps-slack-\(look)", folder); model.openTool = nil; model.attached = [] }
+            }
             if "home-drag".hasPrefix(only) || only == "home-drag" {
                 let over = NSHostingView(rootView: NavigationSplitView { Sidebar(queue: model.queue).navigationSplitViewColumnWidth(214) } detail: { HomeView(queue: model.queue).navigationTitle("Home").overlay { Unfolded(held: Array(files.prefix(1))) } }.environmentObject(model).environment(\.controlActiveState, .key))
                 over.sizingOptions = []; over.sceneBridgingOptions = [.toolbars, .title]; let stage = Self.stage(over); await settle(1.6); shoot(stage, "home-drag-\(look)", folder); stage.orderOut(nil)
@@ -98,6 +103,19 @@ import SwiftUI
                 model.openTool = nil; await settle(0.3); model.attached = set; model.openTool = Tools.find("convert-images"); await settle(4); shoot(window, "\(name)-\(look)", folder)
                 JobQueue.pace = 4; _ = await ClickThrough.click(window, "Convert"); await settle(2.2); shoot(window, "\(name)-during-\(look)", folder)
                 JobQueue.pace = 0; await settle(12); shoot(window, "\(name)-after-\(look)", folder)
+            }
+            model.openTool = nil
+            // A target size, from opening to done. `size` takes them all, `size-film` just one.
+            for (name, id, file, size) in [("size-film", "compress-video", "Ferry", 10.0), ("size-song", "compress-audio", "Interview", 2), ("size-photo", "compress-images", "IMG_", 0.5), ("size-pdf", "compress-pdf", "Brochure", 1), ("size-tiny", "compress-video", "Ferry", 0.2), ("size-under", "compress-images", "IMG_", 25), ("size-many", "compress-images", "", 1), ("size-default", "compress-video", "Ferry", 5)] as [(String, String, String, Double)] where name.hasPrefix(only) || only.hasPrefix(name) {
+                guard let tool = Tools.find(id) else { continue }
+                ClickThrough.ready(); try? FileManager.default.removeItem(at: out)
+                let kept = model.resultsFolder; model.resultsFolder = out.path; defer { model.resultsFolder = kept }
+                model.openTool = nil; await settle(0.3); model.attached = name == "size-many" ? files.filter { FileKind(url: $0) == .image } : Array(named(file).prefix(1))
+                model.presets = name == "size-default" ? [:] : ["target": .number(size)]; model.openTool = tool; await settle(5); shoot(window, "\(name)-\(look)", folder)
+                if ["size-tiny", "size-under"].contains(name) { continue }
+                _ = await ClickThrough.click(window, tool.verb); let end = Date.now + 60
+                while model.queue.jobs.contains(where: \.isActive), .now < end { await settle(0.3) }
+                await settle(1.5); shoot(window, "\(name)-after-\(look)", folder)
             }
             model.openTool = nil
             // Pages with a file in them and the work done.
@@ -199,7 +217,7 @@ import SwiftUI
                 }
                 try? FileManager.default.removeItem(at: take)
             }
-            for (name, set) in [("panel", []), ("panel-files", Array(named("Hills").prefix(1)))] as [(String, [URL])] where name.hasPrefix(only) {
+            for (name, set) in [("panel", []), ("steps-panel", []), ("panel-files", Array(named("Hills").prefix(1)))] as [(String, [URL])] where name.hasPrefix(only) {
                 model.attached = set; Recents.shared.refresh(); await settle(0.5)
                 let view = NSHostingController(rootView: PanelView(queue: model.queue) { _ in }.environmentObject(model).environment(\.controlActiveState, .key)); view.sizingOptions = .preferredContentSize
                 let panel = FloatingPanel(contentViewController: view); panel.styleMask = [.borderless, .nonactivatingPanel]; panel.hidesOnDeactivate = false; panel.isOpaque = false; panel.backgroundColor = .clear; panel.appearance = NSApp.appearance

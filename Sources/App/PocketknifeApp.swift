@@ -82,7 +82,7 @@ final class FloatingPanel: NSPanel {
             item.button?.title = time.map { " " + $0 } ?? ""
             item.button?.setAccessibilityLabel(time.map { "Stop recording, \($0)" } ?? AppInfo.name)
         }
-        model.queue.onFinish = { [weak self] job in History.shared.add(job); self?.finished(job) }
+        model.queue.onFinish = { [weak self] job in History.shared.add(job); Recents.shared.finished(job); self?.finished(job) }
         model.queue.onUndo = { History.shared.forget($0.id) }
         #if DEBUG
         // Runs a Finder request without Finder: --perform ACTION FILE...
