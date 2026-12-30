@@ -2,7 +2,7 @@
 
 86 everyday tools for your Mac, in one free app. Convert a video, merge PDFs, cut out a background or clear out old files, from the menu bar or a right-click in Finder. The tools work on your Mac, and your files stay there.
 
-Native Swift, open source, no account, no analytics, no paid tier.
+Built with Swift and Blood. Open source, no account, no analytics, no paid tier.
 
 ## What it does
 
@@ -53,7 +53,32 @@ To get the right-click menu, open the app and follow the card that offers to tur
 
 ## Speed
 
-On 12,006 files, the Blood scanner found duplicates in 0.445 seconds, against 1.400 for our Swift scanner and 2.221 for fdupes. For measuring folders it's about even with `du`. [How it was measured, and what it doesn't show](Benchmark/README.md)
+The disk scanner behind Find Duplicates and Storage Explorer is written in [Blood](https://blood-lang.org). We also wrote one in Swift and timed both before choosing. Median of 7 runs on the same 12,006 files (577 MB) on an M3 Pro:
+
+| Job | Our Blood scanner | Our Swift scanner | Other tool |
+| --- | --- | --- | --- |
+| Find duplicates | 0.445 s | 1.400 s | fdupes: 2.221 s |
+| Measure folders | 0.038 s | 0.147 s | `du`: 0.049 s |
+
+All of them gave the same answers. For duplicates, the Blood scanner was about 3 times as fast as ours in Swift. For measuring folders it's about even with `du`.
+
+This compares our two scanners, not the two languages. The Blood one reads files in parallel and uses a faster hash, and the Swift one does neither. The files were already in memory, so a first scan will be slower.
+
+Run it yourself:
+
+```bash
+Scripts/build-blood.sh
+```
+
+```bash
+swift build -c release --product ScanBench
+```
+
+```bash
+Benchmark/run.py
+```
+
+Add `--fdupes PATH` to include fdupes. [Every timing and how it was measured](Benchmark/README.md)
 
 ## More
 
