@@ -59,6 +59,7 @@ private final class FakeSite: URLProtocol, @unchecked Sendable {
         }
         #expect(UpscaleModel.recommended(for: Mac(chip: "Apple M1", cores: 8, memory: 8)).id == "fast")
         #expect(UpscaleModel.recommended(for: Mac(chip: "Apple M4 Max", cores: 40, memory: 64)).id != "fast")
+        #expect(UpscaleModel.steady(1.15) == 1 && UpscaleModel.steady(2) == 2)
         // The badge stays put after a slightly slow run, and moves after a very slow one.
         #expect(UpscaleModel.recommended(for: .measured) { $0.id == "true" ? 1.15 : 1 }.id == "true" && UpscaleModel.recommended(for: .measured) { _ in 2 }.id == "fast")
         let detail = UpscaleModel.curated[2], small = Mac(chip: "Apple M2", cores: 10, memory: 16)

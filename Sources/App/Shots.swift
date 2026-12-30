@@ -117,6 +117,31 @@ import SwiftUI
                 AlsoUsing.shared.items = [.init(name: "Xcode", note: "Build files and simulators. Clear them in Xcode’s settings.", size: 21_400_000_000, button: "Open Xcode", app: URL(fileURLWithPath: "/Applications/Xcode.app"), open: finder), .init(name: "App caches", note: "Apps make these again by themselves, and macOS clears them when it needs room.", size: 3_200_000_000, button: "Show in Finder", app: nil, open: finder), .init(name: "Trash", note: "Still takes up room until you empty it.", size: nil, button: "Open Trash", app: nil, open: finder)]
                 await take("also", { model.openTool = Tools.find("free-up-space") }, wait: 1.5); model.openTool = nil; free.state = .idle; AlsoUsing.shared.items = []
             }
+            // A real download, in three launches: "real-get" starts and cancels, "real-resume" finishes, "real-use" upscales and removes.
+            if only.hasPrefix("real-"), look == "light", let tool = Tools.find("upscale-image") {
+                ModelStore.place = folder.deletingLastPathComponent().appendingPathComponent("real-models")
+                let item = UpscaleModel.curated[2], store = ModelStore.shared, began = Date.now
+                func say(_ what: String) { print(String(format: "%6.1f", -began.timeIntervalSinceNow), what, store.state(item)); fflush(stdout) }
+                func wait(_ limit: Double, _ done: (ModelStore.State) -> Bool) async { let end = Date.now + limit; while !done(store.state(item)), .now < end { await settle(0.2) } }
+                func stopped(_ s: ModelStore.State) -> Bool { switch s { case .downloading, .checking: false; default: true } }
+                ClickThrough.ready(); model.attached = named("Cheetah"); model.openTool = tool; await settle(2); say("opened")
+                switch only {
+                case "real-get":
+                    _ = await ClickThrough.click(window, "Download \(ByteCountFormatter.string(fromByteCount: item.bytes, countStyle: .file))"); say("pressed Download")
+                    await wait(60) { if case .downloading(let p) = $0 { p > 0.5 } else { stopped($0) } }; say("before Cancel"); shoot(window, "real-downloading", folder)
+                    _ = await ClickThrough.click(window, "Cancel"); await wait(10, stopped); await settle(0.5); say("after Cancel"); shoot(window, "real-cancelled", folder)
+                case "real-resume":
+                    _ = await ClickThrough.click(window, "Resume"); say("pressed Resume"); await wait(100, stopped); await settle(0.5); say("ended"); shoot(window, "real-finished", folder)
+                default:
+                    _ = await ClickThrough.click(window, "Most detail"); _ = await ClickThrough.click(window, "Upscale"); await settle(1)
+                    for _ in 0..<95 where model.queue.jobs.contains(where: \.isActive) { await settle(1) }
+                    say("upscaled: " + model.queue.jobs.map(\.detail).joined()); shoot(window, "real-upscaled", folder)
+                    _ = await ClickThrough.click(window, "Remove…"); await settle(1); shoot(window.attachedSheet ?? window, "real-asking", folder)
+                    if let sheet = window.attachedSheet { _ = await ClickThrough.click(sheet, "Move to Trash") } else { print("no question appeared") }
+                    await wait(10) { $0 == .absent }; await settle(0.5); say("after removing"); shoot(window, "real-removed", folder)
+                }
+                return
+            }
             if only.hasPrefix("upscale"), let tool = Tools.find("upscale-image") {
                 ModelStore.place = folder.deletingLastPathComponent().appendingPathComponent("models")
                 ClickThrough.ready(); model.openTool = nil; await settle(0.3); model.openTool = tool; await settle(1.5); shoot(window, "upscale-empty-\(look)", folder); model.openTool = nil; await settle(0.3)

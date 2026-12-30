@@ -68,6 +68,8 @@ Measured on this M3 Pro with 18 GB, with other apps open. 4K is the median of th
 - Tried on photos, two faces, text, code and a 720p screenshot. True to original and Most detail can change small letters: "Søn" became "San", and a shop sign turned to nonsense. Fast kept them, but made pale grey text darker. The app says to use Fast for text.
 - Models added from a link were read from ten real Hugging Face pages. One kind (RealPLKSR with DySample) was run and compared with the original program. An 8-bit SeedVR2 was recognised but not downloaded or run.
 
+A real download was run in the app on 30 December 2026, with Most detail from Hugging Face: started, cancelled at 50%, app quit and reopened, resumed to the end, checksums matched, one picture upscaled with that copy, then removed to the Trash. `--shots FOLDER real-get`, `real-resume` and `real-use` repeat it. True to original uses the same code, but its own download has not been run in the app.
+
 ## Phase 1
 
 Estimate at the start (29 December 2026): about two to three hours of working time. All eight steps are built. What's left needs a person at the Mac, and is listed above.

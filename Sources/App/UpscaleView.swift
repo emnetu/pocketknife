@@ -123,8 +123,12 @@ struct UpscaleView: View {
 
     // MARK: Choices
 
+    /// Which kind of thing the card is showing, without how far along it is.
+    private func stage(of model: UpscaleModel) -> Int { switch store.state(model) { case .absent: 0; case .downloading: 1; case .paused: 2; case .checking: 3; case .ready: 4; case .failed: 5 } }
+
     private var side: some View {
         VStack(spacing: 14) {
+          ScrollViewReader { list in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     VStack(alignment: .leading, spacing: 10) {
@@ -133,12 +137,19 @@ struct UpscaleView: View {
                         outcome
                     }.padding(16).frame(maxWidth: .infinity, alignment: .leading).card()
                     ForEach(store.all) { item in
-                        ModelCard(item: item, store: store, on: chosen.id == item.id, best: UpscaleModel.recommended(for: .this, pace: Pace.of).id == item.id, seconds: going.isEmpty ? nil : seconds(item)) { chosen = item }
+                        ModelCard(item: item, store: store, on: chosen.id == item.id, best: UpscaleModel.recommended(for: .this, pace: Pace.of).id == item.id, seconds: going.isEmpty ? nil : seconds(item)) { chosen = item }.id(item.id)
                     }
                     Button("Add a model…") { adding = true }.buttonStyle(.link).font(.system(size: 12)).padding(.leading, 14).padding(.bottom, 4)
                         .popover(isPresented: $adding, arrowEdge: .leading) { AddModel(store: store) { chosen = $0; adding = false } }
                 }.disabled(active).padding(.top, 16).padding(.trailing, 16).padding(.leading, 6)
             }.scrollBounceBehavior(.basedOnSize)
+            // The panel below grows as a card is chosen, and would otherwise cover that card's progress and Cancel.
+            .task(id: "\(chosen.id) \(stage(of: chosen))") {
+                try? await Task.sleep(for: .milliseconds(120))
+                guard !Task.isCancelled, chosen.id != UpscaleModel.curated[0].id else { return }
+                withAnimation(.easeOut(duration: 0.2)) { list.scrollTo(chosen.id) }
+            }
+          }
             ending.padding(16).card().padding(.trailing, 16).padding(.leading, 6).padding(.bottom, 16)
         }
     }
@@ -246,7 +257,7 @@ private struct ModelCard: View {
     private var facts: String { ["\(size)", "\(item.memory) GB memory", seconds.map(UpscaleView.about)].compactMap { $0 }.joined(separator: "  ·  ") }
     /// Said before the download, not after.
     private var slow: String? {
-        let time = item.seconds(width: 3840, height: 2160, pace: Pace.of(item))
+        let time = item.seconds(width: 3840, height: 2160, pace: UpscaleModel.steady(Pace.of(item)))
         return time > 60 ? "Slow on this Mac: \(UpscaleView.about(time)) for a 4K picture." : nil
     }
 
