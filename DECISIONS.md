@@ -17,6 +17,9 @@ Everywhere else someone confirms each list. A rule would be pointless if it aske
 ## The app watches folders itself and compares lists
 macOS's file events only say "look again". What's new is found by comparing the folder with the last look, by file number and not by name, so nothing is missed when the app was closed or events were joined together. Rejected acting on the events themselves, which can arrive late, twice or not at all. Rejected Shortcuts, Folder Actions and scripts, because Thomas wanted everything inside the app.
 
+## Only the copy that holds the lock touches anything
+With two copies of Pocketknife open, the second one waits. It shows the rules and the list, but Undo, answers, Pause and Delete say why they don't work there, because the first copy wouldn't know. A copy that's stopping keeps the lock until the file it's on is done. If someone deletes the lock file, the copy that lost it stands down before its next action. And a move macOS refused is struck from the log, so taking steps back never reverses something another program did.
+
 ## A file is touched only once it's whole
 It has to stay the same for 3 seconds, or 8 for a folder, with no half-downloaded twin beside it, no Git lock in it and no program using it. A finished-looking file next to a stale download from days ago isn't held up.
 

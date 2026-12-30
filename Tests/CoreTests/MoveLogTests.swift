@@ -144,4 +144,25 @@ extension Fixture {
         for _ in 0..<50 where OpenFiles.now().user(of: f.at("calm")) == nil { try await Task.sleep(for: .milliseconds(40)) }
         #expect(OpenFiles.now().user(of: f.at("calm")) == "sleep")
     }
+
+    /// Two programs move the same file to the same place at once. macOS lets one of them, and the other must not take back what it never did.
+    @Test func aMoveThatWasRefusedIsNeverTakenBack() async throws {
+        let f = try Fixture(), limits = Limits(allowed: [f.folder]); var wrong = 0, races = 0
+        try FileManager.default.createDirectory(at: f.at("A"), withIntermediateDirectories: true); try FileManager.default.createDirectory(at: f.at("B"), withIntermediateDirectories: true)
+        for n in 0..<150 {
+            let from = f.at("A/\(n).pdf"), to = f.at("B/\(n).pdf"); try f.put("A/\(n).pdf")
+            let won = await withTaskGroup(of: Bool.self) { group in
+                for _ in 0..<2 { group.addTask {
+                    guard let log = try? MoveLog(tool: "t", title: "x", in: f.at("Log"), limits: limits) else { return false }
+                    do { try log.move(from, to: to); log.finish(); return true } catch { let record = log.finish(); _ = record.back(); #expect(record.moves.isEmpty); record.forget(); return false }
+                } }
+                return await group.reduce(0) { $0 + ($1 ? 1 : 0) }
+            }
+            if won == 1 { races += 1 }; if won > 1 || !MoveLog.exists(to) { wrong += 1 }
+        }
+        #expect(wrong == 0 && races == 150, "\(wrong) of \(races)")
+        // Read again from disk, it's the same.
+        try f.put("A/x.pdf"); try f.put("B/x.pdf", "other"); let log = try MoveLog(tool: "late", title: "x", in: f.at("Log"), limits: limits); #expect(throws: (any Error).self) { try log.move(f.at("A/x.pdf"), to: f.at("B/x.pdf")) }; log.finish()
+        #expect(MoveRecord.all(tool: "late", in: f.at("Log")).first?.moves.isEmpty == true)
+    }
 }
