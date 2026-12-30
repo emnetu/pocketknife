@@ -49,7 +49,7 @@ struct MacToolView: View {
 }
 
 /// Runs one piece of work at a time and holds its result or its problem.
-@MainActor private final class Runner<Value: Sendable>: ObservableObject {
+@MainActor final class Runner<Value: Sendable>: ObservableObject {
     @Published var value: Value?
     @Published var problem: String?
     @Published var progress = 0.0
@@ -66,8 +66,8 @@ struct MacToolView: View {
     func stop() { task?.cancel() }
 }
 
-private struct ProblemText: View { let text: String?; var body: some View { if let text { Label(text, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.alert).fixedSize(horizontal: false, vertical: true) } } }
-private struct Hint: View { let text: String; init(_ text: String) { self.text = text }; var body: some View { Text(text).font(Theme.Text.body).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true) } }
+struct ProblemText: View { let text: String?; var body: some View { if let text { Label(text, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.alert).fixedSize(horizontal: false, vertical: true) } } }
+struct Hint: View { let text: String; init(_ text: String) { self.text = text }; var body: some View { Text(text).font(Theme.Text.body).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true) } }
 private struct Figure: View {
     let title: String, value: String
     var body: some View { VStack(alignment: .leading, spacing: 2) { Text(title).font(Theme.Text.small).foregroundStyle(Theme.quiet); Text(value).font(Theme.Text.title).monospacedDigit() }.padding(Theme.Space.m).frame(maxWidth: .infinity, alignment: .leading).card() }

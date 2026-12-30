@@ -155,15 +155,17 @@ extension String {
 
 /// Lays a web page out on sheets of paper, with scripts off and the network blocked.
 @MainActor final class Paper: NSObject, WKNavigationDelegate {
-    private let web: WKWebView, window: NSWindow
+    private let web: WKWebView, window: NSWindow, online: Bool
     private var loaded: CheckedContinuation<Void, Error>?, printed: CheckedContinuation<Bool, Never>?
 
-    private init(_ rules: WKContentRuleList) {
+    /// Without rules it's a web page, which may use the network and run its own scripts, and remembers nothing afterwards.
+    private init(_ rules: WKContentRuleList?) {
         let setup = WKWebViewConfiguration()
-        setup.defaultWebpagePreferences.allowsContentJavaScript = false
+        setup.defaultWebpagePreferences.allowsContentJavaScript = rules == nil
         setup.websiteDataStore = .nonPersistent()
-        setup.userContentController.add(rules)
-        web = WKWebView(frame: .init(x: 0, y: 0, width: 612, height: 792), configuration: setup)
+        if let rules { setup.userContentController.add(rules) } else { setup.preferences.shouldPrintBackgrounds = true; setup.mediaTypesRequiringUserActionForPlayback = .all }
+        online = rules == nil
+        web = WKWebView(frame: rules == nil ? .init(x: 0, y: 0, width: 1100, height: 1400) : .init(x: 0, y: 0, width: 612, height: 792), configuration: setup)
         window = NSWindow(contentRect: web.frame, styleMask: .borderless, backing: .buffered, defer: true)
         super.init()
         window.isReleasedWhenClosed = false; window.contentView = web; web.navigationDelegate = self
@@ -219,6 +221,35 @@ extension String {
         guard done, FileManager.default.fileExists(atPath: out.path) else { throw Problem("The PDF couldn't be written.") }
     }
 
+    /// Visits a page, waits for its pictures, and returns its title.
+    static func visit(_ address: URL, long: Bool, to out: URL) async throws -> String {
+        let paper = Paper(nil)
+        defer { paper.web.stopLoading() }
+        let late = Task { try await Task.sleep(for: .seconds(45)); paper.finish(Problem("The page took too long to open.")) }
+        do { try await withTaskCancellationHandler { try await withCheckedThrowingContinuation { paper.loaded = $0; paper.web.load(URLRequest(url: address)) } } onCancel: { Task { @MainActor in paper.finish(CancellationError()) } } }
+        catch let error as Problem { throw error } catch is CancellationError { throw CancellationError() } catch { throw Problem("The page couldn't be opened. \(error.localizedDescription)") }
+        late.cancel()
+        // Pictures further down often load only once they've been scrolled to.
+        let tall = try await paper.web.callAsyncJavaScript("""
+            const wait = ms => new Promise(r => setTimeout(r, ms));
+            for (let y = 0, n = 0; y < document.documentElement.scrollHeight && n < 40; y += innerHeight, n++) { scrollTo(0, y); await wait(60) }
+            scrollTo(0, 0);
+            await Promise.race([Promise.all([...document.images].filter(i => !i.complete).map(i => new Promise(r => { i.onload = i.onerror = r }))), wait(6000)]);
+            await wait(200);
+            return document.documentElement.scrollHeight
+            """, contentWorld: .defaultClient) as? Double ?? 0
+        try Task.checkCancellation()
+        // One page can't be taller than 200 inches, so anything longer goes onto ordinary ones.
+        if long, tall > 0, tall <= 14_000 {
+            let one = WKPDFConfiguration(); one.rect = CGRect(x: 0, y: 0, width: paper.web.frame.width, height: tall)
+            try await paper.web.pdf(configuration: one).write(to: out)
+        } else {
+            let us = Locale.current.measurementSystem == .us
+            try await paper.save(us ? CGSize(width: 612, height: 792) : CGSize(width: 595, height: 842), NSEdgeInsets(top: 36, left: 36, bottom: 36, right: 36), to: out)
+        }
+        return paper.web.title ?? ""
+    }
+
     /// Each slide on a page of its own size, with its colours, straight from Quick Look's drawing.
     static func slides(_ page: URL, to out: URL) async throws {
         let paper = try await open(page)
@@ -258,6 +289,17 @@ extension String {
     @objc private func ran(_ job: NSPrintOperation, success: Bool, context: UnsafeMutableRawPointer?) { printed?.resume(returning: success); printed = nil }
     private func finish(_ error: Error?) { if let error { loaded?.resume(throwing: error) } else { loaded?.resume() }; loaded = nil }
     func webView(_ web: WKWebView, didFinish navigation: WKNavigation!) { finish(nil) }
+    func webView(_ web: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+        guard online else { return .allow }
+        // A page on the web never gets to open a file on this Mac or another app.
+        return ["http", "https", "about", "data", "blob"].contains(action.request.url?.scheme?.lowercased() ?? "") ? .allow : .cancel
+    }
+    func webView(_ web: WKWebView, decidePolicyFor answer: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+        guard online, answer.isForMainFrame else { return .allow }
+        if let code = (answer.response as? HTTPURLResponse)?.statusCode, code >= 400 { finish(Problem("The site answered with error \(code).")); return .cancel }
+        if !answer.canShowMIMEType { finish(Problem("That address is a file, not a page.")); return .cancel }
+        return .allow
+    }
     func webView(_ web: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { finish(error) }
     func webView(_ web: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { finish(error) }
     func webViewWebContentProcessDidTerminate(_ web: WKWebView) { finish(Problem("The page couldn't be laid out.")) }

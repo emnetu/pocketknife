@@ -9,7 +9,7 @@ public enum ToolCategory: String, CaseIterable, Codable, Sendable {
 public struct Tool: Identifiable, Sendable {
     public enum Place: Sendable { case finder, menuBar, window }
     public enum Status: Sendable { case ready, building }
-    public enum Engine: String, Sendable { case apple, ffmpeg, disk, ai, recorder, text, mac, language }
+    public enum Engine: String, Sendable { case apple, ffmpeg, disk, ai, recorder, text, mac, language, own }
 
     public let id: String, name: String, summary: String
     public let category: ToolCategory
@@ -128,6 +128,14 @@ public enum Tools {
         tool("storage-explorer", "Storage Explorer", "See what’s filling the disk", .files, [.folder], .disk, [.menuBar, .window], verb: "Scan", .ready),
         tool("find-duplicates", "Find Duplicates", "Exact copies only", .files, [.folder], .disk, everywhere, verb: "Find duplicates", .ready),
         tool("unzip", "Unzip", "Open zip, tar, 7z and more", .files, [.archive], .apple, everywhere, verb: "Unzip", .ready),
+        tool("screenshot", "Screenshot", "Part of the screen, a window, or all of it", .images, [], .own, [.menuBar, .window], verb: "Take", .ready),
+        tool("color-picker", "Color Picker", "Any colour on screen, ready to paste", .images, [], .own, [.menuBar, .window], verb: "Pick", .ready),
+        tool("capture-text", "Capture Text", "Copy words you can see but can't select", .text, [], .own, [.menuBar, .window], verb: "Capture", .ready),
+        tool("record-audio", "Record Audio", "Your voice, saved as a sound file", .audio, [], .own, [.menuBar, .window], verb: "Record", .ready),
+        tool("download-video", "Download Video", "From a link, onto your Mac", .video, [], .own, [.menuBar, .window], verb: "Download", .ready),
+        tool("media-info", "Media Info", "Size, length and what's inside", .video, [.video, .audio, .image], .own, everywhere, verb: "Look", .ready),
+        tool("web-to-pdf", "Web Page to PDF", "Keep a page as it looks today", .docs, [], .own, [.menuBar, .window], verb: "Save", .ready),
+        tool("coordinate-picker", "Coordinate Picker", "Where something is on screen, and how big", .developer, [], .own, [.menuBar, .window], verb: "Pick", .ready),
         tool("batch-rename", "Batch Rename", "New names for many files, seen before they change", .files, Set(FileKind.allCases), .disk, everywhere, verb: "Rename", .ready),
         tool("organize-downloads", "Organize Downloads", "Loose files into tidy folders", .files, [.folder], .disk, [.menuBar, .window], verb: "Look", .ready),
         tool("zip", "Zip", "One file, easy to send", .files, Set(FileKind.allCases).subtracting([.archive]), .apple, everywhere, joins: true, verb: "Zip", .ready),

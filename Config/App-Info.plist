@@ -18,7 +18,8 @@
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSHumanReadableCopyright</key><string>MIT licensed.</string>
 	<key>NSCameraUsageDescription</key><string>Adds your camera to demo recordings when you turn it on.</string>
-	<key>NSMicrophoneUsageDescription</key><string>Records your voice in demo recordings when you turn it on.</string>
+	<key>NSMicrophoneUsageDescription</key><string>Records sound when you start an audio recording, or turn the microphone on for a demo.</string>
+	<key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoadsInWebContent</key><true/></dict>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
