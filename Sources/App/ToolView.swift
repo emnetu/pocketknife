@@ -58,24 +58,37 @@ struct ToolView: View {
             values = tool.defaults
             if tool.id == "convert-images" { values["quality"] = .number(model.imageQuality) }
             values.merge(model.presets) { $1 }; model.presets = [:]
+            sized = target != nil
             if files.isEmpty { add(model.attached); model.attached = [] }
             if model.startsAtOnce { model.startsAtOnce = false; Task { try? await Task.sleep(for: .milliseconds(250)); if canStart, run == nil { start() } } }
         }
-        .onChange(of: files) { watch.run = nil; rehearse() }
+        .onChange(of: files) { watch.run = nil; suggest(); rehearse() }
         .onChange(of: values) { if run?.isActive != true { watch.run = nil; seam = min(seam, 1) == 0 ? 0.5 : seam; rehearse() } }
         .task(id: files.count == 1 ? files.first : nil) { before = nil; after = nil; seam = 0.5; if files.count == 1 { before = await Picture.load(files[0]) } }
         .task(id: shownAfter) { if let shownAfter { let new = await Picture.load(shownAfter); if let new { after = new } } }
     }
-    private func rehearse() { ahead.update(tool, files, values) }
+    private func rehearse() { ahead.update(tool, tool.sizeSetting == nil ? files : target == nil ? [] : going, values) }
+
+    /// The size to get under, when the tool takes one and it makes sense.
+    private var target: Double? { tool.target(in: values).flatMap { $0 > 0 ? $0 : nil } }
+    /// Once somebody has chosen a size, new files don't change it.
+    @State private var sized = false
+    /// A round size that suits the largest file, so the field never starts out empty.
+    private func suggest() {
+        guard let setting = tool.sizeSetting, !sized, !files.isEmpty else { return }
+        var fresh = values; fresh[setting.id] = setting.initial
+        values = tool.settled(fresh, for: files.map(\.bytes))
+    }
 
     /// Files already in the chosen format. Saving them again only makes them worse or bigger, so a batch leaves them out.
     @State private var anyway: Set<URL> = []
     private var already: Set<URL> {
+        if tool.sizeSetting != nil { return target.map { size in Set(files.filter { $0.bytes < TargetSize.bytes(size) }) } ?? [] }
         guard tool.id.hasPrefix("convert-"), let format = (values["format"]?.text).flatMap(Format.init) else { return [] }
         return Set(files.filter { format.matches($0.pathExtension) }).subtracting(anyway)
     }
     /// What the button will work on.
-    private var going: [URL] { files.count == 1 ? files : files.filter { !already.contains($0) } }
+    private var going: [URL] { files.count == 1 && tool.sizeSetting == nil ? files : files.filter { !already.contains($0) } }
     /// The real result once there is one, and until then the rehearsal of it.
     private var shownAfter: URL? {
         guard files.count == 1 else { return nil }
@@ -101,21 +114,23 @@ struct ToolView: View {
         let active = run?.isActive == true, entry = ahead.entries[url]
         return VStack(spacing: 14) {
             Group {
-                if let before {
+                if Rehearsals.plans(tool) { Playback(original: url, made: done ? run?.outputs.first : nil, poster: before, isSound: FileKind(url: url) == .audio) }
+                else if let before {
                     Compare(before: before, after: after, seam: Binding { active ? 1 - (run?.progress ?? 0) : seam } set: { seam = $0 },
-                            leading: after == nil ? nil : tag(url), trailing: done ? run?.outputs.first.map(tag) : entry?.outcome.map { tag($0.file) }, stale: entry?.fresh == false, held: active || done)
+                            leading: after == nil ? nil : tag(url), trailing: done ? run?.outputs.first.map(tag) : entry?.outcome?.file.map(tag), stale: entry?.fresh == false, held: active || done)
                     .animation(still ? nil : .easeInOut(duration: 0.35), value: active).animation(still ? nil : .easeOut(duration: 0.2), value: run?.progress)
                     .modifier(Carry(url: done ? run?.outputs.first : nil))
                 } else { Color.clear }
             }
             HStack(spacing: 10) {
+                if Rehearsals.plans(tool), done, let made = run?.outputs.first { FileIcon(url: made, size: 30).modifier(Carry(url: made)).help("Drag this to where you want it") }
                 VStack(alignment: .leading, spacing: 2) {
                     Text((done ? run?.outputs.first : nil)?.lastPathComponent ?? url.lastPathComponent).font(.system(size: 14, weight: .semibold)).lineLimit(1).truncationMode(.middle).contentTransition(.opacity)
                     Text(facts(done ? run?.outputs.first ?? url : url, done ? after : before)).font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit()
                 }
                 Spacer()
                 if done {
-                    Text("Drag the picture out, or").font(.system(size: 12)).foregroundStyle(.secondary)
+                    Text("Drag the \(Rehearsals.plans(tool) ? "icon" : "picture") out, or").font(.system(size: 12)).foregroundStyle(.secondary)
                     Button("Start Another") { files = [] }
                 } else if !active {
                     Button("Add More…") { add(chooseFiles(for: tool)) }
@@ -142,7 +157,7 @@ struct ToolView: View {
             }.padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 8)
             List(selection: $picked) {
                 ForEach(files, id: \.self) { url in
-                    BatchRow(url: url, entry: ahead.entries[url], job: tool.joins ? nil : run?.job(for: url), already: already.contains(url) ? { anyway.insert(url) } : nil, remove: { files.removeAll { $0 == url } }).tag(url)
+                    BatchRow(url: url, entry: ahead.entries[url], job: tool.joins ? nil : run?.job(for: url), already: already.contains(url) && target == nil ? { anyway.insert(url) } : nil, under: already.contains(url) ? target : nil, remove: { files.removeAll { $0 == url } }).tag(url)
                         .listRowSeparator(.hidden).listRowBackground(Color.clear).listRowInsets(.init(top: 4, leading: 12, bottom: 4, trailing: 12))
                 }
                 .onMove { files.move(fromOffsets: $0, toOffset: $1) }
@@ -161,6 +176,7 @@ struct ToolView: View {
                         VStack(alignment: .leading, spacing: 16) {
                             ForEach(tool.settings) { setting in
                                 if setting.id == "format", case .choice(let options) = setting.control { FormatPicker(title: setting.title, options: options, sizes: ahead.formats, trying: ahead.trying, value: binding(setting)) }
+                                else if case .size(let picks) = setting.control { SizePicker(title: setting.title, picks: picks, value: Binding { binding(setting).wrappedValue } set: { sized = true; binding(setting).wrappedValue = $0 }, files: files.map(\.bytes)) }
                                 else { SettingControl(setting: setting, value: binding(setting)) }
                             }
                         }.padding(16).card().disabled(run?.isActive == true)
@@ -176,9 +192,13 @@ struct ToolView: View {
         VStack(alignment: .leading, spacing: 12) {
             if let run, run.isDone, run.outputs.isEmpty, let why = run.failed.first?.detail { Label { Text(why).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "exclamationmark.triangle") }.foregroundStyle(Theme.alert) }
             else if done, let run { Got(run: run) }
+            else if going.isEmpty, let target {
+                Label { Text(files.count == 1 ? "Already under \(TargetSize.words(target)). Type a smaller size to go further." : "These are all under \(TargetSize.words(target)) already.").fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "checkmark.circle") }.foregroundStyle(.secondary)
+            }
             else if going.isEmpty { Label { Text("These are all \(FileFacts.format(files[0])) already.") } icon: { Image(systemName: "checkmark.circle") }.foregroundStyle(.secondary) }
-            else { Forecast(files: going, entries: ahead.entries, live: Rehearsals.suits(tool, files), running: run.flatMap { $0.isActive ? ($0.progress, $0.jobs.filter { !$0.isActive }.count, $0.jobs.count) : nil }) }
-            if run == nil, files.count == 1, already.contains(files[0]) { Text("Already \(FileFacts.format(files[0])), so there’s little to gain.").font(.system(size: 12)).foregroundStyle(.secondary) }
+            else { Forecast(files: going, entries: ahead.entries, live: Rehearsals.suits(tool, files) && (tool.sizeSetting == nil || target != nil), planned: Rehearsals.plans(tool), running: run.flatMap { $0.isActive ? ($0.progress, $0.jobs.filter { !$0.isActive }.count, $0.jobs.count) : nil }) }
+            if let least, run?.isActive != true { Button("Use \(TargetSize.words(least))") { sized = true; values["target"] = .number(least) }.controlSize(.large) }
+            if run == nil, tool.sizeSetting == nil, files.count == 1, already.contains(files[0]) { Text("Already \(FileFacts.format(files[0])), so there’s little to gain.").font(.system(size: 12)).foregroundStyle(.secondary) }
             if let missing { Text(missing).font(.system(size: 12)).foregroundStyle(.secondary) }
             place
             if done, let run {
@@ -191,10 +211,12 @@ struct ToolView: View {
                 Button { run.jobs.forEach(queue.cancel) } label: { Text("Stop").frame(maxWidth: .infinity) }.controlSize(.extraLarge).keyboardShortcut(.cancelAction)
             } else {
                 Button { start() } label: { Text(files.count > 1 && !tool.joins && !going.isEmpty ? "\(tool.verb) \(going.count.of("file").titled)" : tool.verb).frame(maxWidth: .infinity) }
-                    .buttonStyle(.borderedProminent).controlSize(.extraLarge).keyboardShortcut(.defaultAction).disabled(!canStart || going.isEmpty).accessibilityLabel(tool.verb)
+                    .buttonStyle(.borderedProminent).controlSize(.extraLarge).keyboardShortcut(.defaultAction).disabled(!canStart || going.isEmpty || (run == nil && least != nil)).accessibilityLabel(tool.verb)
             }
         }.transaction(value: done) { $0.animation = nil }.transaction(value: run?.isActive) { $0.animation = nil }
     }
+    /// The size to offer when the one asked for is too small for this file.
+    private var least: Double? { files.count != 1 || tool.sizeSetting == nil ? nil : run != nil ? run?.failed.first?.least : ahead.entries[files[0]]?.least }
     private var done: Bool { run?.isDone == true && run?.outputs.isEmpty == false }
     private var place: some View {
         HStack(spacing: 6) {
@@ -211,7 +233,7 @@ struct ToolView: View {
         return tool.isPair ? "Add one video and one \(tool.id == "replace-audio" ? "sound" : "subtitle") file." : "Add at least \(tool.minimumFiles) files."
     }
 
-    private var canStart: Bool { tool.takes(files.map(FileKind.init(url:))) && !(tool.needsWords && tool.settings.contains { if case .words = $0.control { (values[$0.id]?.text ?? "").isEmpty } else { false } }) }
+    private var canStart: Bool { tool.settings.allSatisfy { $0.allows(values[$0.id] ?? $0.initial) } && tool.takes(files.map(FileKind.init(url:))) && !(tool.needsWords && tool.settings.contains { if case .words = $0.control { (values[$0.id]?.text ?? "").isEmpty } else { false } }) }
     private func start() {
         let jobs = model.start(tool, going, values, to: model.windowDestination)
         if !jobs.isEmpty { seam = 0; watch.run = Run(jobs) }
@@ -242,6 +264,8 @@ enum Change {
 /// The number, before you press.
 private struct Forecast: View {
     let files: [URL], entries: [URL: Rehearsals.Entry], live: Bool
+    /// Worked out from the length and not made yet, so the size is a ceiling.
+    var planned = false
     /// How far along it is and how many are done, once it has started.
     let running: (progress: Double, done: Int, all: Int)?
     @Environment(\.accessibilityReduceMotion) private var still
@@ -250,7 +274,7 @@ private struct Forecast: View {
         let knownWas = known.reduce(Int64(0)) { $0 + $1.0 }, knownNow = known.reduce(Int64(0)) { $0 + $1.1 }
         let whole = known.count == files.count, now = whole ? knownNow : knownWas > 0 ? Int64(Double(knownNow) / Double(knownWas) * Double(was)) : 0
         let fresh = files.prefix(Rehearsals.limit).allSatisfy { entries[$0]?.fresh == true }
-        if let running, !live || now == 0 {
+        if let running, !live || planned || now == 0 {
             VStack(alignment: .leading, spacing: 6) {
                 Head(text: running.all > 1 ? "\(running.done) of \(running.all) done" : "Working")
                 Text("\(Int(running.progress * 100))%").font(Theme.Text.outcome).monospacedDigit().contentTransition(.numericText(value: running.progress))
@@ -262,11 +286,12 @@ private struct Forecast: View {
             VStack(alignment: .leading, spacing: 6) {
                 Head(text: running.map { $0.all > 1 ? "\($0.done) of \($0.all) done" : "Working" } ?? "You’ll get")
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    if !whole { Text("about").font(.system(size: 15, weight: .medium)).foregroundStyle(.secondary) }
+                    if !whole || planned { Text(whole ? "just under" : "about").font(.system(size: 15, weight: .medium)).foregroundStyle(.secondary) }
                     Amount(bytes: now)
                 }
                 Text(Change.words(was, now)).foregroundStyle(.secondary).monospacedDigit().contentTransition(.numericText())
                 if let running { ProgressView(value: running.progress).progressViewStyle(Bar(color: .accentColor)).frame(height: 8) } else if now < was { Shrink(part: Double(now) / Double(max(was, 1))) }
+                if running == nil, files.count == 1, let note = entries[files[0]]?.outcome?.note { Text(note).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             }.opacity(fresh ? 1 : 0.4).animation(still ? nil : .easeOut(duration: 0.15), value: fresh).accessibilityElement(children: .combine).accessibilityLabel("You’ll get \(now.bytes). \(Change.words(was, now))")
         } else if live { VStack(alignment: .leading, spacing: 6) { Head(text: "Working it out"); Amount(bytes: was).opacity(0.25); Text(" "); Shrink(part: 1).opacity(0.3) } }
         else {
@@ -290,6 +315,7 @@ private struct Got: View {
             Amount(bytes: run.after)
             Text(Change.words(run.before, run.after)).foregroundStyle(.secondary).monospacedDigit()
             if run.after < run.before { Shrink(part: Double(run.after) / Double(max(run.before, 1))) }
+            if run.jobs.count == 1, let note = run.made.first?.notes.first { Text(note).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             if !run.failed.isEmpty { Text("\(run.failed.count.of("file")) couldn’t be done. The rest are safe.").foregroundStyle(Theme.alert).font(.system(size: 12)) }
         }.accessibilityElement(children: .combine)
     }
@@ -352,11 +378,14 @@ struct BatchRow: View {
     let job: Job?
     /// Set when the file is left out for being in this format already. Calling it puts the file back in.
     var already: (() -> Void)?
+    /// Set when the file is left out for being smaller than this already.
+    var under: Double?
     let remove: () -> Void
     var body: some View { if let job { Running(url: url, job: job) } else { row { waiting } } }
 
     @ViewBuilder private var waiting: some View {
         if let already { Text("Already \(FileFacts.format(url)), left out").font(.system(size: 12)).foregroundStyle(.secondary); Button("Include", action: already).controlSize(.small) }
+        else if let under { Text("Already under \(TargetSize.words(under)), left out").font(.system(size: 12)).foregroundStyle(.secondary) }
         else if let problem = entry?.problem { Text(problem).font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.trailing).frame(maxWidth: 230, alignment: .trailing) }
         else if let now = entry?.outcome?.size { Sizes(was: url.bytes, now: now).opacity(entry?.fresh == true ? 1 : 0.4) }
         Button(action: remove) { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }.buttonStyle(.plain).help("Remove from the list").accessibilityLabel("Remove \(url.lastPathComponent) from the list")
@@ -416,7 +445,7 @@ struct BatchRow: View {
             .animation(still ? nil : Theme.quick, value: job.progress).animation(still ? nil : Theme.quick, value: job.state).onHover { over = $0 }
             .modifier(Carry(url: made))
         }
-        private var note: String { switch job.state { case .waiting: "Waiting"; case .running: "Working"; case .done: FileFacts.line(job.outputs.first?.url ?? url); default: job.detail } }
+        private var note: String { switch job.state { case .waiting: "Waiting"; case .running: "Working"; case .done: [FileFacts.line(job.outputs.first?.url ?? url), job.notes.first].compactMap { $0 }.joined(separator: ". "); default: job.detail } }
     }
 }
 

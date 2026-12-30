@@ -7,8 +7,10 @@ import SwiftUI
 
 /// What each file would become with the settings as they are now, worked out for real in the background.
 @MainActor final class Rehearsals: ObservableObject {
-    struct Outcome: Equatable { var file: URL, size: Int64 }
-    struct Entry { var outcome: Outcome?, fresh = false, problem: String? }
+    /// Films and recordings are only planned, so those have a size and no file.
+    struct Outcome: Equatable { let file: URL?, size: Int64, note: String? }
+    /// `least` is the size that would work, in megabytes, when the one asked for can't.
+    struct Entry { var outcome: Outcome? = nil, fresh = false, problem: String? = nil, least: Double? = nil }
     @Published private(set) var entries: [URL: Entry] = [:]
     /// The same file in every format the tool offers, so the choice can be made by looking.
     @Published private(set) var formats: [String: Int64] = [:]
@@ -23,9 +25,12 @@ import SwiftUI
 
     /// Pictures and short documents are quick enough to try. Films, sound and anything huge are not.
     static func suits(_ tool: Tool, _ files: [URL]) -> Bool {
+        if plans(tool) { return !files.isEmpty }
         guard tool.engine == .apple, !tool.joins, !tool.needsWords, !tool.settings.contains(where: \.isSecret), !["searchable-pdf", "burn-subtitles", "pdf-to-images", "split-pdf", "unzip", "zip"].contains(tool.id) else { return false }
         return !files.isEmpty && files.allSatisfy { [.image, .pdf, .document].contains(FileKind(url: $0)) && $0.bytes < 60_000_000 }
     }
+    /// The size is known from the length of the film or recording, without making it.
+    static func plans(_ tool: Tool) -> Bool { tool.sizeSetting != nil && tool.engine == .ffmpeg }
     /// Enough of a big batch to be useful without keeping the fans on.
     static let limit = 24
     /// How many files it's quick enough to try in every format.
@@ -39,14 +44,15 @@ import SwiftUI
         var left: [URL] = []
         for file in files {
             if let done = known[Key(file: file, settings: settings)] { entries[file] = Entry(outcome: done, fresh: true) }
-            else { entries[file, default: Entry()].fresh = false; entries[file]?.problem = nil; left.append(file) }
+            else { entries[file, default: Entry()].fresh = false; entries[file]?.problem = nil; entries[file]?.least = nil; left.append(file) }
         }
         let options: [Setting.Option] = if files.count <= Self.few, case .choice(let all)? = tool.settings.first(where: { $0.id == "format" })?.control { all } else { [] }
         if options.isEmpty || formatsFor != files { formats = [:]; formatsFor = files }
         trying = Set(options.map(\.id)).subtracting(formats.keys)
         task = Task { [weak self] in
-            // A moving slider asks many times a second. Only where it rests is worth the work.
-            try? await Task.sleep(for: .milliseconds(90))
+            // A moving slider asks many times a second, and so does typing a size. Only where it rests is worth the work.
+            try? await Task.sleep(for: .milliseconds(tool.sizeSetting == nil ? 90 : 350))
+            if Task.isCancelled { return }
             await withTaskGroup(of: Void.self) { group in
                 for (i, file) in left.enumerated() {
                     if i >= 3 { await group.next() }
@@ -78,7 +84,7 @@ import SwiftUI
             withAnimation(Theme.quick) { entries[file] = Entry(outcome: outcome, fresh: true) }
         } catch {
             guard !Task.isCancelled, !(error is CancellationError) else { return }
-            entries[file] = Entry(outcome: nil, fresh: true, problem: (error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+            entries[file] = Entry(outcome: nil, fresh: true, problem: (error as? LocalizedError)?.errorDescription ?? error.localizedDescription, least: (error as? CantReach)?.least)
         }
     }
     private func size(_ tool: Tool, _ file: URL, _ settings: SettingValues) async -> Int64? { try? await attempt(tool, file, settings).size }
@@ -86,10 +92,19 @@ import SwiftUI
     private func attempt(_ tool: Tool, _ file: URL, _ settings: SettingValues) async throws -> Outcome {
         let key = Key(file: file, settings: settings)
         if let done = known[key] { return done }
+        if Self.plans(tool) {
+            guard let plan = try await Rehearsal.forecast(tool, file, settings) else { throw Problem("There’s nothing to do.") }
+            let outcome = Outcome(file: nil, size: plan.size, note: plan.note); known[key] = outcome
+            return outcome
+        }
         let place = space.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        let made = try await Task.detached(priority: .userInitiated) { try await Rehearsal.run(tool, [file], settings, in: place) }.value
+        let work = Task.detached(priority: .userInitiated) { try await Rehearsal.results(tool, [file], settings, in: place) }
+        let made = try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
         guard let first = made.first else { throw Problem("Nothing came out.") }
-        let outcome = Outcome(file: first, size: made.reduce(0) { $0 + $1.bytes })
+        // Finding the right size takes several tries, and only the last is worth keeping.
+        let kept = Set(made.map(\.file.lastPathComponent))
+        for other in (try? FileManager.default.contentsOfDirectory(at: place, includingPropertiesForKeys: nil)) ?? [] where !kept.contains(other.lastPathComponent) { try? FileManager.default.removeItem(at: other) }
+        let outcome = Outcome(file: first.file, size: made.reduce(0) { $0 + $1.file.bytes }, note: first.note)
         known[key] = outcome
         return outcome
     }

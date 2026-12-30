@@ -272,7 +272,7 @@ struct Unfolded: View {
         return turns + rest
     }
     /// The things people do most, before the ones that need a moment's thought.
-    private static func rank(_ tool: Tool) -> Int { ["compress-images", "compress-video", "compress-pdf", "merge-pdfs", "clean-audio", "trim-video", "trim-audio", "remove-background", "mark-up", "video-to-gif", "fill-sign", "split-pdf", "resize-images", "extract-text"].firstIndex(of: tool.id) ?? 99 }
+    private static func rank(_ tool: Tool) -> Int { ["compress-images", "compress-video", "compress-pdf", "merge-pdfs", "compress-audio", "clean-audio", "trim-video", "trim-audio", "remove-background", "mark-up", "video-to-gif", "fill-sign", "split-pdf", "resize-images", "extract-text"].firstIndex(of: tool.id) ?? 99 }
 }
 
 /// Swings into place from its top left corner, one after another.

@@ -95,6 +95,13 @@ final class AppModel: ObservableObject {
 
     /// Joining files is one job. Everything else is one for each file, so each can finish or fail alone.
     func start(_ tool: Tool, _ files: [URL], _ settings: SettingValues, to destination: Destination) -> [Job] {
+        var files = files
+        if let size = tool.target(in: settings), size > 0 {
+            let big = files.filter { $0.bytes >= TargetSize.bytes(size) }, small = files.count - big.count
+            if small > 0 { notice = files.count == 1 ? "“\(files[0].lastPathComponent)” is already under \(TargetSize.words(size)), so it was left as it is." : "\(small.of("file")) \(small == 1 ? "is" : "are") already under \(TargetSize.words(size)), so \(small == 1 ? "it was" : "they were") left as \(small == 1 ? "it is" : "they are")." }
+            files = big
+        }
+        guard !files.isEmpty else { return [] }
         count(tool)
         return (tool.joins ? [files] : files.map { [$0] }).compactMap { run(tool, $0, settings, to: destination) }
     }
