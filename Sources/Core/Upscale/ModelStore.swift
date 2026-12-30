@@ -196,7 +196,8 @@ private final class Fetch: NSObject, URLSessionDataDelegate, @unchecked Sendable
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         do {
-            guard have + Int64(data.count) <= file.bytes else { throw Problem("The file at this address isn't the one expected, so it wasn't kept.") }
+            // The start of the wrong file is no use, however much of it there is.
+            guard have + Int64(data.count) <= file.bytes else { try out?.truncate(atOffset: 0); throw Problem("The file at this address isn't the one expected, so it wasn't kept.") }
             try out?.write(contentsOf: data)
             have += Int64(data.count)
             if have - told > file.bytes / 500 || have == file.bytes { told = have; progress(have) }
