@@ -9,6 +9,14 @@ public enum Peek {
     /// How many pages there are to work on. A picture counts as one.
     public static func pages(_ file: URL) throws -> Int { FileKind(url: file) == .image ? 1 : try PDFs.open(file, name: file.lastPathComponent).pageCount }
 
+    /// Every page's size as people see it, without drawing any.
+    public static func sizes(_ file: URL) throws -> [CGSize] {
+        if FileKind(url: file) == .image { let image = try Pictures.still(file); return [CGSize(width: image.width, height: image.height)] }
+        let document = try PDFs.open(file, name: file.lastPathComponent), sizes = (0..<document.pageCount).compactMap { document.page(at: $0).map(PDFs.shownSize) }
+        guard !sizes.isEmpty else { throw Problem("“\(file.lastPathComponent)” has no pages.") }
+        return sizes
+    }
+
     /// One page the way it looks, with its long side at most `longest`.
     public static func page(_ number: Int, of file: URL, longest: Double = 1800) throws -> CGImage {
         if FileKind(url: file) == .image {
@@ -50,6 +58,18 @@ public enum Peek {
             }
         }
         return try await Clip(length: media.duration, hasPicture: media.video != nil, wave: wave, frames: stills)
+    }
+
+    /// A frame from a film macOS can't show itself, such as an MKV. A little way in, because many start black.
+    public static func frame(_ film: URL, longest: Int = 1400) async throws -> CGImage {
+        let media = try await Media.read(film)
+        guard media.video != nil else { throw Problem("“\(film.lastPathComponent)” has no picture.") }
+        let still = FileManager.default.temporaryDirectory.appendingPathComponent("frame-\(UUID().uuidString).png"); defer { try? FileManager.default.removeItem(at: still) }
+        try await FFmpeg.run(["-ss", "\(min(media.duration * 0.1, 10))", "-i", FFmpeg.file(film), "-map", "0:V:0", "-frames:v", "1", "-vf", "scale=iw*sar:ih,setsar=1,scale='min(\(longest),iw)':'min(\(longest),ih)':force_original_aspect_ratio=decrease", FFmpeg.file(still)])
+        // Copied out, because the file goes away.
+        let image = try Pictures.still(still), c = try Pictures.canvas(image.width, image.height, like: image)
+        c.draw(image, in: CGRect(x: 0, y: 0, width: c.width, height: c.height))
+        return try c.finished()
     }
 
     private static func loudness(_ file: URL, _ length: Double, _ bars: Int, _ folder: URL) async throws -> [Float] {

@@ -10,7 +10,7 @@ struct SizeTarget: View {
     var original: Int64?
     /// There are several files, and the size is for each of them.
     var several = false
-    /// In bytes. Three fit on a line in the settings column, so six make two.
+    /// In bytes.
     var picks: [Int64] = [10_000_000, 25_000_000, 50_000_000]
     @State private var words = ""
     @FocusState private var typing: Bool
@@ -25,14 +25,18 @@ struct SizeTarget: View {
                 .background(Theme.field, in: .rect(cornerRadius: 10, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(typing ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Theme.edge), lineWidth: typing ? 2 : 1) }
                 .accessibilityLabel(title).accessibilityHint("Type a size, such as 2.5 MB")
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
-                ForEach(picks, id: \.self) { pick in
-                    let on = bytes == pick
-                    Button { bytes = pick; words = SizeWords.say(pick); typing = false } label: {
-                        Text(SizeWords.say(pick)).font(.system(size: 12, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
-                            .foregroundStyle(on ? AnyShapeStyle(.white) : AnyShapeStyle(.primary)).frame(maxWidth: .infinity).frame(height: 28)
-                            .background(on ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Theme.well), in: .rect(cornerRadius: 8, style: .continuous)).contentShape(.rect)
-                    }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+            VStack(spacing: 6) {
+                ForEach(rows, id: \.self) { row in
+                    HStack(spacing: 6) {
+                        ForEach(row, id: \.self) { pick in
+                            let on = bytes == pick
+                            Button { bytes = pick; words = SizeWords.say(pick); typing = false } label: {
+                                Text(SizeWords.say(pick)).font(.system(size: 12, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+                                    .foregroundStyle(on ? AnyShapeStyle(.white) : AnyShapeStyle(.primary)).frame(maxWidth: .infinity).frame(height: 28)
+                                    .background(on ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Theme.well), in: .rect(cornerRadius: 8, style: .continuous)).contentShape(.rect)
+                            }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+                        }
+                    }
                 }
             }
             if let note { Text(note).font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit().fixedSize(horizontal: false, vertical: true).contentTransition(.opacity) }
@@ -42,6 +46,8 @@ struct SizeTarget: View {
         .onChange(of: bytes) { _, now in if let now, SizeWords.bytes(words) != now { words = SizeWords.say(now) } }
         .onChange(of: typing) { _, now in if !now { tidy() } }
     }
+    /// Four fit on a line. More make two, and each fills the width, so nothing looks missing.
+    private var rows: [[Int64]] { picks.count <= 4 ? [picks] : [Array(picks.prefix((picks.count + 1) / 2)), Array(picks.dropFirst((picks.count + 1) / 2))] }
     /// "2.5mb" becomes "2.5 MB" once they've finished with it.
     private func tidy() { if let bytes { words = SizeWords.say(bytes) } }
     private var note: String? {

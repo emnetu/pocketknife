@@ -75,6 +75,18 @@ private final class Place {
 }
 private final class Once: @unchecked Sendable { private let lock = NSLock(); private var done = false; func first() -> Bool { lock.withLock { defer { done = true }; return !done } } }
 
+/// Something to do when a certain step is reached.
+private final class Bell: @unchecked Sendable { private let lock = NSLock(); private var kept: (@Sendable () -> Void)?; var act: (@Sendable () -> Void)? { get { lock.withLock { kept } } set { lock.withLock { kept = newValue } } }; func ring() { act?() } }
+/// Work that stops itself at an exact point, so how busy the Mac is makes no difference.
+private enum Stopped {
+    static func run<T: Sendable>(_ body: @escaping @Sendable (@escaping @Sendable () -> Void) async throws -> T) async throws -> T {
+        let bell = Bell(), ready = AsyncStream<Void>.makeStream()
+        let work = Task { for await _ in ready.stream { break }; return try await body { bell.ring() } }
+        bell.act = { work.cancel() }; ready.continuation.yield()
+        return try await work.value
+    }
+}
+
 @Suite struct ArchiveTests {
     @Test func findsWhatNobodyHasTouched() async throws {
         let p = try Place()
@@ -172,21 +184,39 @@ private final class Once: @unchecked Sendable { private let lock = NSLock(); pri
         let p = try Place(), shop = try p.shop(), before = try p.picture(shop), old = try await p.look("shop"), archives = p.archives()
         func untouched() throws -> Bool { try p.names(p.mac.folder).isEmpty && p.names(p.home.appendingPathComponent("Code")) == ["shop"] && archives.list.all.isEmpty && p.picture(shop) == before }
         for step in [Archives.Step.packing, .checking] {
-            let once = Once(), gate = AsyncStream<Void>.makeStream()
-            let work = Task { try await archives.archive(old, to: p.mac) { now, _ in if now == step, once.first() { gate.continuation.yield(); usleep(300_000) } } }
-            for await _ in gate.stream { break }
-            work.cancel(); await #expect(throws: CancellationError.self) { try await work.value }; #expect(try untouched(), "\(step)")
+            await #expect(throws: CancellationError.self) { try await Stopped.run { stop in try await archives.archive(old, to: p.mac) { now, _ in if now == step { stop() } } } }; #expect(try untouched(), "\(step)")
         }
         let stuck = p.archives(trash: { _ in throw Problem("no") })
         await #expect(throws: Problem("macOS wouldn’t move the original to the Trash, so nothing was changed.")) { try await stuck.archive(old, to: p.mac) }; #expect(try untouched())
         // No permission to write where it would be kept.
         chmod(p.mac.folder.path, 0o555); await #expect(throws: Problem.self) { try await archives.archive(old, to: p.mac) }; chmod(p.mac.folder.path, 0o755); #expect(try untouched())
         // Restoring can be stopped as well, and the archive stays.
-        let done = try await archives.archive(old, to: p.mac), once = Once(), gate = AsyncStream<Void>.makeStream()
-        let work = Task { try await archives.restore(done.project) { now, _ in if now == .checking, once.first() { gate.continuation.yield(); usleep(300_000) } } }
-        for await _ in gate.stream { break }
-        work.cancel(); await #expect(throws: CancellationError.self) { try await work.value }
-        #expect(p.names(p.home.appendingPathComponent("Code")) == ["shop.archived"] && archives.find(done.project) != nil && archives.list.all.count == 1)
+        let done = try await archives.archive(old, to: p.mac)
+        for step in [Archives.Step.unpacking, .checking] {
+            await #expect(throws: CancellationError.self) { try await Stopped.run { stop in try await archives.restore(done.project) { now, _ in if now == step { stop() } } } }
+            #expect(p.names(p.home.appendingPathComponent("Code")) == ["shop.archived"] && archives.find(done.project) != nil && archives.list.all.count == 1, "\(step)")
+        }
+    }
+
+    /// Whenever the stop comes, the project is either where it was with nothing beside it, or archived whole and reported as that.
+    @Test func aStopNeverEndsHalfWay() async throws {
+        let p = try Place(), shop = try p.shop(), before = try p.picture(shop), old = try await p.look("shop"), code = p.home.appendingPathComponent("Code")
+        // Too late to turn back: it finishes, and says so.
+        let late = Bell(), bin = p.bin, archives = p.archives(trash: { url in late.ring(); let to = bin.appendingPathComponent(UUID().uuidString); try FileManager.default.moveItem(at: url, to: to); return to })
+        func isWhole(_ done: PutAway) throws -> Bool { try done.isInTrash && p.names(code) == ["shop.archived"] && p.names(p.mac.folder) == ["shop.aar"] && archives.list.all.map(\.id) == [done.id] && p.picture(done.inTrash) == before }
+        func isUntouched() throws -> Bool { try p.names(code) == ["shop"] && p.names(p.mac.folder).isEmpty && archives.list.all.isEmpty && p.picture(shop) == before }
+        let done = try await Stopped.run { stop in late.act = stop; return try await archives.archive(old, to: p.mac) }
+        #expect(try isWhole(done)); late.act = nil; try archives.undo(done); #expect(try isUntouched())
+        // And at moments spread from the first to well past the last.
+        let clock = ContinuousClock(), began = clock.now, whole = try await archives.archive(old, to: p.mac), took = clock.now - began; try archives.undo(whole)
+        var stopped = 0, finished = 0
+        for i in 0..<24 {
+            let work = Task { try await archives.archive(old, to: p.mac) }
+            try await Task.sleep(for: took * Double(i) / 16); work.cancel()
+            do { let done = try await work.value; finished += 1; #expect(try isWhole(done), "\(i)"); try archives.undo(done) } catch is CancellationError { stopped += 1 }
+            #expect(try isUntouched(), "\(i)")
+        }
+        #expect(stopped > 0, "stopped \(stopped), finished \(finished)"); print("STOPS \(stopped) stopped, \(finished) finished")
     }
 
     @Test func aDamagedArchiveIsNeverTrusted() async throws {

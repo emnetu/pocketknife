@@ -40,7 +40,7 @@ import SwiftUI
 
     // MARK: Doing
 
-    /// Clicks, and if nothing came of it, clicks once more and counts it. A click sent to a window that isn't in front is sometimes dropped.
+    /// Finds a control by its name, scrolling to it if it has to, and clicks it once.
     static func click(_ window: NSWindow, _ label: String, last: Bool = false) async -> Bool {
         var target: Thing?
         // Long pages only make what's near the screen, so it scrolls down to look for more.
@@ -80,7 +80,7 @@ import SwiftUI
         if let up = event(.leftMouseUp), let down = event(.leftMouseDown) { NSApp.postEvent(up, atStart: false); window.sendEvent(down) }
         await settle(150)
     }
-    private static func scroll(_ window: NSWindow, by distance: Double) async {
+    static func scroll(_ window: NSWindow, by distance: Double) async {
         var left = window.contentView.map { [$0] } ?? [], widest: NSScrollView?
         while let view = left.popLast() { if let s = view as? NSScrollView, s.frame.width * s.frame.height > (widest.map { $0.frame.width * $0.frame.height } ?? 0) { widest = s }; left += view.subviews }
         guard let clip = widest?.contentView, let page = widest?.documentView else { return }
@@ -139,7 +139,7 @@ import SwiftUI
             check(model.place == .category(tool.category), "Window: the sidebar shows \(tool.category.title)")
             if let only = ProcessInfo.processInfo.environment["PK_ONLY"], !only.split(separator: ",").contains(where: { $0 == tool.id }) { continue }
             guard await click(window, tool.name, last: true) else { continue }
-            check(model.openTool?.id == tool.id, "Window: clicking \(tool.name) opens it")
+            let opened = await wait(2) { model.openTool?.id == tool.id }; check(opened, "Window: clicking \(tool.name) opens it")
             photo(window, tool.id)
             // The Developer panel opens straight from the sidebar, so there is no page behind it to go back to.
             if tool.panel != nil || tool.id == "developer" { check(!things(window).contains { $0.label == "Back" && $0.role == "AXButton" }, "Window: \(tool.name) has no Back"); model.openTool = nil }
@@ -168,8 +168,8 @@ import SwiftUI
             check(await wait { CleanUp.shared.tab == "free-up-space" && sees(window, "Move to Trash") }, "Clean Up opens with what it found"); photo(window, "clean-up")
             if case .ready(let review, _) = CleanUp.shared.free.state, let first = review.picked.first {
                 let total = review.total
-                _ = await click(window, "Remove \(first.url.lastPathComponent)"); check(review.total == total - first.size, "Clean Up: unticking a file takes it off the total. \(total) less \(first.size) is \(review.total)")
-                _ = await click(window, "Remove \(first.url.lastPathComponent)"); check(review.total == total, "Clean Up: ticking it puts it back. \(review.total)")
+                _ = await click(window, "Remove \(first.url.lastPathComponent)"); let less = await wait(2) { review.total == total - first.size }; check(less, "Clean Up: unticking a file takes it off the total. \(total) less \(first.size) is \(review.total)")
+                _ = await click(window, "Remove \(first.url.lastPathComponent)"); let back = await wait(2) { review.total == total }; check(back, "Clean Up: ticking it puts it back. \(review.total)")
             } else { check(false, "Clean Up: nothing was found") }
         }
 
@@ -196,7 +196,7 @@ import SwiftUI
         model.openTool = nil; model.attached = []
         let panel = offScreen(.init(width: 348, height: 560), .borderless, PanelView(queue: model.queue) { app.showWindow($0) }); await settle(500)
         photo(panel, "panel")
-        if await click(panel, "Compress Video") { check(model.openTool?.id == "compress-video", "Panel: clicking a tool opens it in the window") }
+        if await click(panel, "Compress Video") { let opened = await wait(2) { model.openTool?.id == "compress-video" }; check(opened, "Panel: clicking a tool opens it in the window") }
         model.attached = [photo1]; await settle(400); photo(panel, "panel-file")
         _ = await click(panel, "JPEG")
         let beside = photo1.deletingPathExtension().appendingPathExtension("jpg")
