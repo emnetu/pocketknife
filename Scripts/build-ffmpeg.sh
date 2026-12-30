@@ -13,6 +13,8 @@ JOBS="$(sysctl -n hw.ncpu)"
 export MACOSX_DEPLOYMENT_TARGET=15.0
 export CFLAGS="-O2 -arch arm64 -mmacosx-version-min=15.0" LDFLAGS="-arch arm64 -mmacosx-version-min=15.0"
 
+command -v pkg-config > /dev/null || { echo "This needs pkg-config, which macOS doesn't have. With Homebrew: brew install pkgconf"; exit 1; }
+
 FFMPEG=9.0.3 LAME=3.100 WEBP=1.6.0 OPUS=1.5.2 VPX=1.16.0
 mkdir -p "$SRC" "$PREFIX" "$OUT/bin"
 SUMS="$ROOT/Scripts/ffmpeg-sources.sha256"

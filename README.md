@@ -20,7 +20,11 @@
 
 ## Install
 
-There's no download yet, so you build it yourself. You need an Apple silicon Mac, macOS 15 or later, and Xcode 27 or later.
+There's no download yet, so you build it yourself. You need an Apple silicon Mac, macOS 15 or later, Xcode 27 or later, and `pkg-config` (`brew install pkgconf`).
+
+```bash
+git clone https://github.com/emnetu/pocketknife.git && cd pocketknife
+```
 
 ```bash
 Scripts/build-ffmpeg.sh && Scripts/build-upscaler.sh && Scripts/build-app.sh

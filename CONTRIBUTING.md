@@ -12,7 +12,7 @@ Scripts/build-app.sh debug
 
 The app lands in `build/`. Three helpers are built separately, once each:
 
-- `Scripts/build-ffmpeg.sh` for most video and sound tools. It downloads official source and checks it against saved checksums.
+- `Scripts/build-ffmpeg.sh` for most video and sound tools. It downloads official source and checks it against saved checksums. It needs `pkg-config` (`brew install pkgconf`).
 - `Scripts/build-upscaler.sh` for Upscale Image. It fetches the bundled model and MLX's GPU programs, and checks both against saved checksums.
 - `Scripts/build-blood.sh` for the disk scanner. Skip it if you don't have [Blood](https://blood-lang.org): the app falls back to its Swift scanner.
 
