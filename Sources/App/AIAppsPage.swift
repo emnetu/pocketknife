@@ -86,7 +86,7 @@ struct AIAppsPage: View {
         }
         .formStyle(.grouped)
         .safeAreaInset(edge: .top, spacing: 0) { HStack { Button(action: back) { Label("AI", systemImage: "chevron.left") }.buttonStyle(.borderless).keyboardShortcut("[").help("Back"); Spacer() }.padding(.horizontal, 20).padding(.top, 12) }
-        .frame(width: 540, height: showsSetup ? 760 : 620)
+        .frame(width: 540, height: showsSetup ? 800 : 720)
         .task { if !isStaged { await model.refresh() } }
         // Someone may have changed the other app's settings meanwhile.
         .onReceive(tick) { _ in if !isStaged { Task { await model.refresh() } } }
@@ -104,9 +104,9 @@ struct AIAppsPage: View {
             Spacer(minLength: 0)
             if model.busy == app { ProgressView().controlSize(.small) } else {
                 switch state {
-                case .on: Button("Disconnect") { model.disconnect(app) }.accessibilityLabel("Disconnect \(app.name)")
-                case .off: Button("Connect…") { model.asking = app }.accessibilityLabel("Connect \(app.name)")
-                case .elsewhere: Button("Disconnect") { model.disconnect(app) }.accessibilityLabel("Disconnect \(app.name)"); Button("Update…") { model.asking = app }.accessibilityLabel("Update \(app.name)")
+                case .on: Button("Disconnect") { model.disconnect(app) }.fixedSize().accessibilityLabel("Disconnect \(app.name)")
+                case .off: Button("Connect…") { model.asking = app }.fixedSize().accessibilityLabel("Connect \(app.name)")
+                case .elsewhere: Button("Disconnect") { model.disconnect(app) }.fixedSize().accessibilityLabel("Disconnect \(app.name)"); Button("Update…") { model.asking = app }.fixedSize().accessibilityLabel("Update \(app.name)")
                 case .trouble, .missing: EmptyView()
                 }
             }

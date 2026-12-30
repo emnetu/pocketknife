@@ -67,7 +67,7 @@ import Registry
     /// The names apps give themselves, as people know them. An app can claim any name, so nothing depends on it.
     private static func known(_ name: String) -> String {
         let name = Plan.plain(name, most: 40)
-        return ["claude-code": "Claude Code", "claude-ai": "Claude", "codex-mcp-client": "Codex", "cursor-vscode": "Cursor", "cursor": "Cursor"][name.lowercased()] ?? (name.isEmpty ? "An AI app" : name)
+        return Plan.known[name.lowercased()] ?? (name.isEmpty ? "An AI app" : name)
     }
 
     private func answer(_ id: JSON, _ result: JSON, _ isNew: Bool) {
@@ -103,6 +103,8 @@ import Registry
         do {
             switch exposed.job {
             case .tools:
+                // Before macOS 26 the listening needs a permission that macOS asks on behalf of the AI app, which has no words ready for it.
+                if exposed.name == "transcribe" { guard #available(macOS 26, *) else { throw Problem("Transcribing from here needs macOS 26. The person can use Transcribe in \(AppInfo.name) itself.") } }
                 let request = try Request(exposed, arguments, limits: limits)
                 return await wait(for: try start(request), token)
             case .duplicates, .storage:

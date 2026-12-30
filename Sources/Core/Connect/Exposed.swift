@@ -165,6 +165,7 @@ struct Request: Sendable {
             }
         }
         guard !files.isEmpty else { throw Problem("files is missing.") }
+        if own["format"] != nil, !pairs.contains(where: { $0.key == "format" }) { throw Problem("format is missing.") }
         // One and the same file twice would only make the same thing twice.
         let isOrdered = exposed.name == "merge_files"
         if !isOrdered { var seen = Set<String>(); files = files.filter { seen.insert($0.path).inserted } }

@@ -14,6 +14,10 @@ public struct Plan: Codable, Identifiable, Equatable, Sendable {
     public let items: [Item]
     public init(id: UUID = UUID(), date: Date = .now, from: String, reason: String, items: [Item]) { self.id = id; self.date = date; self.from = Self.plain(from, most: 40); self.reason = Self.plain(reason, most: 200); self.items = items }
 
+    static let known = ["claude-code": "Claude Code", "claude-ai": "Claude", "codex-mcp-client": "Codex", "cursor-vscode": "Cursor", "cursor": "Cursor"]
+    /// Who it says it's from. A name nobody here knows is shown as a claim, so nothing can pass for this app or macOS.
+    public var sender: String { Self.known.values.contains(from) ? from : from.isEmpty || from == "An AI app" ? "An AI app" : "An app called “\(from)”" }
+
     /// One line, with nothing in it that could turn text around or hide some of it.
     static func plain(_ text: String, most: Int) -> String {
         let shown = text.unicodeScalars.map { c -> Character in

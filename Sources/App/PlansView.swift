@@ -47,7 +47,7 @@ import SwiftUI
 
 extension PlanReview: Identifiable {
     public var id: UUID { plan.id }
-    var title: String { "\(plan.from) suggests moving \(files.count.of("file")) to the Trash" }
+    var title: String { "\(plan.sender) suggests moving \(files.count.of("file")) to the Trash" }
     var size: Int64 { files.reduce(0) { $0 + $1.size } }
 }
 
@@ -105,10 +105,11 @@ struct PlanSheet: View {
         }
     }
 
+    private var count: String { chosen.isEmpty ? "Choose what goes" : "\(chosen.count.formatted()) of \(review.files.count.formatted()) chosen, \(picked.reduce(0) { $0 + $1.size }.bytes)" }
     private var list: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Toggle(isOn: Binding { chosen.count == review.files.count } set: { chosen = $0 ? Set(review.files.map(\.path)) : [] }) { Text(chosen.isEmpty ? "Choose what goes" : "\(chosen.count.formatted()) of \(review.files.count.formatted()) chosen, \(picked.reduce(0) { $0 + $1.size }.bytes)").font(.system(size: 12)).foregroundStyle(.secondary) }
-                .accessibilityLabel("Choose all").padding(.leading, 12)
+            Toggle(isOn: Binding { chosen.count == review.files.count } set: { chosen = $0 ? Set(review.files.map(\.path)) : [] }) { Text(count).font(.system(size: 12)).foregroundStyle(.secondary) }
+                .accessibilityLabel("All files. \(count)").padding(.leading, 12)
             ScrollView {
                 LazyVStack(spacing: 0) { ForEach(review.files) { file in row(file); if file.id != review.files.last?.id { Divider().padding(.leading, 40) } } }.padding(.vertical, 4)
             }.frame(height: min(300, Double(review.files.count) * 58 + 8)).card(12)

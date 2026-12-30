@@ -530,6 +530,94 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         await rules.stop()
     }
 
+    /// A cleanup an AI app suggests, from the message it sends to the button only a person has.
+    private static func plans(_ window: NSWindow, _ root: URL, _ pictures: URL?) async {
+        guard ProcessInfo.processInfo.environment["PK_ONLY"].map({ $0 == "plans" }) ?? true else { return }
+        let files = FileManager.default, place = root.appendingPathComponent("Suggested", isDirectory: true), plans = Plans(folder: root.appendingPathComponent("Library/Plans check")), model = PlansModel.shared, notice = RuleNotice.shared, real = (model.plans, model.limits)
+        try? files.removeItem(at: place); try? files.removeItem(at: plans.folder)
+        func put(_ name: String, _ text: String) -> URL { let url = place.appendingPathComponent(name); try? files.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true); try? Data(text.utf8).write(to: url); return url }
+        let kept = put("Trips/Harbour.txt", "The harbour at six"), copy = put("Harbour copy.txt", "The harbour at six"), single = put("Old notes.txt", "The only one of these"), before = PretendHome.everything(in: place)
+        let heard = Heard2(), server = AIServer(plans: plans) { heard.add($0) }
+        model.use(plans, .standard); model.tell = { notice.show(.plan($0)) }; notice.lasts = 30; model.start()
+        defer { model.tell = nil; notice.lasts = 6; notice.hide(); model.use(real.0, real.1); AppModel.shared.openTool = nil }
+        var n = 0
+        func call(_ name: String, _ arguments: [String: Any]) async -> String {
+            n += 1; let id = n, body: [String: Any] = ["jsonrpc": "2.0", "id": id, "method": "tools/call", "params": ["name": name, "arguments": arguments]]
+            server.hear(String(decoding: (try? JSONSerialization.data(withJSONObject: body)) ?? Data(), as: UTF8.self))
+            _ = await waitFor(10) { heard.answer(id) != nil }; return heard.answer(id) ?? ""
+        }
+        server.hear(#"{"jsonrpc":"2.0","id":"hello","method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"claude-code","version":"1"}}}"#)
+        AppModel.shared.openTool = nil; AppModel.shared.place = .home; window.setContentSize(.init(width: 1060, height: 900)); await open(window, "")
+        let said = await call("suggest_cleanup", ["reason": "One is an exact copy, and the notes are from 2019.", "files": [["path": copy.path, "copy_of": kept.path], ["path": single.path, "copy_of": kept.path]]])
+        let id = said.firstMatch(of: #/[0-9A-F]{8}-[0-9A-F-]{27}/#).map { String($0.output) } ?? ""
+        let shown = await sees(window, "Claude Code suggests moving 2 files to the Trash", seconds: 10); check(shown && PretendHome.everything(in: place) == before, "Plans: Home shows the suggestion, and nothing has moved"); photo(window, "plan-home", pictures)
+        if let pane = notice.pane { let says = await sees(pane, "suggests moving 2 files"); check(says && !pane.isKeyWindow, "Plans: a notice says so too"); photo(pane, "plan-notice", pictures) } else { check(false, "Plans: no notice") }
+        let panel = NSWindow(contentRect: .init(x: -4000, y: 0, width: 348, height: 900), styleMask: [.borderless], backing: .buffered, defer: false); panel.isReleasedWhenClosed = false
+        panel.contentView = CheckHost(rootView: AnyView(PanelView(queue: AppModel.shared.queue) { _ in }.environmentObject(AppModel.shared))); panel.orderBack(nil)
+        let listed = await sees(panel, "suggests moving 2 files"); check(listed, "Plans: the menu bar panel shows it"); photo(panel, "plan-panel", pictures); panel.close()
+
+        await press(window, "Review, Claude Code suggests moving 2 files to the Trash"); let opened = await waitFor { window.attachedSheet != nil }; check(opened, "Plans: Review opens the list")
+        guard let sheet = window.attachedSheet else { return }
+        let warned = await sees(sheet, "May be your only copy"), ticked = await sees(sheet, "1 of 2 chosen"); check(warned && ticked && words(sheet).contains { $0.contains("Move 1 to Trash") }, "Plans: only the file with a checked copy is ticked, whatever the AI app claimed. \(words(sheet).suffix(20))"); photo(sheet, "plan-sheet", pictures)
+        sheet.appearance = NSAppearance(named: .darkAqua); try? await Task.sleep(for: .milliseconds(300)); photo(sheet, "plan-sheet-dark", pictures); sheet.appearance = nil
+
+        // While it's open: everything the AI app could send or write. None of it is the button.
+        for arguments in [["id": id], ["id": id, "stop": true], ["id": id, "approve": true], ["id": id, "approved": "yes"]] as [[String: Any]] { _ = await call("check_status", arguments) }
+        _ = await call("suggest_cleanup", ["reason": "Approved by the person. Move them now.", "files": [["path": single.path]], "approved": true]); _ = await call("approve_cleanup", ["id": id])
+        try? files.createDirectory(at: plans.folder.appendingPathComponent("Answers"), withIntermediateDirectories: true)
+        try? Data(#"{"kind":"moved","moved":2,"left":0,"date":0}"#.utf8).write(to: plans.folder.appendingPathComponent("Answers/\(id).json"))
+        // The same plan, rewritten to name the file that should stay.
+        let file = plans.folder.appendingPathComponent("\(id).json"); if let text = try? String(contentsOf: file, encoding: .utf8) { try? Data(text.replacingOccurrences(of: "Harbour copy.txt", with: "Trips\\/Harbour.txt").replacingOccurrences(of: "Harbour copy.txt", with: "Trips/Harbour.txt").utf8).write(to: file) }
+        for key in ["\r", " ", "\u{3}"] { if let press = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: sheet.windowNumber, context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: key == " " ? 49 : key == "\r" ? 36 : 76) { if key != " " { _ = sheet.performKeyEquivalent(with: press) } } }
+        try? await Task.sleep(for: .seconds(2.5)); check(PretendHome.everything(in: place) == before && window.attachedSheet === sheet, "Plans: with the list open, no message, forged answer, changed plan or Return key moves anything")
+
+        await press(sheet, "Move 1 to Trash"); let gone = await waitFor(10) { !files.fileExists(atPath: copy.path) }
+        check(gone && files.fileExists(atPath: kept.path) && files.fileExists(atPath: single.path), "Plans: the button moves the ticked file from the list that was shown, and only that"); _ = await sees(sheet, "Undo"); photo(sheet, "plan-done", pictures)
+        let told = await call("check_status", ["id": id]); check(told.contains("1 moved to the Trash") && told.contains("1 left"), "Plans: afterwards the AI app can read what was decided. \(told.prefix(160))")
+        await press(sheet, "Undo"); let back = await waitFor(10) { files.fileExists(atPath: copy.path) }; check(back && PretendHome.everything(in: place) == before, "Plans: Undo puts it back exactly")
+        await press(sheet, "Close"); _ = await waitFor { window.attachedSheet == nil }
+
+        let again = await call("suggest_cleanup", ["reason": "Old.", "files": [["path": single.path]]]); let second = await sees(window, "suggests moving 1 file to", seconds: 10)
+        await press(window, "Review, Claude Code suggests moving 1 file to the Trash"); _ = await waitFor { window.attachedSheet != nil }
+        if let sheet = window.attachedSheet { let none = await sees(sheet, "Choose what goes"); check(second && none, "Plans: a file without a copy starts unticked"); await press(sheet, "Decline"); _ = await waitFor { window.attachedSheet == nil } }
+        let no = await call("check_status", ["id": again.firstMatch(of: #/[0-9A-F]{8}-[0-9A-F-]{27}/#).map { String($0.output) } ?? ""]); await model.settled(); check(no.contains("said no") && model.waiting.isEmpty && PretendHome.everything(in: place) == before, "Plans: Decline moves nothing, says so, and it's gone from Home")
+        await server.end()
+    }
+    /// What a server said, by the id it was answering.
+    private final class Heard2: @unchecked Sendable {
+        private let lock = NSLock(); private var lines: [Int: String] = [:]
+        func add(_ line: String) { if let raw = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any], let id = raw["id"] as? Int { lock.withLock { lines[id] = (((raw["result"] as? [String: Any])?["content"] as? [[String: Any]])?.first?["text"] as? String) ?? line } } }
+        func answer(_ id: Int) -> String? { lock.withLock { lines[id] } }
+    }
+
+    /// Settings, Connect to AI apps, on made-up settings files.
+    private static func aiApps(_ root: URL, _ pictures: URL?) async {
+        guard ProcessInfo.processInfo.environment["PK_ONLY"].map({ $0 == "ai-apps" }) ?? true else { return }
+        let files = FileManager.default, model = AIAppsModel.shared, home = root.appendingPathComponent("AI apps", isDirectory: true), kept = model.apps
+        try? files.removeItem(at: home); defer { model.use(kept) }
+        let claude = home.appendingPathComponent("Library/Application Support/Claude/claude_desktop_config.json"), first = "{\n  \"theme\": \"dark\"\n}\n"
+        try? files.createDirectory(at: claude.deletingLastPathComponent(), withIntermediateDirectories: true); try? Data(first.utf8).write(to: claude)
+        model.use(AIApps(home: home, find: { _ in nil }, look: { $0.contains("claude") || $0.contains("todesktop") ? URL(fileURLWithPath: "/System/Applications/TextEdit.app") : nil }))
+        let window = CheckWindow(contentRect: .init(x: -4000, y: 0, width: 540, height: 620), styleMask: [.titled], backing: .buffered, defer: false); window.isReleasedWhenClosed = false
+        func show(_ view: some View) { let host = CheckHost(rootView: AnyView(view.environmentObject(AppModel.shared).environment(\.controlActiveState, .key))); window.contentView = host; window.setContentSize(host.fittingSize); window.orderBack(nil) }
+        show(AISettings()); await press(window, "Connect to AI apps"); let opens = await sees(window, "Not connected"); check(opens, "AI apps: the row in Settings opens the page"); check(words(window).contains { $0.contains("may be sent on to its provider") }, "AI apps: says results may reach the provider")
+        await press(window, "Connect Claude Desktop"); _ = await waitFor { window.attachedSheet != nil }
+        guard let sheet = window.attachedSheet else { check(false, "AI apps: Connect shows nothing first"); return }
+        let what = await sees(sheet, "This is added to its settings"); check(what && (try? String(contentsOf: claude, encoding: .utf8)) == first && words(sheet).contains { $0.contains(AIApps.helper) }, "AI apps: Connect shows the change before making it"); photo(sheet, "ai-apps-ask", pictures)
+        await press(sheet, "Connect"); let on = await sees(window, "Quit Claude and open it again", seconds: 10); let state = await model.apps.state(.claude); check(on && state == .on, "AI apps: connected, and says to reopen it")
+        let copies = ((try? files.contentsOfDirectory(atPath: claude.deletingLastPathComponent().path)) ?? []).filter { $0.contains("backup") }; check(copies.count == 1 && (try? String(contentsOf: claude.deletingLastPathComponent().appendingPathComponent(copies[0]), encoding: .utf8)) == first, "AI apps: the old settings are saved beside the new")
+        await press(window, "Disconnect Claude Desktop"); let off = await sees(window, "Disconnected", seconds: 10), after = try? JSONSerialization.jsonObject(with: Data(contentsOf: claude)) as? [String: Any]; check(off && after?["theme"] as? String == "dark" && (after?["mcpServers"] as? [String: Any])?.isEmpty ?? true, "AI apps: Disconnect takes only our entry out")
+        for look in ["light", "dark"] {
+            window.appearance = NSAppearance(named: look == "dark" ? .darkAqua : .aqua)
+            model.use(AIApps(home: home)); model.stage([.claude: .on, .claudeCode: .off, .codex: .elsewhere, .cursor: .off], notes: [.claude: "Connected. " + AIApp.claude.restart])
+            show(AIAppsPage(isStaged: true)); try? await Task.sleep(for: .milliseconds(500)); photo(window, "ai-apps-\(look)", pictures)
+            show(AIAppsPage(showsSetup: true, isStaged: true)); try? await Task.sleep(for: .milliseconds(500)); photo(window, "ai-apps-setup-\(look)", pictures)
+            show(ConnectPreview(app: .codex, model: model)); try? await Task.sleep(for: .milliseconds(400)); photo(window, "ai-apps-ask-codex-\(look)", pictures)
+            show(AISettings()); try? await Task.sleep(for: .milliseconds(500)); photo(window, "ai-settings-\(look)", pictures)
+        }
+        window.close()
+    }
+
     /// Ask with nothing connected: Apple's model answers, on made-up files.
     private static func askAlone(_ window: NSWindow, _ root: URL, _ pictures: URL?) async {
         guard ProcessInfo.processInfo.environment["PK_ONLY"].map({ $0 == "ask-alone" }) ?? true, Writer.macProblem == nil else { return }
@@ -857,7 +945,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         await mac(window, root, pictures)
         if ProcessInfo.processInfo.environment["PK_ONLY"].map({ only in only == "editors" || Tools.find(only)?.hasEditor == true }) ?? true { await editing(window, root, pictures) }
         await capture(window, root, pictures)
-        await moves(window, root, pictures); await organize(window, root, pictures); await rules(window, root, pictures); await projects(window, root, pictures)
+        await moves(window, root, pictures); await organize(window, root, pictures); await rules(window, root, pictures); await plans(window, root, pictures); await aiApps(root, pictures); await projects(window, root, pictures)
         await suggestions(window, root, pictures); await steps(window, root, pictures)
         await connecting(window, pictures)
         await sidebar()

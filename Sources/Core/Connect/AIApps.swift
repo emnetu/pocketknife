@@ -96,7 +96,12 @@ public struct AIApps: Sendable {
     // MARK: What would be added
 
     private func entry(_ app: AIApp?) -> JSON {
-        app == .claudeCode ? .map(["type": .string("stdio"), "command": .string(server.path), "args": .array([]), "env": .object([])]) : .map(["command": .string(server.path)])
+        switch app {
+        case .claude: .map(["command": .string(server.path)])
+        case .claudeCode: .map(["type": .string("stdio"), "command": .string(server.path), "args": .array([]), "env": .object([])])
+        // Cursor asks for the type, and those that don't need it take it too.
+        default: .map(["type": .string("stdio"), "command": .string(server.path)])
+        }
     }
     /// The entry itself, exactly as it will be written.
     public func added(_ app: AIApp) -> String {
