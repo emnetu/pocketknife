@@ -213,6 +213,11 @@ import Registry
         }
         put("Downloads/App one.dmg", Data(repeating: 1, count: 4_000_000), daysAgo: 200)
         put("Downloads/App two.dmg", Data(repeating: 2, count: 3_000_000), daysAgo: 90)
+        // As a browser leaves them, with the address they came from.
+        for name in ["one", "two"] {
+            guard let note = try? PropertyListSerialization.data(fromPropertyList: ["https://example.com/app-\(name).dmg"], format: .binary, options: 0) else { continue }
+            _ = note.withUnsafeBytes { setxattr(root.appendingPathComponent("Downloads/App \(name).dmg").path, "com.apple.metadata:kMDItemWhereFroms", $0.baseAddress, $0.count, 0, 0) }
+        }
         put("Documents/Taxes 2026.pdf", Data(repeating: 3, count: 6_000_000), daysAgo: 20)
         put("Documents/Lease.pdf", Data(repeating: 4, count: 50_000), daysAgo: 40)
         put("Pictures/Harbour.png", picture(["Harbour"]), daysAgo: 500)

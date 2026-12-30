@@ -39,8 +39,15 @@ public enum FreeUp {
         return nil
     }
 
-    /// Whether it came from somewhere else, so there's somewhere to get it again. A disk image can also be something a person made to keep.
-    static func isDownloaded(_ path: String) -> Bool { path.contains("/Downloads/") || getxattr(path, "com.apple.metadata:kMDItemWhereFroms", nil, 0, 0, 0) > 0 }
+    static let origin = "com.apple.metadata:kMDItemWhereFroms"
+    /// Whether macOS noted the web address it was downloaded from, so there's somewhere to get it again.
+    /// Being in Downloads proves nothing: a backup someone made can be saved or AirDropped there, and AirDrop and Mail leave a note without a web address.
+    static func isDownloaded(_ path: String) -> Bool {
+        let size = getxattr(path, origin, nil, 0, 0, 0); guard size > 0 else { return false }
+        var data = Data(count: size); guard data.withUnsafeMutableBytes({ getxattr(path, origin, $0.baseAddress, size, 0, 0) }) == size else { return false }
+        guard let first = (try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String])?.first, let url = URL(string: first) else { return false }
+        return ["http", "https"].contains(url.scheme?.lowercased()) && url.host()?.isEmpty == false
+    }
 
     /// The files worth considering, best candidates first.
     public static func candidates(_ files: [IndexedFile], limits: Limits = .standard, now: Date = .now) -> [(file: FoundFile, score: Double, reason: String)] {

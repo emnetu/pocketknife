@@ -6,6 +6,7 @@ Nothing here stops the build. Each item says what stays unproven until it's done
 
 - **Turn on the Finder extension.** The build is ready: open `build/Pocketknife.app` and follow the card at the top of the window. Until then the menu inside Finder is untested. macOS already lists the extension.
 - **Make one real recording.** Open Record Screen, choose a window, click around for ten seconds, and stop from the menu bar. macOS asks for the camera and microphone only if you turn them on. Until then capture itself, and lining up clicks with the picture, are untested. Everything after capture is tested on a made-up recording.
+- **Turn on the camera and microphone in Record.** The live camera circle and sound level have only been seen switched off.
 - **Allow Full Disk Access** only when Free Up Space asks for it.
 - **Claude in a published app.** Anthropic's docs allow a product to run the unmodified Claude Code under its Commercial Terms. Accept those terms, or ask Anthropic, before publishing with the Claude card on.
 - **ChatGPT live test.** Works against recorded replies only. The Codex usage limit resets on 4 January 2027 at 3:23 PM. Sign-in is detected; no live reply has been seen.
@@ -14,13 +15,9 @@ Nothing here stops the build. Each item says what stays unproven until it's done
 - **Apple Developer account**, to sign and notarize a download other people can open. The steps are in `docs/releasing.md`.
 - **Say when to push.** The GitHub repo is already public, with only the first commit. Everything since is local.
 
-## Known problem
-
-- **Don't share a build made before the redesign lands.** Free Up Space ticks some files by default that can't be got back, such as old archives, old screenshots and disk images someone made themselves. Nothing moves without a confirmation, and it only goes to the Trash, but the starting picks are too bold. The fix is on the redesign branch.
-
 ## Phase 2
 
-Estimate at the start (29 December 2026, 6:20 PM): about three hours of working time for the engines, tool logic and tests. The new design is being made separately, and the README, screenshots and click-through wait for it.
+Estimate at the start (29 December 2026, 6:20 PM): about three hours of working time for the engines, tool logic and tests. The new design was made separately and has since landed.
 
 | Step | State |
 | --- | --- |
@@ -32,9 +29,9 @@ Estimate at the start (29 December 2026, 6:20 PM): about three hours of working 
 | Batch Rename, Organize Downloads | 2 built |
 | Screenshot, Capture Text, Color Picker, Coordinate Picker, Record Audio, Web Page to PDF, Download Video, Media Info | 8 built, with the gaps listed below |
 | Three more AI features: Ask with nothing connected, names from what's inside a file, quiet suggestions in the menu bar | Built, all on this Mac |
-| New design joined up, each tool clicked through | Waits for the design |
+| New design joined up, each tool clicked through | Done, in light and dark |
 | Contributing guide, packaging script, release steps, README text | Done. A fresh clone builds. `Scripts/package.sh` makes the disk image |
-| README screenshots and demo | Waits for the design |
+| README screenshots and demo | Next: the design is in |
 
 That covers every job on the list of 102, in 86 tools. Some do two or three of the jobs, and the 14 developer tools are tabs of one Developer panel, as Thomas asked.
 
@@ -61,7 +58,7 @@ Estimate at the start (29 December 2026): about two to three hours of working ti
 | Step | State |
 | --- | --- |
 | 1. Risky parts | Done, except the two that need permission (see below) |
-| 2. Design direction | Done: the fitted tray. Tokens are in `Sources/App/Theme.swift` |
+| 2. Design direction | Done twice. The fitted tray was replaced by a drawing and a colour for every tool. Tokens are in `Sources/App/Theme.swift`, drawings in `Kit.swift` and `KitMore.swift` |
 | 3. Foundation, Convert Images, Convert Video, Merge PDFs | Done |
 | 4. Storage Explorer, Find Duplicates, Resolve | Done |
 | 5. AI: sign-in, Ask, Free Up Space, Screenshot Sweep | Done with Claude and Copilot. ChatGPT waits for its usage limit |
@@ -103,7 +100,7 @@ Estimate at the start (29 December 2026): about two to three hours of working ti
 
 ### How to run the checks
 
-- `Scripts/test.sh`: 190 tests, side by side. Four are skipped unless asked for, because they use a real subscription, sign-in, Spotlight index or a lot of data. Each has been run and passed for Claude and Copilot.
+- `Scripts/test.sh`: 193 tests, side by side. Four are skipped unless asked for, because they use a real subscription, sign-in, Spotlight index or a lot of data. Each has been run and passed for Claude and Copilot.
 - `PK_FIXTURE=$PWD/build/Check build/Pocketknife.app/Contents/MacOS/Pocketknife --self-check`: the AI tools and recorder, start to finish. Add `--tools` for every conversion, or `--screens` for the tools with a screen of their own.
 - The same with `--click-through FOLDER`: the app clicks its own window and panel, and saves a picture of each step.
 
