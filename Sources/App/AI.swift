@@ -69,7 +69,7 @@ struct AISettings: View {
                 fact("lock", "Everything else", "Nothing. No other tool sends anything to a provider.")
             }
         }
-        .formStyle(.grouped).frame(width: 520, height: 600)
+        .formStyle(.grouped).frame(width: 520, height: 672)
         .task { if ai.stand == nil { await ai.refresh() } }
     }
 
