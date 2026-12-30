@@ -26,11 +26,12 @@ public struct Asker: Sendable {
         let payload = Payload(request: String(text.prefix(2_000)),
             attachedFiles: files.prefix(200).enumerated().map { i, url in File(id: i, name: url.lastPathComponent, kind: FileKind(url: url).rawValue, bytes: (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) },
             tools: tools.map { tool in
-                Item(id: tool.id, does: "\(tool.name). \(tool.summary)", accepts: tool.accepts.map(\.rawValue).sorted(), minimumFiles: tool.minimumFiles, settings: Dictionary(uniqueKeysWithValues: tool.settings.map { setting in
+                Item(id: tool.id, does: "\(tool.name). \(tool.summary)", accepts: tool.accepts.map(\.rawValue).sorted(), minimumFiles: tool.minimumFiles, settings: Dictionary(uniqueKeysWithValues: tool.settings.filter { !$0.isSecret }.map { setting in
                     switch setting.control {
                     case .choice(let options): (setting.id, "one of: " + options.map(\.id).joined(separator: ", "))
                     case .range(let range, _, _): (setting.id, "number from \(range.lowerBound) to \(range.upperBound)")
                     case .toggle: (setting.id, "true or false")
+                    case .words(let hint, _): (setting.id, "short text, such as: \(hint)")
                     }
                 }))
             })
@@ -71,7 +72,7 @@ public struct Asker: Sendable {
             guard reply.files.allSatisfy(files.indices.contains), Set(reply.files).count == reply.files.count else { throw AIFailure.unreadable }
             let chosen = reply.files.map { files[$0] }
             guard chosen.isEmpty || tool.takes(chosen.map(FileKind.init(url:))) else { return .unsure("\(tool.name) can’t use those files.") }
-            guard Set(reply.settings.map(\.id)).count == reply.settings.count,
+            guard Set(reply.settings.map(\.id)).count == reply.settings.count, !tool.settings.contains(where: { s in s.isSecret && reply.settings.contains { $0.id == s.id } }),
                   let settings = try? tool.checked(Dictionary(uniqueKeysWithValues: reply.settings.map { ($0.id, $0.value) })) else { throw AIFailure.unreadable }
             return .action(tool: id, files: chosen, settings: settings, reason: reason)
         case "question":

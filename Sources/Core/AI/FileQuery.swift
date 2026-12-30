@@ -41,7 +41,7 @@ public struct FileQuery: Codable, Equatable, Sendable {
         case .audio: result.insert(.audio)
         case .pdf: result.insert(.pdf)
         case .document: result.insert(.document)
-        case .folder, .other: break
+        case .office, .archive, .subtitle, .folder, .other: break
         }
         if ["pages", "numbers", "key", "xlsx", "xls", "pptx", "ppt", "csv"].contains(ext) { result.insert(.document) }
         if ["dmg", "pkg", "mpkg", "iso", "xip"].contains(ext) { result.insert(.installer) }

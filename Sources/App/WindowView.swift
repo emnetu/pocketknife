@@ -38,8 +38,10 @@ struct WindowView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Space.l) {
                     Notice()
-                    if model.finderEnabled == false, text.isEmpty { FinderStep() }
-                    let shown = model.search(text).filter { model.category == nil || $0.category == model.category }
+                    if model.finderEnabled == false, text.isEmpty, model.attached.isEmpty { FinderStep() }
+                    if !model.attached.isEmpty { InHand() }
+                    let kinds = model.attached.map(FileKind.init(url:))
+                    let shown = model.search(text).filter { (model.category == nil || $0.category == model.category) && (kinds.isEmpty || $0.takes(kinds)) }
                     if shown.isEmpty {
                         VStack(spacing: 10) {
                             Text("No tool matches “\(text)”.").font(Theme.Text.heading).foregroundStyle(Theme.quiet)
@@ -63,6 +65,22 @@ struct WindowView: View {
                 .padding(.horizontal, 11).frame(height: 28)
                 .background(chosen ? Theme.ink.opacity(0.1) : .clear, in: .rect(cornerRadius: Theme.Radius.control, style: .continuous)).contentShape(.rect)
         }.buttonStyle(.plain).accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+}
+
+/// The files someone brought along, while they choose a tool for them.
+struct InHand: View {
+    @EnvironmentObject var model: AppModel
+    var body: some View {
+        HStack(spacing: Theme.Space.m) {
+            FileIcon(url: model.attached[0], size: 34)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(model.attached.count == 1 ? model.attached[0].lastPathComponent : "\(model.attached.count) files").font(Theme.Text.strong).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle)
+                Text("These tools can use \(model.attached.count == 1 ? "it" : "them").").font(Theme.Text.body).foregroundStyle(Theme.quiet)
+            }
+            Spacer()
+            Button("Show every tool") { model.attached = [] }.buttonStyle(MainButton(primary: false))
+        }.padding(Theme.Space.m).card()
     }
 }
 
@@ -201,10 +219,12 @@ struct ToolView: View {
                 if case .folder(let folder) = model.windowDestination { Text("\(folder.lastPathComponent), in \(folder.deletingLastPathComponent().lastPathComponent)").font(Theme.Text.body).foregroundStyle(Theme.ink).help(folder.path) }
             }
             Spacer(minLength: 0)
-            if files.count < tool.minimumFiles, !files.isEmpty { Text("Add at least \(tool.minimumFiles) files.").font(Theme.Text.small).foregroundStyle(Theme.quiet) }
-            Button(tool.verb) { start() }.buttonStyle(MainButton()).keyboardShortcut(.defaultAction).disabled(files.count < tool.minimumFiles)
+            if !files.isEmpty, !tool.takes(files.map(FileKind.init(url:))) { Text(tool.isPair ? "Add one \(tool.id == "replace-audio" ? "video and one sound file" : "video and one subtitle file")." : "Add at least \(tool.minimumFiles) files.").font(Theme.Text.small).foregroundStyle(Theme.quiet) }
+            Button(tool.verb) { start() }.buttonStyle(MainButton()).keyboardShortcut(.defaultAction).disabled(!canStart)
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
+
+    private var canStart: Bool { tool.takes(files.map(FileKind.init(url:))) && !(tool.needsWords && tool.settings.contains { if case .words = $0.control { (values[$0.id]?.text ?? "").isEmpty } else { false } }) }
 
     private func start() {
         if model.start(tool, files, values, to: model.windowDestination).count == (tool.joins ? 1 : files.count) { files = [] }
@@ -242,6 +262,11 @@ struct SettingControl: View {
                 Slider(value: Binding { now } set: { value = .number(min(range.upperBound, max(range.lowerBound, ($0 / step).rounded() * step))) }, in: range).tint(color).accessibilityLabel(setting.title)
             case .toggle:
                 Toggle(setting.title, isOn: Binding { value.flag ?? false } set: { value = .flag($0) }).font(Theme.Text.body).tint(color)
+            case .words(let hint, let secret):
+                Text(setting.title).font(Theme.Text.small).foregroundStyle(Theme.quiet)
+                let words = Binding { value.text ?? "" } set: { value = .text($0) }
+                Group { if secret { SecureField(hint, text: words) } else { TextField(hint, text: words) } }
+                    .textFieldStyle(.plain).font(Theme.Text.body).foregroundStyle(Theme.ink).padding(.horizontal, 10).frame(height: 30).recess(radius: Theme.Radius.control).accessibilityLabel(setting.title)
             }
         }
     }

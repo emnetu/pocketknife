@@ -1,7 +1,7 @@
 import Foundation
 
 public enum ToolCategory: String, CaseIterable, Codable, Sendable {
-    case video, audio, images, docs, files
+    case video, audio, images, docs, text, files, mac, developer
     public var title: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
 }
 
@@ -26,11 +26,17 @@ public struct Tool: Identifiable, Sendable {
     public let status: Status
 
     public func takes(_ kinds: [FileKind]) -> Bool {
-        !accepts.isEmpty && kinds.count >= minimumFiles && kinds.allSatisfy(accepts.contains)
+        guard !accepts.isEmpty, kinds.count >= minimumFiles, kinds.allSatisfy(accepts.contains) else { return false }
+        // A video and the one thing going into it.
+        return !isPair || kinds.count == 2 && Set(kinds) == accepts
     }
 
+    public var isPair: Bool { ["replace-audio", "burn-subtitles"].contains(id) }
+
     /// Conversions run on their own. The rest need the window, because people review something first.
-    public var runsInQueue: Bool { engine == .apple || engine == .ffmpeg }
+    public var runsInQueue: Bool { (engine == .apple || engine == .ffmpeg) && !needsWords }
+    /// It can't start until something has been typed, such as a password.
+    public var needsWords: Bool { settings.contains { if case .words = $0.control { $0.initial == .text("") } else { false } } }
 
     public var defaults: SettingValues { Dictionary(uniqueKeysWithValues: settings.map { ($0.id, $0.initial) }) }
 
@@ -57,23 +63,61 @@ public enum Tools {
         tool("video-to-gif", "Video to GIF", "A loop, ready to paste", .video, [.video], .ffmpeg, everywhere,
              [choice("width", "Width", ["480": "480", "720": "720", "1080": "1080"], first: "720"), choice("fps", "Frames a second", ["10": "10", "15": "15", "25": "25"], first: "15")], verb: "Make GIF", .ready),
         tool("extract-audio", "Extract Audio", "Save just the sound", .audio, [.video], .ffmpeg, everywhere, [format([.m4a, .mp3, .wav, .flac])], verb: "Extract", .ready),
+        tool("mute-video", "Mute Video", "The same video, silent", .video, [.video], .ffmpeg, everywhere, verb: "Mute", .building),
+        tool("change-speed", "Change Speed", "Slower or faster, voices at the same pitch", .video, [.video, .audio], .ffmpeg, [.menuBar, .window],
+             [choice("speed", "Speed", ["0.25": "0.25x", "0.5": "0.5x", "0.75": "0.75x", "1.25": "1.25x", "1.5": "1.5x", "2": "2x", "4": "4x"], first: "1.5")], verb: "Change speed", .building),
+        tool("resize-video", "Resize & Rotate Video", "New size, shape or direction", .video, [.video], .ffmpeg, [.menuBar, .window],
+             [choice("size", "Size", ["keep": "Keep", "2160": "4K", "1080": "1080p", "720": "720p", "480": "480p"]), choice("shape", "Crop to", ["keep": "Keep", "wide": "16:9", "square": "Square", "tall": "9:16", "post": "4:5"]), choice("turn", "Turn", ["none": "Leave", "left": "Left", "right": "Right", "half": "Half turn", "mirror": "Mirror"])], verb: "Save video", .building),
+        tool("merge-videos", "Merge Videos", "Clips joined end to end", .video, [.video], .ffmpeg, everywhere, minimum: 2, verb: "Merge", .building),
+        tool("replace-audio", "Replace Audio", "New sound for a video", .video, [.video, .audio], .ffmpeg, everywhere,
+             [Setting("keep", "Keep the old sound underneath", .toggle, initial: .flag(false))], minimum: 2, verb: "Replace sound", .building),
+        tool("extract-frames", "Extract Frames", "Stills from a video", .video, [.video], .ffmpeg, [.menuBar, .window],
+             [choice("every", "One picture every", ["0.5": "Half second", "1": "Second", "5": "5 seconds", "10": "10 seconds", "60": "Minute"], first: "1")], verb: "Save pictures", .building),
+        tool("burn-subtitles", "Burn In Subtitles", "Captions that show everywhere", .video, [.video, .subtitle], .apple, everywhere,
+             [choice("size", "Text size", ["small": "Small", "medium": "Medium", "large": "Large"], first: "medium")], minimum: 2, verb: "Add subtitles", .building),
         tool("convert-audio", "Convert Audio", "MP3, M4A, WAV or FLAC", .audio, [.audio], .ffmpeg, [.menuBar, .window], [format([.mp3, .m4a, .wav, .flac])], verb: "Convert", .ready),
+        tool("clean-audio", "Clean Up Audio", "Less noise, even volume", .audio, [.audio, .video], .ffmpeg, everywhere,
+             [choice("strength", "Noise removal", ["light": "Light", "medium": "Medium", "strong": "Strong"], first: "medium")], verb: "Clean up", .building),
         tool("convert-images", "Convert Images", "JPEG, PNG, HEIC, WebP or PDF", .images, [.image], .apple, [.menuBar, .window],
              [format([.jpeg, .png, .heic, .webp, .pdf, .tiff]), Setting("quality", "Quality", .range(0.4...1, step: 0.05, unit: "%"), initial: .number(0.85))], verb: "Convert", .ready),
         tool("compress-images", "Compress Images", "Lighter photos, same size", .images, [.image], .apple, everywhere,
              [Setting("quality", "Quality", .range(0.3...0.95, step: 0.05, unit: "%"), initial: .number(0.7))], verb: "Compress", .ready),
         tool("remove-background", "Remove Background", "Lift the subject out", .images, [.image], .apple, everywhere,
              [Setting("trim", "Trim to the subject", .toggle, initial: .flag(false))], verb: "Remove background", .ready),
+        tool("resize-images", "Resize Images", "Smaller pictures, same proportions", .images, [.image], .apple, everywhere,
+             [choice("size", "Longest side", ["half": "Half", "quarter": "Quarter", "2560": "2560", "1920": "1920", "1280": "1280", "800": "800", "400": "400"], first: "1920")], verb: "Resize", .building),
         tool("merge-pdfs", "Merge PDFs", "Several files, one document", .docs, [.pdf, .image], .apple, everywhere, minimum: 2, verb: "Merge", .ready),
         tool("images-to-pdf", "Images to PDF", "One page for each picture", .docs, [.image], .apple, everywhere,
              [choice("page", "Page size", ["fit": "Match the picture", "a4": "A4", "letter": "US Letter"])], joins: true, verb: "Make PDF", .ready),
         tool("pdf-to-images", "PDF to Images", "Every page as a picture", .docs, [.pdf], .apple, [.menuBar, .window],
              [format([.png, .jpeg]), choice("dpi", "Sharpness", ["72": "Screen", "150": "Good", "300": "Print"], first: "150")], verb: "Convert", .ready),
+        tool("rotate-images", "Rotate Images", "Turn or mirror pictures", .images, [.image], .apple, [.menuBar, .window],
+             [choice("turn", "Turn", ["right": "Right", "left": "Left", "half": "Half turn", "mirror": "Mirror", "flip": "Upside down"])], verb: "Turn", .building),
+        tool("remove-metadata", "Remove Metadata", "No place, camera or date inside", .images, [.image, .video], .apple, [.menuBar, .window], verb: "Remove details", .building),
+        tool("blur-faces", "Blur Faces", "Every face it finds, for good", .images, [.image], .apple, [.menuBar, .window],
+             [choice("style", "Cover with", ["blur": "Blur", "solid": "Solid shape"])], verb: "Blur faces", .building),
+        tool("beautify-screenshot", "Beautify Screenshot", "Colour, space and a soft shadow", .images, [.image], .apple, [.menuBar, .window],
+             [choice("backdrop", "Background", ["green": "Green", "blue": "Blue", "orange": "Orange", "pink": "Pink", "amber": "Amber", "foam": "Light", "night": "Dark"]), Setting("space", "Space around", .range(0.02...0.2, step: 0.01, unit: "%"), initial: .number(0.08))], verb: "Beautify", .building),
+        tool("watermark", "Watermark", "Your name on every picture", .images, [.image], .apple, [.menuBar, .window],
+             [Setting("words", "Text", .words(hint: "Your name"), initial: .text("")), choice("place", "Where", ["corner": "Corner", "middle": "Middle", "tiled": "All over"]), Setting("strength", "Strength", .range(0.1...1, step: 0.05, unit: "%"), initial: .number(0.5))], verb: "Add watermark", .building),
+        tool("compress-pdf", "Compress PDF", "Lighter pictures, sharp text", .docs, [.pdf], .apple, everywhere, verb: "Compress", .building),
+        tool("split-pdf", "Split PDF", "One document into several", .docs, [.pdf], .apple, everywhere,
+             [choice("every", "New file every", ["1": "Page", "2": "2 pages", "5": "5 pages", "10": "10 pages", "half": "Half"])], verb: "Split", .building),
+        tool("searchable-pdf", "Make PDF Searchable", "Select and find words in a scan", .docs, [.pdf], .apple, everywhere, verb: "Make searchable", .building),
+        tool("pdf-to-word", "PDF to Word", "Editable words, plain layout", .docs, [.pdf], .apple, [.menuBar, .window], verb: "Make Word file", .building),
+        tool("crop-pdf", "Crop PDF", "Trim wide margins", .docs, [.pdf], .apple, [.menuBar, .window],
+             [choice("margin", "Leave", ["none": "No margin", "small": "A little", "wide": "Some"], first: "small")], verb: "Crop", .building),
+        tool("scan-document", "Scan Document", "Photos of paper, flattened into a PDF", .docs, [.image], .apple, [.menuBar, .window],
+             [choice("look", "Look", ["paper": "Clean paper", "colour": "Natural"])], joins: true, verb: "Make scan", .building),
+        tool("lock-pdf", "Add Password", "Lock a PDF", .docs, [.pdf], .apple, [.finder, .menuBar, .window], [Setting("password", "Password", .words(hint: "At least 4 characters", secret: true), initial: .text(""))], verb: "Lock", .building),
+        tool("unlock-pdf", "Remove Password", "Open a PDF you have the password for", .docs, [.pdf], .apple, [.menuBar, .window], [Setting("password", "Its password", .words(hint: "Password", secret: true), initial: .text(""))], verb: "Unlock", .building),
         tool("convert-documents", "Convert Documents", "Word, text, Markdown and HTML", .docs, [.document], .apple, [.menuBar, .window], [format([.pdf, .docx, .markdown, .txt, .html, .rtf])], verb: "Convert", .ready),
-        tool("word-to-pdf", "Word to PDF", "Ready to send or print", .docs, [.document], .apple, [.menuBar, .window], verb: "Make PDF", .ready),
+        tool("word-to-pdf", "Word to PDF", "Ready to send or print", .docs, [.document], .apple, [.menuBar, .window], [format([.pdf])], verb: "Make PDF", .ready),
         tool("extract-text", "Extract Text", "From photos, scans and PDFs", .docs, [.image, .pdf], .apple, everywhere, verb: "Extract text", .ready),
         tool("storage-explorer", "Storage Explorer", "See what’s filling the disk", .files, [.folder], .disk, [.menuBar, .window], verb: "Scan", .ready),
         tool("find-duplicates", "Find Duplicates", "Exact copies only", .files, [.folder], .disk, everywhere, verb: "Find duplicates", .ready),
+        tool("unzip", "Unzip", "Open zip, tar, 7z and more", .files, [.archive], .apple, everywhere, verb: "Unzip", .building),
+        tool("zip", "Zip", "One file, easy to send", .files, Set(FileKind.allCases).subtracting([.archive]), .apple, everywhere, joins: true, verb: "Zip", .building),
         tool("free-up-space", "Free Up Space", "Pick a target, review the list", .files, [], .ai, [.menuBar, .window], verb: "Find files", .ready),
         tool("screenshot-sweep", "Screenshot Sweep", "Clear out old screenshots", .files, [], .ai, [.menuBar, .window], verb: "Find screenshots", .ready),
         tool("ask", "Ask", "Say what you need", .files, [], .ai, [.menuBar, .window], verb: "Ask", .ready),
@@ -91,7 +135,7 @@ public enum Tools {
         case .audio: find("convert-audio")
         case .document: find("convert-documents")
         case .pdf: find("pdf-to-images")
-        case .folder, .other: nil
+        case .office, .archive, .subtitle, .folder, .other: nil
         }
     }
 

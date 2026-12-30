@@ -286,6 +286,7 @@ extension Tool {
             case .choice(let options): return options.first { $0.id == value.text }?.title
             case .range(_, _, let unit): return value.number.map { "\(setting.title.lowercased()) \(unit == "%" ? "\(Int(($0 * 100).rounded()))%" : "\($0.formatted()) \(unit)")" }
             case .toggle: return value.flag == true ? setting.title.lowercased() : nil
+            case .words(_, let secret): return secret ? nil : value.text
             }
         }.joined(separator: ", ")
     }

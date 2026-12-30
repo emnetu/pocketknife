@@ -20,7 +20,10 @@ enum Theme {
         case .audio: pair(0xE8488A, 0xEE5C99)
         case .images: pair(0x13A88A, 0x1DB596)
         case .docs: pair(0xFFB81F, 0xFFC13A)
+        case .text: pair(0x8B63F2, 0x9C78FA)
         case .files: pair(0x3D7BFF, 0x5189FF)
+        case .mac: pair(0x14A5C7, 0x25B4D6)
+        case .developer: pair(0x6AAA2A, 0x7CBC3B)
         }
     }
 

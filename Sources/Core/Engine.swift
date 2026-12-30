@@ -31,6 +31,11 @@ extension Work {
     }
 }
 
+extension Made {
+    /// The same result with something added to its name.
+    func named(_ extra: String) -> Made { Made(file, name: "\(name) \(extra)", from: original) }
+}
+
 /// Throws if a smaller version isn't smaller, so nobody swaps a good file for a worse one that saves nothing.
 func mustBeSmaller(_ file: URL, than original: URL) throws {
     let size = { (url: URL) in (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0 }

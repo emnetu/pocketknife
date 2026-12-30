@@ -32,10 +32,10 @@ public struct FileMenu: Equatable, Sendable {
                 .map { Item(title: $0.title, action: "convert:\($0.rawValue)", paths: mine.map(\.path)) }
             return items.isEmpty ? nil : Section(title: kinds.count > 1 ? kind.counted(mine.count) : nil, items: items)
         }
-        actions = Array(Tools.ready
-            .filter { $0.places.contains(.finder) && $0.takes(files.map(\.kind)) }
-            .prefix(5)
-            .map { Item(title: $0.name, action: "tool:\($0.id)", paths: urls.map(\.path)) })
+        let fit = Tools.ready.filter { $0.takes(files.map(\.kind)) }, quick = fit.filter { $0.places.contains(.finder) }.prefix(5)
+        actions = quick.map { Item(title: $0.name, action: "tool:\($0.id)", paths: urls.map(\.path)) }
+            // The rest are one step away, with these files already in hand.
+            + (fit.count > quick.count ? [Item(title: "More", action: "open", paths: urls.map(\.path))] : [])
     }
 }
 

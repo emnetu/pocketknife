@@ -36,6 +36,8 @@ public struct Setting: Sendable, Identifiable {
         case choice([Option])
         case range(ClosedRange<Double>, step: Double, unit: String)
         case toggle
+        /// Words the person types. The AI can fill in ordinary ones, never a secret.
+        case words(hint: String, secret: Bool = false)
     }
     public let id: String, title: String, control: Control, initial: SettingValue
 
@@ -43,11 +45,14 @@ public struct Setting: Sendable, Identifiable {
         self.id = id; self.title = title; self.control = control; self.initial = initial
     }
 
+    public var isSecret: Bool { if case .words(_, true) = control { true } else { false } }
+
     public func allows(_ value: SettingValue) -> Bool {
         switch (control, value) {
         case (.choice(let options), .text(let v)): options.contains { $0.id == v }
         case (.range(let range, _, _), .number(let v)): v.isFinite && range.contains(v)
         case (.toggle, .flag): true
+        case (.words, .text(let v)): v.count <= 200 && !v.contains(where: \.isNewline)
         default: false
         }
     }

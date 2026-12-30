@@ -18,8 +18,8 @@ import SwiftUI
                 case .video: Theme.color(.video)
                 case .audio: Theme.color(.audio)
                 case .image: Theme.color(.images)
-                case .pdf, .document: Theme.color(.docs)
-                case .folder, .other: Theme.color(.files)
+                case .pdf, .document, .office: Theme.color(.docs)
+                case .archive, .subtitle, .folder, .other: Theme.color(.files)
                 }
             }
         }

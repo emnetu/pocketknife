@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 
 /// What a file is, as far as choosing a tool goes.
 public enum FileKind: String, CaseIterable, Codable, Sendable {
-    case image, video, audio, pdf, document, folder, other
+    case image, video, audio, pdf, document, office, archive, subtitle, folder, other
 
     public init(url: URL) {
         let ext = url.pathExtension.lowercased()
@@ -17,6 +17,9 @@ public enum FileKind: String, CaseIterable, Codable, Sendable {
     public init(fileExtension raw: String) {
         let ext = raw.lowercased()
         if Self.documents.contains(ext) { self = .document; return }
+        if ["ppt", "pptx", "xls", "xlsx", "csv"].contains(ext) { self = .office; return }
+        if ["zip", "tar", "gz", "tgz", "bz2", "tbz", "xz", "txz", "7z"].contains(ext) { self = .archive; return }
+        if ["srt", "vtt"].contains(ext) { self = .subtitle; return }
         // macOS doesn't always know these without an app that declares them.
         if ["mkv", "webm", "flv", "wmv", "ogv"].contains(ext) { self = .video; return }
         if ["ogg", "opus", "oga", "wma"].contains(ext) { self = .audio; return }
@@ -39,6 +42,9 @@ public enum FileKind: String, CaseIterable, Codable, Sendable {
         case .audio: (one, many) = ("audio file", "audio files")
         case .pdf: (one, many) = ("PDF", "PDFs")
         case .document: (one, many) = ("document", "documents")
+        case .office: (one, many) = ("slide deck or sheet", "slide decks and sheets")
+        case .archive: (one, many) = ("archive", "archives")
+        case .subtitle: (one, many) = ("subtitle file", "subtitle files")
         case .folder: (one, many) = ("folder", "folders")
         case .other: (one, many) = ("file", "files")
         }
@@ -90,7 +96,8 @@ public enum Format: String, CaseIterable, Codable, Sendable {
         case .audio: [.mp3, .m4a, .wav, .flac]
         case .document: [.pdf, .txt, .markdown, .docx, .rtf, .html]
         case .pdf: [.png, .jpeg, .txt]
-        case .folder, .other: []
+        case .office: [.pdf]
+        case .archive, .subtitle, .folder, .other: []
         }
     }
 }
