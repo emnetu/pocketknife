@@ -1,0 +1,59 @@
+import Foundation
+
+/// The programs shipped inside the app: ffmpeg, ffprobe and pkscan.
+public enum Helper {
+    nonisolated(unsafe) public static var folder = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers")
+
+    public static func url(_ name: String) throws -> URL {
+        let url = folder.appendingPathComponent(name)
+        guard FileManager.default.isExecutableFile(atPath: url.path) else { throw Problem("\(name) is missing from the app. Download it again.") }
+        return url
+    }
+
+    /// Runs a program, handing over each line it prints. Cancelling the task stops the program.
+    /// Returns the end of its error output.
+    @discardableResult
+    public static func run(_ program: URL, _ arguments: [String], onLine: @escaping @Sendable (String) -> Void = { _ in }) async throws -> String {
+        let process = Process(), out = Pipe(), err = Pipe()
+        process.executableURL = program
+        process.arguments = arguments
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = out
+        process.standardError = err
+        try Task.checkCancellation()
+
+        return try await withTaskCancellationHandler {
+            let ended = AsyncStream<Int32> { stream in
+                process.terminationHandler = { stream.yield($0.terminationStatus); stream.finish() }
+            }
+            try process.run()
+            if Task.isCancelled { process.terminate() }
+            async let errors: String = Task.detached {
+                String(decoding: ((try? err.fileHandleForReading.readToEnd()) ?? Data()).suffix(4_000), as: UTF8.self)
+            }.value
+            await Task.detached {
+                var buffer = Data()
+                while case let chunk = out.fileHandleForReading.availableData, !chunk.isEmpty {
+                    buffer.append(chunk)
+                    var start = buffer.startIndex
+                    while let end = buffer[start...].firstIndex(of: 10) {
+                        onLine(String(decoding: buffer[start..<end], as: UTF8.self))
+                        start = end + 1
+                    }
+                    buffer.removeSubrange(..<start)
+                }
+                if !buffer.isEmpty { onLine(String(decoding: buffer, as: UTF8.self)) }
+            }.value
+            var status: Int32 = -1
+            for await code in ended { status = code }
+            let message = await errors
+            try Task.checkCancellation()
+            guard status == 0 else { throw HelperFailed(status: status, message: message) }
+            return message
+        } onCancel: {
+            if process.isRunning { process.terminate() }
+        }
+    }
+}
+
+public struct HelperFailed: Error, Sendable { public let status: Int32, message: String }

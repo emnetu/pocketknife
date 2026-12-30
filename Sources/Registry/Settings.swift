@@ -1,0 +1,54 @@
+import Foundation
+
+public enum SettingValue: Codable, Hashable, Sendable {
+    case text(String), number(Double), flag(Bool)
+
+    public init(from decoder: Decoder) throws {
+        let box = try decoder.singleValueContainer()
+        if let v = try? box.decode(Bool.self) { self = .flag(v) }
+        else if let v = try? box.decode(Double.self) { self = .number(v) }
+        else { self = .text(try box.decode(String.self)) }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var box = encoder.singleValueContainer()
+        switch self {
+        case .text(let v): try box.encode(v)
+        case .number(let v): try box.encode(v)
+        case .flag(let v): try box.encode(v)
+        }
+    }
+
+    public var text: String? { if case .text(let v) = self { v } else { nil } }
+    public var number: Double? { if case .number(let v) = self { v } else { nil } }
+    public var flag: Bool? { if case .flag(let v) = self { v } else { nil } }
+}
+
+public typealias SettingValues = [String: SettingValue]
+
+/// One control in a tool's settings, and the only values anyone, the AI included, may put in it.
+public struct Setting: Sendable, Identifiable {
+    public struct Option: Sendable, Hashable {
+        public let id: String, title: String
+        public init(_ id: String, _ title: String) { self.id = id; self.title = title }
+    }
+    public enum Control: Sendable {
+        case choice([Option])
+        case range(ClosedRange<Double>, step: Double, unit: String)
+        case toggle
+    }
+    public let id: String, title: String, control: Control, initial: SettingValue
+
+    public init(_ id: String, _ title: String, _ control: Control, initial: SettingValue) {
+        self.id = id; self.title = title; self.control = control; self.initial = initial
+    }
+
+    public func allows(_ value: SettingValue) -> Bool {
+        switch (control, value) {
+        case (.choice(let options), .text(let v)): options.contains { $0.id == v }
+        case (.range(let range, _, _), .number(let v)): v.isFinite && range.contains(v)
+        case (.toggle, .flag): true
+        default: false
+        }
+    }
+}
