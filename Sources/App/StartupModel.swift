@@ -20,7 +20,7 @@ import SwiftUI
     /// Checks and pictures only ever see made-up items, and switching those changes nothing on this Mac.
     #if DEBUG
     private var staged: [StartupUse]? = Finders.fixture == nil ? nil : []
-    func stage(_ all: [StartupUse]) { staged = all; last = nil; problem = nil; report = StartupReport(all) }
+    func stage(_ all: [StartupUse]) { staged = all; last = nil; problem = nil; report = StartupReport(all, isLearning: true) }
     #endif
     private var pretends: Bool {
         #if DEBUG
@@ -32,7 +32,7 @@ import SwiftUI
 
     func look() async {
         #if DEBUG
-        if let staged { report = StartupReport(staged); return }
+        if let staged { report = StartupReport(staged, isLearning: true); return }
         #endif
         report = await StartupReport.look(fronts: fronts, turnedOn: turnedOn)
     }

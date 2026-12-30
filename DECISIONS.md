@@ -311,6 +311,11 @@ The readings look like Activity Monitor because they are the same readings, and 
 Something is suggested when its program is gone, when its app was last opened over 30 days ago, when macOS has no such date but nothing the app saves has changed for 90 days, or when an app that opens at every login wasn't in front on any of 14 days this app ran. macOS sets "last opened" at every login for apps that open by themselves, and loses all these dates when it builds its search index again, so a missing date is never a reason. For the last case the app remembers one day for each app that opens at login, on this Mac only.
 Whatever works unseen is never suggested: sync, backup, security, passwords, VPN, drivers and updaters go by name, and anything that listens on a port, talks to another computer or keeps the Mac awake goes by what it does. Updaters mend security holes, so they are suggested only once their app is gone. The price is that some things nobody needs aren't suggested.
 
+How far an app's own files can be trusted was measured on this Mac on 30 December 2026. For the 11 apps where macOS knew the last opening and the files could be read, the files were never more than 1.6 days behind it. So files that stayed still for months do mean an app wasn't opened. Files that changed prove nothing, since that also happens in the background, and they are never used that way.
+
+## With nothing unused, Login Items asks instead
+On a new Mac there's often no proof about anything, and an empty top looks broken. So the page then starts with up to three of the heaviest things that can go, as a question: "Do you need these at startup?" They pass the same safety rules as a suggestion. It never says they aren't used.
+
 ## Login Items shows what macOS really started
 A file in the startup folders doesn't mean it runs: System Settings can hold it back, and the old page showed those as on. What wasn't loaded at this login is now listed apart. Apps under "Open at Login" are there too. macOS has no current way to read or change that list, so an old one is used that still works and asks for no permission. An app taken off it is written down first, so it can be put back. What an app registered itself, and what runs for the whole Mac, is switched in System Settings. Processor use is the average since each one started, because that's what an item costs over a day.
 
