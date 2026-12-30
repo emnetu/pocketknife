@@ -2,6 +2,18 @@
 
 Newest first. Each entry: what was chosen, what was rejected, and why.
 
+## Only what nobody needs is ticked in What's Slowing My Mac
+Leftovers are ticked: dev servers of closed projects, finished agent runs, and helpers of apps that quit. Idle apps are listed and never ticked. Anything that waits, syncs, serves or is scheduled is asked about by itself, and what's in use has no button at all. When it can't tell, a program counts as running on purpose. A dev server on a port still counts as left over when its project is closed, because every dev server listens. Any other listener doesn't.
+
+## Quitting checks everything again first
+Between the list and the press, a program can end and its number can go to another one. So each is matched on its number and its start time, and sorted afresh right before it's asked to quit. Something that came into use stays. Apps with windows are asked the way the Dock asks and never forced, because one that stays may be asking about unsaved work. macOS programs and other people's are only ever explained.
+
+## A load counts once it lasts
+A minute and a half, not a moment, so opening an app doesn't raise a warning. Memory goes by macOS's own pressure level, not by how full it is, since a healthy Mac fills its memory. The app says how much the leftovers use and never how much comes back. Graphics numbers are marked as estimates.
+
+## AI can only make the list more careful
+It explains when someone presses the button, never by itself. It gets programs by number, with passwords, keys, addresses and the user name taken out, and nothing that's in use. It can call something left over only where this Mac's own rules found nothing against it, and "not sure" or no answer means on purpose.
+
 ## Compress tools aim at a size, not a quality
 You type or pick a size and each file lands just under it. A megabyte is 1,000,000 bytes, as in Finder, which also keeps the result under any limit that counts in larger ones. Quality gives way first, then pixels, and the tool says so when pixels go. A PNG stays a PNG and an MP3 stays an MP3.
 

@@ -35,7 +35,7 @@ Estimate at the start (29 December 2026, 6:20 PM): about three hours of working 
 | README screenshots | Done in the new design, with made-up files and sample pictures drawn for this |
 | README demo, made with our own recorder | Waiting for one real recording |
 
-That covers every job on the list of 102, in 86 tools. Upscale Image and Compress Audio were added later and make 88. Some do two or three of the jobs, and the 14 developer tools are tabs of one Developer panel, as Thomas asked.
+That covers every job on the list of 102, in 86 tools. Upscale Image and Compress Audio were added later and make 88. What's Slowing My Mac makes 89. Some do two or three of the jobs, and the 14 developer tools are tabs of one Developer panel, as Thomas asked.
 
 What was checked for the 79 new tools:
 
@@ -53,6 +53,15 @@ What was checked for the 79 new tools:
 - Screenshot and Capture Text ran with a stand-in for macOS's screenshot program. Coordinate Picker ran without covering the screen. Record Audio and Color Picker were only opened.
 - Web Page to PDF and Download Video were tested against a small web server on this Mac, never on a real site.
 - Blur Faces was tested on drawn faces only, not on a photo of a person.
+
+### What's Slowing My Mac
+
+Built on 30 December 2026: the page, the list, the card in the menu bar panel and the AI button.
+
+- **Checked with real programs that the tests start themselves:** three leftovers, a webhook listener, a busy script and a server of an open project. Only the leftovers quit, one of them by force because it ignored being asked. The same is clicked through in the app, with one leftover unticked and the listener asked about by itself.
+- **Checked by looking only:** the real programs on this Mac were read and sorted, and nothing was quit.
+- **Not checked:** memory really running low (the card was seen with a made-up level), a real reply from an AI provider, and quitting a real app that has unsaved work.
+- **Limits:** Docker containers aren't looked at, only programs on the Mac itself. When an editor doesn't say which folders it has open, projects count as open. macOS doesn't say when an app was last used, so that starts when Pocketknife does.
 
 ### Upscale Image
 
