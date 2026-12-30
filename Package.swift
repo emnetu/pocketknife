@@ -20,6 +20,8 @@ let package = Package(
             swiftSettings: [.unsafeFlags(["-application-extension"])],
             linkerSettings: [.unsafeFlags(["-Xlinker", "-e", "-Xlinker", "_NSExtensionMain", "-Xlinker", "-application_extension"])]
         ),
+        // Only for Benchmark/run.py. The app doesn't include it.
+        .executableTarget(name: "ScanBench", dependencies: ["Core"]),
         .testTarget(name: "RegistryTests", dependencies: ["Registry"]),
         .testTarget(name: "CoreTests", dependencies: ["Core", "Registry"]),
     ],
