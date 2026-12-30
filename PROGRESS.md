@@ -179,6 +179,7 @@ All of them work on files they make themselves, in a folder that must not exist 
 - Compress Images can't reduce the colours of a PNG with soft transparent edges, so those lose pixels sooner to reach a small size.
 - A click sent within a fifth of a second of a page appearing, before the pointer has moved, can be lost. SwiftUI's own buttons do the same. It was seen with made-up clicks only, never with a real mouse.
 - The click-through lost one press in 8 runs on its own: unticking a file in Clean Up. The cause isn't known yet. A second miss, opening Base64, wasn't one: the picture saved at that moment shows it open, and the check looked too early. It now waits.
+- On 30 December 2026 one click-through lost two presses on Back, after Compress Video and after Upscale Image. The next full run, 336 steps, lost none. The cause isn't known.
 - Never run two click-throughs at once. Both send files with the same names to the Trash, and macOS then gives the wrong place about one time in ten. Undo notices and leaves the file in the Trash.
 - If macOS ever moves a file to the Trash without saying where (0 of 1,800 tries), the result doesn't mention that file. `Remover.trash` and `Uninstaller.trash` should say so.
 - Not clicked by a test: the Services menu, the keyboard shortcut, drag and drop, and the sign-in buttons.

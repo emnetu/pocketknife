@@ -431,7 +431,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         let before = PretendHome.everything(in: home), downloads = home.appendingPathComponent("Downloads"); func there(_ path: String) -> Bool { FileManager.default.fileExists(atPath: home.appendingPathComponent(path).path) }
 
         ai.stand = PretendRules.provider { heard.add($0) }
-        await open(window, "rules"); let opens = await sees(window, "Never what’s in them"); check(opens && heard.all.isEmpty, "Rules: opens without sending anything, and says what it would send"); photo(window, "rules", pictures)
+        await open(window, "rules"); let opens = await sees(window, "never what’s in them"); check(opens && heard.all.isEmpty, "Rules: opens without sending anything, and says what it would send"); photo(window, "rules", pictures)
         rules.sentence = "Keep my Downloads tidy"; await press(window, "Make Rule"); let card = await sees(window, "Things right inside"), would = await sees(window, "Your other lease is there") || words(window).contains { $0.contains("It’s a picture from Lisbon") }
         check(card && would && rules.state.rules.isEmpty && PretendHome.everything(in: home) == before, "Rules: the card says what it watches and would do, and nothing is on or moved yet"); photo(window, "rules-card", pictures)
         check(!heard.all.isEmpty && heard.all.allSatisfy { !$0.data.contains(home.path) && !$0.data.contains("made up") }, "Rules: only names, kinds, sizes and dates went out")
