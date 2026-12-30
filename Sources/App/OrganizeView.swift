@@ -48,7 +48,7 @@ struct OrganizeView: View {
                 } label: { Label(organize.isHome ? "Start in Home Folder" : "Start in \(organize.start.lastPathComponent)", systemImage: organize.isHome ? "house" : "folder") }
                     .fixedSize().help("System folders, apps and photo libraries are always left alone")
                 if let provider = ai.provider {
-                    Button { organize.look(with: provider) } label: { Label { Text("Suggest with \(provider.name)") } icon: { Spark(size: 13).foregroundStyle(.white).accessibilityHidden(true) }.padding(.horizontal, 14) }.main().controlSize(.extraLarge).keyboardShortcut(.defaultAction)
+                    Button { organize.look(with: provider) } label: { Label { Text("Suggest with \(provider.name)") } icon: { Image(systemName: "sparkles").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).accessibilityHidden(true) }.padding(.horizontal, 14) }.main().controlSize(.extraLarge).keyboardShortcut(.defaultAction)
                     Text("Sends the names, folders, sizes, dates and kinds of up to 260 folders and files to \(provider.name). Nothing inside them.").font(Theme.Text.small).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).frame(maxWidth: 360)
                     Button("Use Simple Rules on This Mac") { organize.look(with: nil) }.buttonStyle(.link)
                 } else {
@@ -92,10 +92,10 @@ private struct OrganizePlan: View {
         VStack(spacing: Theme.Space.m) {
             header
             HStack(alignment: .top, spacing: Theme.Space.m) {
-                TreeCard(title: "Now", note: left, rows: before, selected: $organize.selected) { row in BeforeRow(organize: organize, map: map, plan: plan, settled: settled, row: row) }
-                TreeCard(title: "After", note: settled.gone.isEmpty ? nil : "\(settled.gone.count.of("empty folder")) to the Trash", rows: after, selected: $organize.selected) { row in AfterRow(organize: organize, map: map, plan: plan, settled: settled, row: row) }
+                TreeCard(title: "Now", note: left, more: map.leftAlone().prefix(30).joined(separator: ", "), rows: before, selected: organize.selected, pick: organize.pick) { row in BeforeRow(organize: organize, map: map, plan: plan, settled: settled, row: row) }
+                TreeCard(title: "After", note: settled.gone.isEmpty ? nil : "\(settled.gone.count.of("empty folder")) to the Trash", rows: after, selected: organize.selected, pick: organize.pick) { row in AfterRow(organize: organize, map: map, plan: plan, settled: settled, row: row) }
             }
-            HStack(alignment: .top, spacing: Theme.Space.m) { about; changes }.frame(height: 112)
+            HStack(alignment: .top, spacing: Theme.Space.m) { about; changes }.frame(height: 122)
             footer
         }
         .padding(.horizontal, 16).padding(.bottom, 14).padding(.top, 4)
@@ -116,7 +116,7 @@ private struct OrganizePlan: View {
             }
         }.frame(minHeight: 24)
     }
-    private var left: String? { let names = map.leftAlone(); return names.isEmpty ? nil : "\(names.count) left alone" }
+    private var left: String? { let names = map.leftAlone(); return names.isEmpty ? nil : "\(names.count.of("other")) left alone" }
 
     // MARK: Rows
 
@@ -158,7 +158,7 @@ private struct OrganizePlan: View {
                 }
                 ScrollView { Text(said(id, node)).font(.system(size: 12)).foregroundStyle(Theme.ink.opacity(0.85)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading) }.scrollBounceBehavior(.basedOnSize)
                 HStack(spacing: 6) {
-                    TextField("Ask about this", text: $question, prompt: Text("Ask about this, such as “What’s in here?”")).textFieldStyle(.roundedBorder).focused($asking).onSubmit { ask(id) }.accessibilityLabel("Ask about this")
+                    TextField("Ask about this", text: $question, prompt: Text("Ask about this")).textFieldStyle(.roundedBorder).focused($asking).onSubmit { ask(id) }.accessibilityLabel("Ask about this")
                     if organize.answering == id { ProgressView().controlSize(.small).frame(width: 40) }
                     else { Button { ask(id) } label: { if provider != nil { Label { Text("Ask") } icon: { Spark(size: 11).accessibilityHidden(true) } } else { Text("Ask") } }.disabled(question.isEmpty).help(provider.map { "Sends the question, and the names, sizes and dates in and around this item, to \($0.name)" } ?? "Answered from what the app knows. Nothing is sent.") }
                 }
@@ -188,7 +188,7 @@ private struct OrganizePlan: View {
                 else { VStack(alignment: .leading, spacing: 3) { ForEach(organize.wishes, id: \.self) { text in HStack(spacing: 5) { Button { organize.drop(text, with: provider) } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.borderless).foregroundStyle(Theme.quiet).accessibilityLabel("Drop “\(text)”"); Text(text).font(.system(size: 12)).lineLimit(1).truncationMode(.tail) } } }.frame(maxWidth: .infinity, alignment: .leading) }
             }.scrollBounceBehavior(.basedOnSize)
             HStack(spacing: 6) {
-                TextField("Change the plan", text: $wish, prompt: Text(provider == nil ? "Keep my Desktop as it is" : "Fewer folders, keep my Desktop as it is")).textFieldStyle(.roundedBorder).onSubmit(redo).accessibilityLabel("What to change")
+                TextField("Change the plan", text: $wish, prompt: Text(provider == nil ? "Keep my Desktop as it is" : "Such as “fewer folders”")).textFieldStyle(.roundedBorder).onSubmit(redo).accessibilityLabel("What to change")
                 Button(action: redo) { if provider != nil { Label { Text("Regenerate") } icon: { Spark(size: 11).accessibilityHidden(true) } } else { Text("Regenerate") } }.disabled(wish.isEmpty && organize.off.isEmpty)
             }
         }.padding(10).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).card(12)
@@ -199,7 +199,7 @@ private struct OrganizePlan: View {
         HStack(spacing: 12) {
             if !organize.warnings.isEmpty {
                 Button { showsWarnings = true } label: { Label("\(organize.warnings.count.of("place")) \(organize.warnings.count == 1 ? "points" : "point") at old folders", systemImage: "exclamationmark.triangle.fill").symbolRenderingMode(.multicolor) }.buttonStyle(.borderless)
-                    .popover(isPresented: $showsWarnings, arrowEdge: .top) { list("These still name the old places. The app doesn’t change them, so they may need the new path.", organize.warnings.map { ($0.source, "\(map[$0.item].name): \($0.note)") }) }
+                    .popover(isPresented: $showsWarnings, arrowEdge: .top) { list("These still name the old places. The app doesn’t change them, so they may need the new path.", organize.warnings.map { ($0.source, $0.note) }) }
             }
             Spacer()
             Text(summary).font(Theme.Text.small).foregroundStyle(Theme.quiet).multilineTextAlignment(.trailing)
@@ -221,13 +221,14 @@ private struct OrganizePlan: View {
 struct TreeRow: Identifiable, Equatable { let id: String, item: Int?, name: String, depth: Int }
 
 private struct TreeCard<Row: View>: View {
-    let title: String, note: String?, rows: [TreeRow]
-    @Binding var selected: Int?
+    let title: String, note: String?
+    var more = ""
+    let rows: [TreeRow]
+    let selected: Int?, pick: (Int) -> Void
     @ViewBuilder let row: (TreeRow) -> Row
-    @State private var mine = false
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline) { Text(title).font(Theme.Text.heading); Spacer(); if let note { Text(note).font(Theme.Text.small).foregroundStyle(Theme.quiet) } }.padding(.horizontal, 12).padding(.top, 9).padding(.bottom, 6)
+            HStack(alignment: .firstTextBaseline) { Text(title).font(Theme.Text.heading); Spacer(); if let note { Text(note).font(Theme.Text.small).foregroundStyle(Theme.quiet).help(more) } }.padding(.horizontal, 12).padding(.top, 9).padding(.bottom, 6)
             Divider()
             ScrollViewReader { reader in
                 ScrollView {
@@ -235,12 +236,12 @@ private struct TreeCard<Row: View>: View {
                         ForEach(rows) { line in
                             row(line).padding(.leading, 6 + Double(line.depth) * 15).padding(.trailing, 6).padding(.vertical, 3).frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
                                 .background { if let id = line.item, id == selected { RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.accentColor.opacity(0.16)) } }
-                                .contentShape(.rect).onTapGesture { if let id = line.item { mine = true; selected = selected == id ? nil : id } }
+                                .contentShape(.rect).onTapGesture { if let id = line.item { pick(id) } }
                         }
                     }.padding(5)
                 }
                 // Picking something on one side brings it into view on the other.
-                .onChange(of: selected) { if let selected, !mine { withAnimation(Theme.quick) { reader.scrollTo("\(selected)", anchor: .center) } }; mine = false }
+                .onChange(of: selected) { if let selected { withAnimation(Theme.quick) { reader.scrollTo("\(selected)") } } }
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity).card()
         .accessibilityElement(children: .contain).accessibilityLabel(title)
@@ -281,13 +282,13 @@ private struct BeforeRow: View {
             let item = map[id], change = plan.changes.first { $0.id == id }, isGone = settled.gone.contains(id), problem = settled.problems[id]
             HStack(alignment: .top, spacing: 5) {
                 Chevron(isOpen: organize.openBefore.contains(id), shows: item.isFolder && (item.isWhole || !item.children.isEmpty), name: item.name) { organize.reveal(id); organize.openBefore.formSymmetricDifference([id]) }
-                if change != nil { Toggle(isOn: Binding { !organize.off.contains(id) } set: { _ in organize.toggle(id) }) { Text("Change \(item.name)") }.toggleStyle(.checkbox).labelsHidden().controlSize(.small).padding(.top, 1).accessibilityLabel("Change \(item.name)") }
+                if change != nil { Toggle(isOn: Binding { !organize.off.contains(id) } set: { _ in organize.toggle(id) }) { Text("Change \(item.name)") }.toggleStyle(.checkbox).labelsHidden().controlSize(.small).padding(.top, 1) }
                 KindIcon(item: item)
-                VStack(alignment: .leading, spacing: 1) {
+                Button { organize.pick(id) } label: { VStack(alignment: .leading, spacing: 1) {
                     Text(item.name).font(.system(size: 12.5)).foregroundStyle(isGone ? Theme.quiet : Theme.ink).lineLimit(1).truncationMode(.middle)
                     if let problem { Text(problem).font(Theme.Text.small).foregroundStyle(Theme.alert).fixedSize(horizontal: false, vertical: true) }
                     else if isGone, let change { Text(change.reason).font(Theme.Text.small).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true) }
-                }
+                }.contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel(item.name + (isGone ? ", will be emptied" : "")).accessibilityHint(change?.reason ?? "")
                 Spacer(minLength: 0)
                 if isGone { Text("Emptied").font(Theme.Text.small).foregroundStyle(Theme.quiet).padding(.top, 2) }
             }.help(item.stays ?? "")
@@ -304,11 +305,11 @@ private struct AfterRow: View {
             HStack(alignment: .top, spacing: 5) {
                 Chevron(isOpen: organize.openAfter.contains(id), shows: isNew ? !node.children.isEmpty : item!.isFolder && (item!.isWhole || !node.children.isEmpty), name: node.name) { organize.reveal(id); organize.openAfter.formSymmetricDifference([id]) }
                 KindIcon(item: item)
-                VStack(alignment: .leading, spacing: 1) {
+                Button { organize.pick(id) } label: { VStack(alignment: .leading, spacing: 1) {
                     Text(node.name).font(.system(size: 12.5, weight: isChanged || isNew ? .medium : .regular)).lineLimit(1).truncationMode(.middle)
-                    if let was = node.was { Text(was).font(Theme.Text.small).foregroundStyle(Theme.faint).strikethrough(color: Theme.faint).lineLimit(1).truncationMode(.middle).accessibilityLabel("Was called \(was)") }
-                    if isChanged { Text(why(id, node, change)).font(Theme.Text.small).foregroundStyle(Theme.quiet).lineLimit(2).fixedSize(horizontal: false, vertical: true) }
-                }
+                    if let was = node.was { Text(was).font(Theme.Text.small).foregroundStyle(Theme.faint).strikethrough(color: Theme.faint).lineLimit(1).truncationMode(.middle) }
+                    if isChanged, !isNew { Text(why(id, node, change)).font(Theme.Text.small).foregroundStyle(Theme.quiet).lineLimit(2).fixedSize(horizontal: false, vertical: true) }
+                }.contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel(node.name + (isNew ? ", new" : node.was.map { ", was called \($0)" } ?? (node.isMoved ? ", moved" : ""))).accessibilityHint(isChanged ? why(id, node, change) : "")
                 Spacer(minLength: 0)
                 if isNew { Text("New").font(Theme.Text.small).foregroundStyle(Theme.quiet).padding(.top, 2) }
             }
@@ -339,7 +340,7 @@ private struct ConfirmMoves: View {
             if !organize.warnings.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     Label("These still point at the old places and may stop working until you update them:", systemImage: "exclamationmark.triangle.fill").symbolRenderingMode(.multicolor).fontWeight(.medium).fixedSize(horizontal: false, vertical: true)
-                    Warnings(warnings: organize.warnings, map: organize.map).frame(maxHeight: 150)
+                    Warnings(warnings: organize.warnings)
                 }
             }
             HStack(spacing: 10) {
@@ -351,13 +352,13 @@ private struct ConfirmMoves: View {
 }
 
 private struct Warnings: View {
-    let warnings: [OldPath], map: FolderMap?
+    let warnings: [OldPath]
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 7) {
-                ForEach(warnings) { w in VStack(alignment: .leading, spacing: 1) { Text(w.source).font(Theme.Text.strong).lineLimit(1).truncationMode(.middle); Text([map.map { $0[w.item].name }, w.note].compactMap { $0 }.joined(separator: ": ")).font(Theme.Text.small).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true) } }
+                ForEach(warnings) { w in VStack(alignment: .leading, spacing: 1) { Text(w.source).font(Theme.Text.strong).lineLimit(1).truncationMode(.middle); Text(w.note).font(Theme.Text.small).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true) } }
             }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
-        }.scrollBounceBehavior(.basedOnSize).card(12)
+        }.scrollBounceBehavior(.basedOnSize).frame(height: min(136, Double(warnings.count) * 40 + 20)).card(12)
     }
 }
 
@@ -375,11 +376,11 @@ private struct OrganizeDone: View {
             if !result.skipped.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("\(result.skipped.count.of("item")) stayed where \(result.skipped.count == 1 ? "it was" : "they were")").font(Theme.Text.heading)
-                    ScrollView { VStack(alignment: .leading, spacing: 7) { ForEach(result.skipped) { s in VStack(alignment: .leading, spacing: 1) { Text(s.name).font(Theme.Text.strong); Text(s.why).font(Theme.Text.small).foregroundStyle(Theme.quiet) } } }.padding(12).frame(maxWidth: .infinity, alignment: .leading) }.scrollBounceBehavior(.basedOnSize).frame(maxHeight: 130).card(12)
+                    ScrollView { VStack(alignment: .leading, spacing: 7) { ForEach(result.skipped) { s in VStack(alignment: .leading, spacing: 1) { Text(s.name).font(Theme.Text.strong); Text(s.why).font(Theme.Text.small).foregroundStyle(Theme.quiet) } } }.padding(12).frame(maxWidth: .infinity, alignment: .leading) }.scrollBounceBehavior(.basedOnSize).frame(height: min(136, Double(result.skipped.count) * 40 + 20)).card(12)
                 }.frame(maxWidth: 440)
             }
             if !organize.warnings.isEmpty, result.moved > 0 {
-                VStack(alignment: .leading, spacing: 6) { Text("Still pointing at old places").font(Theme.Text.heading); Warnings(warnings: organize.warnings, map: organize.map).frame(maxHeight: 130) }.frame(maxWidth: 440)
+                VStack(alignment: .leading, spacing: 6) { Text("Still pointing at old places").font(Theme.Text.heading); Warnings(warnings: organize.warnings) }.frame(maxWidth: 440)
             }
             HStack(spacing: 10) {
                 if result.record != nil { Button("Undo") { organize.undo() }.main(false) }

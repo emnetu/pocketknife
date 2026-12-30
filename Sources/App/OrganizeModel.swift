@@ -104,6 +104,13 @@ import SwiftUI
         let home = home; settling = Task { let found = await OldPaths.find(map, made, home: home); if !Task.isCancelled { warnings = found } }
     }
 
+    /// Picks one thing and makes sure it can be seen in both trees. Picking it again lets go.
+    func pick(_ id: Int) {
+        guard selected != id else { selected = nil; return }
+        if let map, map.holds(id) { var at = map[id].parent; while let i = at { openBefore.insert(i); at = map[i].parent } }
+        if let settled { var at = settled.nodes[id]?.parent; while let i = at { openAfter.insert(i); at = settled.nodes[i]?.parent } }
+        selected = id
+    }
     func reveal(_ id: Int) { if let map, map.holds(id), map[id].isWhole, inside[id] == nil { inside[id] = []; Task { inside[id] = await Task.detached { map.names(in: id) }.value } } }
 
     /// Goes to a provider only when a provider made the plan. Otherwise the app says what it knows itself.

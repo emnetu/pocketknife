@@ -23,21 +23,21 @@ public enum OldPaths {
 
     public static func find(_ map: FolderMap, _ settled: Settled, home: URL = .homeDirectory) async -> [OldPath] {
         await Task.detached(priority: .userInitiated) {
-            let moving = moving(map, settled); guard !moving.isEmpty else { return [] }
+            let home = home.resolvingSymlinksInPath().standardizedFileURL, moving = moving(map, settled); guard !moving.isEmpty else { return [] }
             var found: [OldPath] = []
-            func look(_ file: URL, _ source: String, _ note: String) {
+            func look(_ file: URL, _ source: String, _ note: (String) -> String) {
                 guard let text = read(file) else { return }
-                for (id, old) in moving where mentions(text, old, home: home) && !found.contains(where: { $0.item == id && $0.source == source }) { found.append(.init(item: id, source: source, note: note)) }
+                for (id, old) in moving where mentions(text, old, home: home) && !found.contains(where: { $0.item == id && $0.source == source }) { found.append(.init(item: id, source: source, note: note("“\(map[id].name)”"))) }
             }
-            for name in shells { look(home.appendingPathComponent(name), (name as NSString).lastPathComponent, "mentions its old place, so a command or shortcut may stop working.") }
-            for (path, app) in apps { look(home.appendingPathComponent(path), app, "remembers where it was. Open it again from its new place.") }
+            for name in shells { look(home.appendingPathComponent(name), (name as NSString).lastPathComponent, { "Names \($0) by its old place, so a command or shortcut may stop working." }) }
+            for (path, app) in apps { look(home.appendingPathComponent(path), app, { "Remembers where \($0) was. Open it again from its new place." }) }
             for folder in ["Library/LaunchAgents", "bin", ".local/bin"] {
-                for file in files(home.appendingPathComponent(folder)) { look(file, file.lastPathComponent, folder == "Library/LaunchAgents" ? "starts something from its old place in the background." : "is a script with its old place in it.") }
+                for file in files(home.appendingPathComponent(folder)) { look(file, file.lastPathComponent, { folder == "Library/LaunchAgents" ? "Starts something in \($0) in the background, from its old place." : "A script with the old place of \($0) in it." }) }
             }
             // Scripts that are in the map, wherever they are, and the ones right inside each project.
             for item in map.items {
-                if item.kind == .file, scripts.contains(item.url.pathExtension.lowercased()) { look(item.url, item.name, "is a script with its old place in it.") }
-                if item.isProject { for file in files(item.url) where scripts.contains(file.pathExtension.lowercased()) { look(file, "\(item.name)/\(file.lastPathComponent)", "is a script with its old place in it.") } }
+                if item.kind == .file, scripts.contains(item.url.pathExtension.lowercased()) { look(item.url, item.name) { "A script with the old place of \($0) in it." } }
+                if item.isProject { for file in files(item.url) where scripts.contains(file.pathExtension.lowercased()) { look(file, "\(item.name)/\(file.lastPathComponent)") { "A script with the old place of \($0) in it." } } }
             }
             // Links that point into something that moves.
             var links = map[0].weight.links
@@ -48,22 +48,23 @@ public enum OldPaths {
                     let holdsLink = link.hasPrefix(old.path + "/"), holdsTarget = target == old.path || target.hasPrefix(old.path + "/")
                     // A link with a relative path keeps working when both ends move together.
                     let breaks = to.hasPrefix("/") ? holdsTarget : holdsLink != holdsTarget
-                    if breaks { let name = (link as NSString).lastPathComponent; if !found.contains(where: { $0.item == id && $0.source == name }) { found.append(.init(item: id, source: name, note: "is a link that would no longer lead anywhere.")) } }
+                    if breaks { let name = (link as NSString).lastPathComponent; if !found.contains(where: { $0.item == id && $0.source == name }) { found.append(.init(item: id, source: name, note: "A link into “\(map[id].name)” that will lead nowhere.")) } }
                 }
             }
             for (id, old) in moving {
                 // A folder that's emptied or renamed takes its projects along, so they're looked at too.
                 for item in map.items where item.isProject && map.isInside(item.id, id) {
-                    if ["venv", ".venv", "env"].contains(where: { MoveLog.exists(item.url.appendingPathComponent("\($0)/pyvenv.cfg")) }) { found.append(.init(item: id, source: item.name, note: "has a Python environment that only works in its old place. Make it again after the move.")) }
+                    if ["venv", ".venv", "env"].contains(where: { MoveLog.exists(item.url.appendingPathComponent("\($0)/pyvenv.cfg")) }) { found.append(.init(item: id, source: item.name, note: "Has a Python environment that only works in its old place. Make it again after the move.")) }
                     let trees = item.url.appendingPathComponent(".git/worktrees"); var info = stat()
-                    if !files(trees).isEmpty { found.append(.init(item: id, source: item.name, note: "has Git worktrees. Run “git worktree repair” in it after the move.")) }
-                    else if lstat(item.url.appendingPathComponent(".git").path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, read(item.url.appendingPathComponent(".git"))?.contains("/worktrees/") == true { found.append(.init(item: id, source: item.name, note: "is a Git worktree. Run “git worktree repair” in it after the move.")) }
+                    if !files(trees).isEmpty { found.append(.init(item: id, source: item.name, note: "Has Git worktrees. Run “git worktree repair” in it after the move.")) }
+                    else if lstat(item.url.appendingPathComponent(".git").path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, read(item.url.appendingPathComponent(".git"))?.contains("/worktrees/") == true { found.append(.init(item: id, source: item.name, note: "A Git worktree. Run “git worktree repair” in it after the move.")) }
                 }
                 // Claude Code keeps its history under the folder's path, with every sign turned into a dash.
                 let dashed = String(old.path.map { $0.isLetter || $0.isNumber ? $0 : "-" })
-                if files(home.appendingPathComponent(".claude/projects")).contains(where: { $0.lastPathComponent == dashed || $0.lastPathComponent.hasPrefix(dashed + "-") }), !found.contains(where: { $0.item == id && $0.source == "Claude Code" }) { found.append(.init(item: id, source: "Claude Code", note: "keeps past conversations by folder, so they won’t show up in the new place.")) }
+                if files(home.appendingPathComponent(".claude/projects")).contains(where: { $0.lastPathComponent == dashed || $0.lastPathComponent.hasPrefix(dashed + "-") }), !found.contains(where: { $0.item == id && $0.source == "Claude Code" }) { found.append(.init(item: id, source: "Claude Code", note: "Keeps past conversations by folder, so the ones about “\(map[id].name)” won’t show up in the new place.")) }
             }
-            return found
+            // One line for each thing that points somewhere: about the project itself, not every folder around it too.
+            return found.filter { a in !found.contains { b in b.source == a.source && b.item != a.item && map.isInside(b.item, a.item) } }
         }.value
     }
 

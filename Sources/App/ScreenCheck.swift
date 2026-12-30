@@ -340,6 +340,34 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         check(files.allSatisfy { (try? String(contentsOf: $0, encoding: .utf8)) == $0.lastPathComponent }, "Moves: every file still holds its own words")
     }
 
+    /// Organize My Mac on a made-up home folder, with a stand-in for the AI: see it, change it, say yes, take it back.
+    private static func organize(_ window: NSWindow, _ root: URL, _ pictures: URL?) async {
+        guard ProcessInfo.processInfo.environment["PK_ONLY"].map({ $0 == "organize-mac" }) ?? true else { return }
+        final class Heard: @unchecked Sendable { private let lock = NSLock(); private var list: [AIPrompt] = []; func add(_ p: AIPrompt) { lock.withLock { list.append(p) } }; var all: [AIPrompt] { lock.withLock { list } } }
+        let ai = AIModel.shared, organize = OrganizeModel.shared, stand = ai.stand, heard = Heard()
+        guard let home = try? PretendHome.use(root.appendingPathComponent("Organize", isDirectory: true)) else { check(false, "Organize My Mac: no pretend home folder"); return }
+        defer { ai.stand = stand; ai.alone = false; PretendHome.putBack() }
+        let before = PretendHome.everything(in: home); func there(_ path: String) -> Bool { FileManager.default.fileExists(atPath: home.appendingPathComponent(path).path) }
+        ai.stand = PretendHome.provider { heard.add($0) }; window.setContentSize(.init(width: 860, height: 560)); defer { window.setContentSize(.init(width: 1060, height: 720)) }
+        await open(window, "organize-mac"); let opens = await sees(window, "Nothing inside them"); check(opens && heard.all.isEmpty && organize.map == nil, "Organize My Mac: opens without reading or sending anything, and says what it would send"); photo(window, "organize-mac", pictures)
+        await press(window, "Suggest with Claude"); let shown = await sees(window, "Suggested by Claude", seconds: 15), count = organize.settled?.count ?? 0
+        check(shown && count > 8 && PretendHome.everything(in: home) == before, "Organize My Mac: the plan is shown, \(count) moves, and nothing has moved yet"); photo(window, "organize-mac-plan", pictures)
+        check(heard.all.first.map { !$0.data.contains(home.path) && !$0.data.contains("left-pad") && !$0.data.contains("com.example") } == true, "Organize My Mac: only names went out")
+        window.setContentSize(.init(width: 1060, height: 1500)); try? await Task.sleep(for: .milliseconds(300))
+        await press(window, "website, moved"); let why = await sees(window, "Three folders held your code"); check(why && organize.selected != nil, "Organize My Mac: picking something says why")
+        organize.ask("What’s in here?", about: organize.selected ?? 0, with: ai.provider); let said = await sees(window, "small website"); check(said, "Organize My Mac: a question gets a short answer"); photo(window, "organize-mac-ask", pictures)
+        await press(window, "Change budget.xlsx"); let fewer = await sees(window, "Move \(count - 1) Items"); check(fewer, "Organize My Mac: unticking leaves it out")
+        organize.again(with: ai.provider, wish: "fewer folders"); let again = await sees(window, "Drop “fewer folders”", seconds: 10); check(again && !words(window).contains("Lisbon, new") && heard.all.last?.instructions.contains("fewer folders") == true, "Organize My Mac: a note makes a new plan"); let now = organize.settled?.count ?? 0
+        await press(window, "Move \(now) Items…"); try? await Task.sleep(for: .milliseconds(500))
+        if let sheet = window.attachedSheet { let asks = await sees(sheet, "on your disk?"), warns = await sees(sheet, ".zshrc"); check(asks && warns && PretendHome.everything(in: home) == before, "Organize My Mac: asks first, with the count and what still points at old places"); photo(sheet, "organize-mac-confirm", pictures); await press(sheet, "Move \(now) Items") } else { check(false, "Organize My Mac: no confirmation") }
+        window.setContentSize(.init(width: 860, height: 560)); let done = await sees(window, "items moved", seconds: 15); check(done && there("Projects/website/.git/HEAD") && there("Projects/old-site") && !there("dev-projects") && there("Documents/Taxes 2023/w2.pdf") && there("Library/Preferences/com.example.plist"), "Organize My Mac: \(now) items moved"); photo(window, "organize-mac-done", pictures)
+        await press(window, "Undo"); let back = await sees(window, "Everything is back where it was", seconds: 15); check(back && PretendHome.everything(in: home) == before, "Organize My Mac: Undo restores the original exactly")
+        // With nothing connected.
+        ai.stand = nil; ai.alone = true; let sent = heard.all.count
+        await open(window, "organize-mac"); organize.startOver(); await press(window, "Suggest a Structure"); let rules = await sees(window, "Suggested by rules on this Mac", seconds: 15)
+        check(rules && (organize.settled?.count ?? 0) > 4 && heard.all.count == sent && PretendHome.everything(in: home) == before, "Organize My Mac: works with nothing connected, and sends nothing"); photo(window, "organize-mac-rules", pictures)
+    }
+
     /// Ask with nothing connected: Apple's model answers, on made-up files.
     private static func askAlone(_ window: NSWindow, _ root: URL, _ pictures: URL?) async {
         guard ProcessInfo.processInfo.environment["PK_ONLY"].map({ $0 == "ask-alone" }) ?? true, Writer.macProblem == nil else { return }
@@ -529,7 +557,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         await mac(window, root, pictures)
         if ProcessInfo.processInfo.environment["PK_ONLY"].map({ only in only == "editors" || Tools.find(only)?.hasEditor == true }) ?? true { await editing(window, root, pictures) }
         await capture(window, root, pictures)
-        await moves(window, root, pictures)
+        await moves(window, root, pictures); await organize(window, root, pictures)
         await suggestions(window, root, pictures); await steps(window, root, pictures)
         await askAlone(window, root, pictures)
         await language(window, root, pictures)
