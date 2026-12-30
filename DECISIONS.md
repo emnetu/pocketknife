@@ -8,6 +8,18 @@ Notarizing needs a paid Apple Developer membership, and this is a free open-sour
 ## An Xcode project with nothing in it but the build script
 People expect to open a project and press Build. `Pocketknife.xcodeproj` has one target, which runs `Scripts/build.sh`, so there's still one way to build and no list of files to keep in step. An app built on the same Mac opens without a warning. Building the video helper no longer needs Homebrew: FFmpeg only wanted `pkg-config` to find four libraries the script had just built, so the script answers for it.
 
+## Other AI apps can use the tools, through a small program of its own
+Thomas wanted "blur the faces in this photo" to work from Claude, Codex or Cursor. The AI app starts `pocketknife-mcp`, which sits inside the app, and talks to it over a pipe. There's no port, no account and nothing running in the background. Rejected a switch on the main app, because one mistake there would open a second copy with someone's real rules. It understands both the current form of the protocol and the older one with a handshake, since apps use both.
+
+## Nineteen tools for AI apps, not ninety-two
+An AI can already change case or read JSON, and every tool in the list costs it attention. So only work on pictures, video, sound and PDFs is there, with duplicates and storage. Names and settings come from the registry. Converting is one tool for every kind of file. Clipboard History, passwords, permissions, and anything that quits, renames or changes a setting are left out altogether. Text comes back to the AI app, or goes into a file and stays out of the answer.
+
+## An AI app can only suggest a cleanup
+A suggestion is a list in a folder. Nothing on disk means "approved": the yes is a press on the button under the list, and it lives in the open app only. It covers the files that list showed, which the app looked up itself. An AI app's claim that a file is a copy counts once the app has compared both, byte for byte. Without a proven copy a file starts unticked. Return doesn't press the button. This holds against anything sent through the server. It can't hold back an AI that has its own access to the disk or the mouse, because that one doesn't need Pocketknife to delete a file.
+
+## Connecting changes one entry in the other app's settings
+Claude Code and Codex have a command for this, so that's used. For Claude Desktop and Cursor the entry is put into the text of the settings file, and every other byte stays. Rejected reading and rewriting the file, which would shuffle someone's own layout. The old file is copied first. If the file can't be read, or something else has our name, nothing is changed and the page says why.
+
 ## Naming files by what's in them happens on this Mac, whoever is connected
 Thomas wanted downloads to be called what they are. Names from Apple's own model were good enough on made-up papers and stock photos, so what's in a file is never sent, and there's no setting to send it. The new name is a name like any other, so a rule that judges may send it later. It needs macOS 26 with Apple Intelligence, and macOS 27 for photos without words. Without those the switch is off and says why.
 

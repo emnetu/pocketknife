@@ -10,6 +10,7 @@
 - **Free up space.** Review what could go. Only what you confirm moves to the Trash.
 - **Record your screen.** Clicks get smooth zooms, on a clean background.
 - **Tidy your folders.** See the plan before anything moves, and undo it if you don't like it.
+- **Use it from Claude, Codex or Cursor.** Ask there to "blur the faces in this photo", and Pocketknife does it on your Mac.
 - **Set a rule once.** Type "convert any HEIC I download to JPG" and it keeps going.
 
 [See every tool](docs/tools.md)
@@ -35,7 +36,7 @@ An app you built yourself opens without a warning from macOS. [More about buildi
 
 ## AI and privacy
 
-No account, no analytics, and AI is optional. If you connect Claude, ChatGPT or GitHub Copilot, it gets your words and details such as file names, sizes and dates. It gets a document's text only if you choose that for the document. A rule that sorts with AI sends details of new files as they arrive, until you pause it. AI proposes, and you decide.
+No account, no analytics, and AI is optional. If you connect Claude, ChatGPT or GitHub Copilot, it gets your words and details such as file names, sizes and dates. It gets a document's text only if you choose that for the document. A rule that sorts with AI sends details of new files as they arrive, until you pause it. If you use the tools from an AI app, results such as extracted text go to that app. AI proposes, and you decide.
 
 [What leaves your Mac, and when](docs/privacy.md)
 

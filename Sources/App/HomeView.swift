@@ -22,6 +22,7 @@ struct HomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
                 Notice()
+                PlanCards { PlansModel.shared.review($0) }
                 if !model.attached.isEmpty { InHand().id(model.attached) }
                 else {
                     YourMac(found: .shared)
