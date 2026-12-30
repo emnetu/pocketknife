@@ -2,10 +2,16 @@ import AppKit
 import AVFoundation
 import Core
 
+/// The clipboard. Checks use one of their own, so they never touch what the person has copied.
+@MainActor enum Board { static var current = NSPasteboard.general }
+
 /// Lets someone point at the screen: a click gives a place, a drag gives a size.
 @MainActor final class SpotPicker {
     static let shared = SpotPicker()
     private var windows: [NSWindow] = [], answer: ((String, String)?) -> Void = { _ in }
+    /// For checks: works without covering anyone's screen.
+    var isQuiet = false
+    var first: NSWindow? { windows.first }
     var isOpen: Bool { !windows.isEmpty }
 
     func start(_ done: @escaping ((title: String, text: String)?) -> Void) {
@@ -15,10 +21,10 @@ import Core
             window.isReleasedWhenClosed = false; window.level = .screenSaver; window.isOpaque = false; window.setFrame(screen.frame, display: true)
             // Nearly clear: macOS sends clicks straight through a window that's completely clear.
             window.backgroundColor = NSColor.black.withAlphaComponent(0.01)
-            window.contentView = SpotView(frame: .init(origin: .zero, size: screen.frame.size)); window.orderFrontRegardless()
+            window.contentView = SpotView(frame: .init(origin: .zero, size: screen.frame.size)); if !isQuiet { window.orderFrontRegardless() }
             return window
         }
-        windows.first?.makeKey()
+        if !isQuiet { windows.first?.makeKey() }
     }
     func stop(_ result: (String, String)?) {
         guard isOpen else { return }

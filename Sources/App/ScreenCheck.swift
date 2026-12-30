@@ -237,6 +237,57 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         check(zip([paper, picture, clip, song], before).allSatisfy { (try? Data(contentsOf: $0)) == $1 }, "Editors: no original changed")
     }
 
+    private static func type(_ window: NSWindow, _ words: String) {
+        var left = window.contentView.map { [$0] } ?? [], field: NSTextField?
+        while let view = left.popLast() { if let f = view as? NSTextField, f.isEditable { field = f }; left += view.subviews }
+        if let field, window.makeFirstResponder(field), let typed = window.firstResponder as? NSTextView { typed.insertText(words, replacementRange: NSRange(location: 0, length: typed.string.utf16.count)) } else { check(false, "No box to type in") }
+    }
+
+    /// Everything that starts from the screen or the web. The screen is stood in for by a picture, and the web by a server on this Mac.
+    /// The microphone and the colour loupe need a person, so only their screens are opened.
+    private static func capture(_ window: NSWindow, _ root: URL, _ pictures: URL?) async {
+        let only = ProcessInfo.processInfo.environment["PK_ONLY"], tools = Tools.ready.filter { $0.engine == .own && (only == nil || only == $0.id) }
+        guard !tools.isEmpty else { return }
+        let site = root.appendingPathComponent("Site", isDirectory: true), words = site.appendingPathComponent("words.png"), clip = site.appendingPathComponent("Trip.mp4"), stand = root.appendingPathComponent("stand-in")
+        try? FileManager.default.createDirectory(at: site, withIntermediateDirectories: true)
+        let image = NSImage(size: .init(width: 700, height: 160), flipped: false) { box in NSColor.white.setFill(); box.fill(); NSAttributedString(string: "Harbour opens at nine", attributes: [.font: NSFont.systemFont(ofSize: 48)]).draw(at: .init(x: 30, y: 50)); return true }
+        try? image.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }?.write(to: words)
+        try? Data("<title>Harbour news</title><h1>Open at nine</h1><img src=words.png>".utf8).write(to: site.appendingPathComponent("index.html"))
+        try? Data("#!/bin/bash\ncp '\(words.path)' \"${@: -1}\"\n".utf8).write(to: stand); chmod(stand.path, 0o755)
+        _ = try? await Helper.run(Helper.url("ffmpeg"), ["-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=25:d=2", "-c:v", "h264_videotoolbox", "-b:v", "500k", "-pix_fmt", "yuv420p", clip.path])
+        Shot.program = stand; SpotPicker.shared.isQuiet = true
+        let port = Int.random(in: 42_000...58_000), server = Process()
+        server.executableURL = URL(fileURLWithPath: "/usr/bin/python3"); server.arguments = ["-m", "http.server", "\(port)", "--bind", "127.0.0.1", "--directory", site.path]; server.standardError = FileHandle.nullDevice; server.standardOutput = FileHandle.nullDevice
+        if tools.contains(where: { ["web-to-pdf", "download-video"].contains($0.id) }) { try? server.run(); for _ in 0..<60 { if (try? await URLSession.shared.data(from: URL(string: "http://127.0.0.1:\(port)/words.png")!)) != nil { break }; try? await Task.sleep(for: .milliseconds(100)) } }
+        let board = NSPasteboard.withUniqueName()
+        Board.current = board
+        defer { Shot.program = URL(fileURLWithPath: "/usr/sbin/screencapture"); SpotPicker.shared.isQuiet = false; if server.isRunning { server.terminate() }; Board.current = .general; board.releaseGlobally() }
+        func made(_ part: String) -> URL? { (try? FileManager.default.contentsOfDirectory(at: root.appendingPathComponent("Results"), includingPropertiesForKeys: nil))?.first { $0.lastPathComponent.contains(part) } }
+        for tool in tools {
+            await open(window, tool.id, tool.id == "media-info" ? [clip] : [])
+            switch tool.id {
+            case "screenshot":
+                await press(window, "Take screenshot"); let ok = await sees(window, "Show in Finder"); check(ok && made("Screenshot 20") != nil && board.data(forType: .png) != nil, "Screenshot: saved and copied")
+                await press(window, "Mark up"); let next = await sees(window, "Save a copy"); check(next, "Screenshot: opens in Mark Up"); await open(window, tool.id)
+            case "capture-text": await press(window, "Choose part of the screen"); let ok = await sees(window, "Harbour opens at nine", seconds: 15); check(ok && board.string(forType: .string) == "Harbour opens at nine", "Capture Text: read and copied")
+            case "coordinate-picker":
+                await press(window, "Point at the screen")
+                if let glass = SpotPicker.shared.first, let view = glass.contentView {
+                    func mouse(_ type: NSEvent.EventType, _ p: CGPoint) -> NSEvent { NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: 0, windowNumber: glass.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)! }
+                    let top = view.bounds.height
+                    view.mouseDown(with: mouse(.leftMouseDown, .init(x: 100, y: top - 50))); view.mouseDragged(with: mouse(.leftMouseDragged, .init(x: 200, y: top - 90))); view.mouseUp(with: mouse(.leftMouseUp, .init(x: 300, y: top - 130)))
+                    let ok = await sees(window, "100, 50, 200, 80"); check(ok && !SpotPicker.shared.isOpen, "Coordinate Picker: a drag gives its size\(ok ? "" : ": \(self.words(window).prefix(8))")")
+                } else { check(false, "Coordinate Picker: nothing opened") }
+            case "web-to-pdf":
+                type(window, "http://localhost:\(port)/"); await press(window, "Save as PDF"); let ok = await sees(window, "Harbour news.pdf", seconds: 20); check(ok && made("Harbour news").flatMap { PDFDocument(url: $0)?.string }?.contains("Open at nine") == true, "Web Page to PDF: saved\(ok ? "" : ": \(self.words(window).prefix(8))")")
+            case "download-video": type(window, "http://localhost:\(port)/Trip.mp4"); await press(window, "Download"); let ok = await sees(window, "Show in Finder", seconds: 25); check(ok && made("Trip") != nil, "Download Video: \(ok ? "saved" : "\(self.words(window).prefix(10))")")
+            case "media-info": let ok = await sees(window, "H.264, 320 × 180"); check(ok, "Media Info: says what's inside")
+            default: let ok = await sees(window, tool.id == "record-audio" ? "Start recording" : "Pick a colour"); check(ok, "\(tool.name): opens. Using it needs a person")
+            }
+            photo(window, tool.id, pictures)
+        }
+    }
+
     /// Renames and sorts files made for this, then puts them back.
     private static func moves(_ window: NSWindow, _ root: URL, _ pictures: URL?) async {
         let only = ProcessInfo.processInfo.environment["PK_ONLY"], folder = root.appendingPathComponent("Loose", isDirectory: true)
@@ -335,6 +386,7 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         }
         await mac(window, root, pictures)
         if ProcessInfo.processInfo.environment["PK_ONLY"].map({ only in only == "editors" || Tools.find(only)?.hasEditor == true }) ?? true { await editing(window, root, pictures) }
+        await capture(window, root, pictures)
         await moves(window, root, pictures)
         await language(window, root, pictures)
         model.openTool = nil; window.close()

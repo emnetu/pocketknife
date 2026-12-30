@@ -98,7 +98,7 @@ private struct ScreenshotScreen: View {
         let what = what, shadow = shadow, wait = wait, folder = folder, copies = copies
         run.run {
             let made = try await outOfTheWay { try await Task.sleep(for: .seconds(wait)); return try await Shot.take(what, shadow: shadow, in: folder) }
-            if copies, let made, let data = try? Data(contentsOf: made) { await MainActor.run { NSPasteboard.general.clearContents(); NSPasteboard.general.setData(data, forType: .png) } }
+            if copies, let made, let data = try? Data(contentsOf: made) { await MainActor.run { Board.current.clearContents(); Board.current.setData(data, forType: .png) } }
             return made
         }
     }
@@ -113,7 +113,7 @@ private struct CaptureTextScreen: View {
                 Button("Choose part of the screen") {
                     run.run {
                         let words = try await outOfTheWay { try await Shot.words() }
-                        if let words { await MainActor.run { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(words, forType: .string) } }
+                        if let words { await MainActor.run { Board.current.clearContents(); Board.current.setString(words, forType: .string) } }
                         return words
                     }
                 }.buttonStyle(MainButton()).keyboardShortcut(.defaultAction).disabled(run.isBusy)
@@ -146,7 +146,7 @@ private struct ColorScreen: View {
         }
     }
     private func choose(_ tint: Tint) {
-        now = tint; NSPasteboard.general.clearContents(); NSPasteboard.general.setString(tint.hex, forType: .string)
+        now = tint; Board.current.clearContents(); Board.current.setString(tint.hex, forType: .string)
         stored = (try? JSONEncoder().encode(Array(([tint] + recent.filter { $0 != tint }).prefix(12)))) ?? stored
     }
 }
@@ -157,12 +157,12 @@ private struct SpotScreen: View {
         VStack(alignment: .leading, spacing: Theme.Space.m) {
             Hint("Click for a place, or drag for a size. Counted in points from the top left of the main screen. Press Esc to stop.")
             Button("Point at the screen") {
-                NSApp.hide(nil)
+                if !SpotPicker.shared.isQuiet { NSApp.hide(nil) }
                 SpotPicker.shared.start { found in
-                    NSApp.unhide(nil); NSApp.activate()
+                    if !SpotPicker.shared.isQuiet { NSApp.unhide(nil); NSApp.activate() }
                     guard let found else { return }
                     results = [TextResult(found.title, found.text)]
-                    NSPasteboard.general.clearContents(); NSPasteboard.general.setString(found.text, forType: .string)
+                    Board.current.clearContents(); Board.current.setString(found.text, forType: .string)
                 }
             }.buttonStyle(MainButton()).keyboardShortcut(.defaultAction)
             ForEach(results) { TextResultView(result: $0) }
@@ -257,7 +257,7 @@ private struct InfoScreen: View {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(rows) { row in HStack(alignment: .firstTextBaseline) { Text(row.title).foregroundStyle(Theme.quiet).frame(width: 130, alignment: .leading); Text(row.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) } }
                 }.padding(Theme.Space.m).frame(maxWidth: .infinity, alignment: .leading).card()
-                Button("Copy all") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(rows.map { "\($0.title): \($0.text)" }.joined(separator: "\n"), forType: .string) }
+                Button("Copy all") { Board.current.clearContents(); Board.current.setString(rows.map { "\($0.title): \($0.text)" }.joined(separator: "\n"), forType: .string) }
             }
         }
         .onAppear { if let first = model.attached.first { open(first); model.attached = [] } }
