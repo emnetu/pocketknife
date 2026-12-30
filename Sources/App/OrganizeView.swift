@@ -184,21 +184,22 @@ private struct OrganizePlan: View {
                 if organize.wishes.isEmpty { Text(provider == nil ? "Untick what should stay, or name a folder to leave alone." : "Untick what should stay, or say what you’d like instead.").font(.system(size: 12)).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading) }
                 else { wishes }
             }.scrollBounceBehavior(.basedOnSize)
-            wishing
+            wishing("Such as \(hint)")
         }.padding(10).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).card(12)
     }
     private var wishes: some View {
         VStack(alignment: .leading, spacing: 3) { ForEach(organize.wishes, id: \.self) { text in HStack(spacing: 5) { Button { organize.drop(text, with: provider) } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.borderless).foregroundStyle(Theme.quiet).accessibilityLabel("Drop “\(text)”"); Text(text).font(.system(size: 12)).lineLimit(1).truncationMode(.tail) } } }.frame(maxWidth: .infinity, alignment: .leading)
     }
-    private var wishing: some View {
+    private var hint: String { provider == nil ? "“keep my Desktop as it is”" : "“fewer folders”" }
+    private func wishing(_ prompt: String) -> some View {
         HStack(spacing: 6) {
-            TextField("Change the plan", text: $wish, prompt: Text(provider == nil ? "Change the plan, such as “keep my Desktop as it is”" : "Change the plan, such as “fewer folders”")).textFieldStyle(.roundedBorder).onSubmit(redo).accessibilityLabel("What to change")
+            TextField("Change the plan", text: $wish, prompt: Text(prompt)).textFieldStyle(.roundedBorder).onSubmit(redo).accessibilityLabel("What to change")
             Button(action: redo) { if let provider { AILabel("Regenerate", provider, size: 12) } else { Text("Regenerate") } }.disabled(wish.isEmpty && organize.off.isEmpty)
         }
     }
     /// The same in one line, with what was asked for so far above it.
     private var change: some View {
-        VStack(alignment: .leading, spacing: 6) { if !organize.wishes.isEmpty { wishes.frame(maxHeight: 44).fixedSize(horizontal: false, vertical: true) }; wishing }.padding(8).card(12)
+        VStack(alignment: .leading, spacing: 6) { if !organize.wishes.isEmpty { wishes.frame(maxHeight: 44).fixedSize(horizontal: false, vertical: true) }; wishing("Change the plan, such as \(hint)") }.padding(8).card(12)
     }
     private func redo() { guard !(wish.isEmpty && organize.off.isEmpty) else { return }; organize.again(with: provider, wish: wish); wish = "" }
 
@@ -239,19 +240,22 @@ private struct TreeCard<Row: View>: View {
             Divider()
             ScrollViewReader { reader in
                 ScrollView {
-                    LazyVStack(spacing: 1) {
-                        ForEach(rows) { line in
-                            row(line).padding(.leading, 6 + Double(line.depth) * 15).padding(.trailing, 6).padding(.vertical, 3).frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
-                                .background { if let id = line.item, id == selected { RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.accentColor.opacity(0.16)) } }
-                                .contentShape(.rect).onTapGesture { if let id = line.item { pick(id) } }
-                        }
-                    }.padding(5)
+                    // A lazy list guesses the height of rows it hasn't drawn, and jumping to one left a gap above it. Only very long trees need it.
+                    Group { if isLong { LazyVStack(spacing: 1) { lines } } else { VStack(spacing: 1) { lines } } }.padding(5)
                 }
                 // Picking something on one side brings it into view on the other.
-                .onChange(of: selected) { if let selected { withAnimation(Theme.quick) { reader.scrollTo("\(selected)") } } }
+                .onChange(of: selected) { if let selected { withAnimation(isLong ? nil : Theme.quick) { reader.scrollTo("\(selected)") } } }
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity).card()
         .accessibilityElement(children: .contain).accessibilityLabel(title)
+    }
+    private var isLong: Bool { rows.count > 400 }
+    private var lines: some View {
+        ForEach(rows) { line in
+            row(line).padding(.leading, 6 + Double(line.depth) * 15).padding(.trailing, 6).padding(.vertical, 3).frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
+                .background { if let id = line.item, id == selected { RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.accentColor.opacity(0.16)) } }
+                .contentShape(.rect).onTapGesture { if let id = line.item { pick(id) } }
+        }
     }
 }
 
@@ -333,7 +337,7 @@ private struct AfterRow: View {
 
 // MARK: - Saying yes, and what happened
 
-private struct ConfirmMoves: View {
+struct ConfirmMoves: View {
     @ObservedObject var organize: OrganizeModel
     let settled: Settled
     var body: some View {

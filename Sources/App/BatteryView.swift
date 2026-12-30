@@ -51,7 +51,7 @@ struct BatteryView: View {
             .accessibilityElement(children: .ignore).accessibilityLabel((h.capacity.map { "Holds \($0)% of what it held when it was new" } ?? "Capacity unknown") + (h.needsService.map { $0 ? ". Service recommended" : ". Normal" } ?? ""))
     }
     private func cycles(_ h: Battery.Health) -> some View {
-        part("Charge cycles", "arrow.triangle.2.circlepath", h.cycles.map { $0.formatted() } ?? "–", h.cycles.flatMap { c in h.madeFor.map { Double(c) / Double($0) } }, h.madeFor.map { "Made for about \($0.formatted())" } ?? "Full charges so far", .teal)
+        part("Charge cycles", "arrow.triangle.2.circlepath", h.cycles.map { $0.formatted() } ?? "–", h.cycles.flatMap { c in h.madeFor.map { Double(c) / Double($0) } }, h.madeFor.map { "Made for about \($0.formatted())" } ?? "Full charges so far", (h.cycles ?? 0) > (h.madeFor ?? .max) ? .orange : .teal)
     }
     private func charge(_ h: Battery.Health) -> some View {
         let time = h.minutes.map { $0 < 60 ? "\($0) min" : "\($0 / 60) h \($0 % 60) min" }

@@ -21,6 +21,8 @@ struct FileIcon: View {
             .clipShape(.rect(cornerRadius: 4))
             .accessibilityHidden(true)
             .task(id: url) {
+                // A page of plain text this small is a white square, so it keeps its icon.
+                if UTType(filenameExtension: url.pathExtension)?.conforms(to: .plainText) == true { image = nil; return }
                 let request = QLThumbnailGenerator.Request(fileAt: url, size: .init(width: size, height: size), scale: 2, representationTypes: .thumbnail)
                 image = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request).nsImage
             }

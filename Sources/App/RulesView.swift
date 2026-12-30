@@ -73,7 +73,7 @@ struct NamingSwitch: View {
         Toggle(isOn: Binding { rules.naming.map { !$0.isPaused } ?? false } set: { rules.nameDownloads($0) }) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Name downloads by what’s in them")
-                Text(rules.namingProblem.map { "This uses Apple’s model on this Mac. \($0)" } ?? "IMG_2041 and document(3) get names that say what they are. The files are read on this Mac.").font(Theme.Text.small).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(rules.namingProblem.map { "This uses Apple’s model on this Mac. \($0)" } ?? "IMG_2041 and document(3) get names that say what they are.").font(Theme.Text.small).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }.frame(maxWidth: .infinity, alignment: .leading)
         }.toggleStyle(.switch).disabled(rules.namingProblem != nil && rules.naming == nil)
     }
@@ -176,7 +176,7 @@ private struct RuleCard: View {
             Toggle("Put the original in the Trash", isOn: Binding { replaces } set: { on in rules.change { $0.action = .tool(id: id, settings: settings, replaces: on) } }).font(Theme.Text.body)
         case .name:
             Text(rule.does).font(Theme.Text.body).fixedSize(horizontal: false, vertical: true)
-            Text("Files are read on this Mac, and what’s in them is never sent. A name that already fits stays.").font(Theme.Text.small).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text("A name that already fits stays.").font(Theme.Text.small).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         case .sort:
             HStack(spacing: 6) { if let provider = ai.provider { ProviderMark(name: provider.name) }; Text(rule.does).font(Theme.Text.body) }
             Text(ai.provider.map { "\($0.name) gets each new file’s name, folder, size, date and kind, and some of your folder and file names. Never what’s in them. If it isn’t sure, it asks you." }

@@ -23,7 +23,7 @@ public enum SlowAI {
             "on purpose": it waits, serves, syncs, runs on a schedule, or keeps something going, such as a webhook listener, a database or a tunnel.
             "not sure": whenever you can't tell. That is a good answer. Quitting something that was needed is far worse than leaving it.
             reason is one short plain sentence for someone who isn't a programmer: what the program is, and why it is or isn't safe to quit. Don't promise how much memory comes back.
-            finding is one short plain sentence, 90 characters at most, on where the leftovers came from, such as "Most of this is left from two projects you closed this morning." Leave it empty if there are none. Don't say what to quit.
+            finding is one short plain sentence, 60 characters at most, on where the leftovers came from, such as "Mostly left from two projects you closed today." Leave it empty if there are none. Don't say what to quit.
             Give every id exactly once, and no others.
             """, data: String(decoding: try encoder.encode(["programs": items]), as: UTF8.self), schema: """
             {"type":"object","additionalProperties":false,"required":["finding","programs"],"properties":{"finding":{"type":"string"},"programs":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["id","group","reason"],"properties":{"id":{"type":"integer"},"group":{"type":"string","enum":["leftover","idle","on purpose","not sure"]},"reason":{"type":"string"}}}}}}

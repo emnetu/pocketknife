@@ -71,6 +71,11 @@ import SwiftUI
                 if let id = organize.map?.items.first(where: { $0.name == "website" })?.id { organize.pick(id); organize.ask("What’s in here?", about: id, with: AIModel.shared.provider) }; await settle(1.2); shoot(window, "organize-picked-\(look)", folder)
                 window.setContentSize(.init(width: 860, height: 560)); await settle(1.5); shoot(window, "organize-small-\(look)", folder); window.setContentSize(.init(width: 1060, height: 720))
                 organize.isConfirming = true; await settle(1.5); if let sheet = window.attachedSheet { shoot(sheet, "organize-confirm-\(look)", folder) }
+                // Again as the window in front, since a sheet off screen is drawn as if nobody were using it.
+                if let settled = organize.settled {
+                    let host = NSHostingView(rootView: ConfirmMoves(organize: organize, settled: settled).environment(\.controlActiveState, .key)), front = Aside(contentRect: .init(origin: .init(x: -4000, y: 100), size: host.fittingSize), styleMask: [.titled], backing: .buffered, defer: false)
+                    front.isReleasedWhenClosed = false; front.appearance = NSApp.appearance; front.contentView = host; front.setFrameOrigin(.init(x: -4000, y: 100)); front.orderFrontRegardless(); await settle(0.8); shoot(front, "organize-confirm-front-\(look)", folder); front.close()
+                }
                 organize.apply(); await settle(3); shoot(window, "organize-done-\(look)", folder)
                 if let m = organize.map, m.root.path != home.resolvingSymlinksInPath().path { print("wrong folder") }
                 AIModel.shared.stand = nil; PretendHome.putBack(); model.openTool = nil

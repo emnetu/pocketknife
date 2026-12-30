@@ -137,7 +137,7 @@ import SwiftUI
     /// Made-up programs, for pictures.
     func stage(_ list: [Running], _ diagnosis: Diagnosis, _ load: MacLoad, opening: String, step: Step = .idle, by: String? = nil) {
         isStaged = true; timer?.invalidate(); self.list = list; self.diagnosis = diagnosis; self.load = load; self.opening = opening; self.step = step; isReady = true; problem = nil; kept = []; added = []
-        answer = by.map { SlowAI.Answer(by: $0, finding: "Three are from projects you’ve closed, and one belonged to an agent that has quit.") }; foundAbout = Set(chosen.map(\.id))
+        answer = by.map { SlowAI.Answer(by: $0, finding: "Left from two closed projects and a finished agent run.") }; foundAbout = Set(chosen.map(\.id))
     }
     func unstage() { isStaged = false; showsList = false; list = []; diagnosis = .init(); step = .idle; answer = nil; looks = 0; isReady = false; watch = LoadWatch(); kept = []; added = []; load = ProcessReader.load() }
     #endif
