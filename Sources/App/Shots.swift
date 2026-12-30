@@ -61,6 +61,7 @@ import SwiftUI
             if only.hasPrefix("steps"), let root = Finders.fixture {
                 if look == "light" { try? await SelfCheck.arrivals(root) }
                 Recents.shared.refresh(); model.go(.home); await settle(5); shoot(window, "steps-home-\(look)", folder)
+                if let slack = Recents.shared.steps.first(where: { $0.kind == .shrink }) { model.take(slack); model.openTool = Tools.find(slack.tool); await settle(2); shoot(window, "steps-slack-\(look)", folder); model.openTool = nil; model.attached = [] }
             }
             if "home-drag".hasPrefix(only) || only == "home-drag" {
                 let over = NSHostingView(rootView: NavigationSplitView { Sidebar(queue: model.queue).navigationSplitViewColumnWidth(214) } detail: { HomeView(queue: model.queue).navigationTitle("Home").overlay { Unfolded(held: Array(files.prefix(1))) } }.environmentObject(model).environment(\.controlActiveState, .key))

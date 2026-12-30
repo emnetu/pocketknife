@@ -408,6 +408,16 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
             check(model.openTool?.id == step.tool && model.attached == step.files && model.presets == set && model.startsAtOnce == step.startsAtOnce && model.queue.jobs.isEmpty, "Next steps: \(step.title) opens \(step.tool) with \(step.name)")
             model.openTool = nil; model.attached = []; model.presets = [:]; model.startsAtOnce = false
         }
+        // The size on the card is the size the tool opens with, and it waits for Run.
+        if let slack = recents.steps.first(where: { $0.kind == .shrink }), Tools.find(slack.tool)?.settings.contains(where: { $0.id == "target" }) == true {
+            window.contentView = CheckHost(rootView: AnyView(WindowView().environmentObject(model))); try? await Task.sleep(for: .milliseconds(400)); model.take(slack)
+            // Home's card says 1 GB too, so it has to be gone first.
+            var left = true; for _ in 0..<60 where left { try? await Task.sleep(for: .milliseconds(50)); left = words(window).contains { $0.contains("Slack") } }
+            let set = await sees(window, "1 GB"); if !set { print("    ", words(window).prefix(60)) }
+            check(!left && set && model.queue.jobs.isEmpty, "Next steps: Shrink for Slack opens at 1 GB and waits"); photo(window, "steps-slack", pictures)
+            model.openTool = nil; model.attached = []; model.presets = [:]
+            window.contentView = CheckHost(rootView: AnyView(HomeView(queue: model.queue).environmentObject(model))); _ = await sees(window, "Next steps")
+        }
         // Waved away, it goes, stays away when the files are looked at again, and nothing takes its place at once.
         if let first = shown.first {
             let before = recents.steps.count
