@@ -77,6 +77,10 @@ import SwiftUI
             if only.hasPrefix("rules"), let (home, _) = try? await PretendRules.use(folder.deletingLastPathComponent().appendingPathComponent("rules-\(look)")) {
                 let rules = RulesModel.shared, notice = RuleNotice.shared, downloads = home.appendingPathComponent("Downloads"); AIModel.shared.stand = PretendRules.provider(); notice.lasts = 60; notice.anchor = { NSScreen.main.map { (NSRect(x: -3000, y: 900, width: 20, height: 20), $0) } }; rules.tell = { notice.show($0) }
                 model.openTool = Tools.find("rules"); await settle(1); shoot(window, "rules-start-\(look)", folder)
+                if rules.namingProblem == nil {
+                    for (name, text) in [("document(3).txt", "INVOICE no. 4471\nAkerlund Boat Repairs\nNew mast, 12,000 kronor. Due 14 March 2027."), ("notes (2).txt", "Sailing club meeting. The race moves to Sunday, and Lena brings the buoys.")] { try? Data(text.utf8).write(to: downloads.appendingPathComponent(name)) }
+                    rules.sentence = "name my downloads by what’s in them"; AIModel.shared.stand = nil; AIModel.shared.alone = true; rules.write(); await settle(16); shoot(window, "rules-card-name-\(look)", folder); AIModel.shared.alone = false; AIModel.shared.stand = PretendRules.provider(); rules.draft = nil
+                }
                 rules.sentence = "Keep my Downloads tidy"; rules.write(); await settle(2); shoot(window, "rules-card-\(look)", folder)
                 window.setContentSize(.init(width: 860, height: 560)); await settle(0.8); shoot(window, "rules-small-\(look)", folder); window.setContentSize(.init(width: 1060, height: 720))
                 rules.turnOn(); await settle(1); _ = try? PretendRules.drop("lease 2026.pdf", in: downloads); await settle(4.5); if let pane = notice.pane { shoot(pane, "rules-notice-\(look)", folder) }
