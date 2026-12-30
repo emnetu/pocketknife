@@ -30,9 +30,10 @@ chmod +x "$STAGE/Contents/MacOS/$NAME" "$EXT/Contents/MacOS/$NAME Finder"
 cp -R Resources/. "$STAGE/Contents/Resources/"
 if [ -x Vendor/ffmpeg/bin/ffprobe ]; then cp Vendor/ffmpeg/bin/* "$STAGE/Contents/Helpers/"; fi
 if [ -x Vendor/blood/pkscan ]; then cp Vendor/blood/pkscan "$STAGE/Contents/Helpers/"; fi
+if [ -x Vendor/upscaler/pkupscale ]; then mkdir "$STAGE/Contents/Resources/Upscaler"; cp Vendor/upscaler/{pkupscale,mlx.metallib,fast.safetensors} "$STAGE/Contents/Resources/Upscaler/"; fi
 LIC="$STAGE/Contents/Resources/Licenses"; mkdir -p "$LIC"
 cp LICENSE "$LIC/$NAME-MIT.txt"
-for d in Vendor/ffmpeg/licenses Vendor/blood/licenses; do if [ -d "$d" ]; then cp "$d"/* "$LIC/"; fi; done
+for d in Vendor/ffmpeg/licenses Vendor/blood/licenses Vendor/upscaler/licenses; do if [ -d "$d" ]; then cp "$d"/* "$LIC/"; fi; done
 if [ -f THIRD_PARTY.md ]; then cp THIRD_PARTY.md "$LIC/"; fi
 
 fill() { sed -e "s/@NAME@/$NAME/g" -e "s/@ID@/$ID/g" -e "s/@SCHEME@/$SCHEME/g" -e "s/@VERSION@/$VERSION/g" -e "s/@BUILD@/$BUILD/g" "$1"; }
@@ -47,6 +48,7 @@ sign() { # path identifier [entitlements]
   codesign "${args[@]}" "$1"
 }
 for h in "$STAGE/Contents/Helpers/"*; do if [ -f "$h" ]; then sign "$h" "$ID.helper.$(basename "$h")"; fi; done
+if [ -f "$STAGE/Contents/Resources/Upscaler/pkupscale" ]; then sign "$STAGE/Contents/Resources/Upscaler/pkupscale" "$ID.helper.pkupscale"; fi
 sign "$EXT" "$ID.finder" Config/Finder.entitlements
 sign "$STAGE" "$ID" Config/App.entitlements
 codesign --verify --deep --strict "$STAGE"

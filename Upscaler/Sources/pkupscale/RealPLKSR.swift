@@ -38,13 +38,15 @@ struct RealPLKSR: Upscaler {
     }
 
     func upscale(_ picture: MLXArray, width: Int, height: Int, progress: (Double) -> Void) -> MLXArray {
+        let small = picture
         var picture = picture
         // More than four times takes a second pass, unless only a little is left for plain resizing.
         let factor = Double(max(width, height)) / Double(max(picture.dim(1), picture.dim(2))), twice = factor > Double(Self.scale) * 1.5
         if twice {
             picture = pass(picture, width: picture.dim(2) * Self.scale, height: picture.dim(1) * Self.scale) { progress($0 / 8) }
         }
-        return pass(picture, width: width, height: height) { progress(twice ? 0.125 + $0 * 0.875 : $0) }
+        let made = pass(picture, width: width, height: height) { progress(twice ? 0.125 + $0 * 0.875 : $0) }
+        return Pixels.steadyColour(made, to: small.asType(made.dtype))
     }
 
     /// Enlarges tile by tile, bringing each one straight to its final size so the whole 4x picture never sits in memory.

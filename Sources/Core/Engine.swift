@@ -71,6 +71,7 @@ public enum Engines {
         case "burn-subtitles": BurnSubtitles()
         case "clean-audio": CleanAudio()
         case "resize-images": ResizeImages()
+        case "upscale-image": UpscaleImages()
         case "rotate-images": RotateImages()
         case "remove-metadata": RemoveMetadata()
         case "blur-faces": BlurFaces()

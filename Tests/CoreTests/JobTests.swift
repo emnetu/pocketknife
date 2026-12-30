@@ -49,7 +49,7 @@ func size(_ url: URL) throws -> [Int] {
 
 @MainActor func finish(_ id: String, _ inputs: [URL], _ settings: SettingValues = [:], to destination: Destination = .besideOriginal) async throws -> Job {
     let queue = JobQueue()
-    let job = try queue.add(try #require(Tools.find(id)), inputs: inputs, settings: settings, destination: destination)
+    let job = try queue.add(try #require(Tools.all.first { $0.id == id }), inputs: inputs, settings: settings, destination: destination)
     await job.task?.value
     return job
 }

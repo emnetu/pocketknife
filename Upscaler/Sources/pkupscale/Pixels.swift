@@ -69,10 +69,21 @@ enum Pixels {
         return canvas / maximum(weight, 1e-6)
     }
 
+    /// Corrects a slight drift in colour, measured at the small picture's own size.
+    static func steadyColour(_ x: MLXArray, to small: MLXArray) -> MLXArray {
+        let shrunk = resize(resize(x, axis: 1, full: small.dim(1), from: x.dim(1), a: -0.5), axis: 2, full: small.dim(2), from: x.dim(2), a: -0.5)
+        var delta = blur((small - shrunk).asType(.float32), [1, 2, 4]).asType(x.dtype)
+        delta = resize(resize(delta, axis: 1, full: x.dim(1), from: small.dim(1), a: -0.5), axis: 2, full: x.dim(2), from: small.dim(2), a: -0.5)
+        return clip(x + delta, min: 0, max: 1)
+    }
+
     /// Gives `x` the broad colours of `reference` and keeps its own detail: five rounds of a small blur, each twice as wide as the last.
     static func matchColour(_ x: MLXArray, to reference: MLXArray) -> MLXArray {
-        var delta = (reference - x).asType(.float32)
-        for d in [1, 2, 4, 8, 16] {
+        clip(x.asType(.float32) + blur((reference - x).asType(.float32), [1, 2, 4, 8, 16]), min: 0, max: 1)
+    }
+    private static func blur(_ x: MLXArray, _ steps: [Int]) -> MLXArray {
+        var delta = x
+        for d in steps {
             for axis in [1, 2] {
                 let n = delta.dim(axis), i = (0..<n).map(Int32.init)
                 let before = take(delta, MLXArray(i.map { max($0 - Int32(d), 0) }), axis: axis), after = take(delta, MLXArray(i.map { min($0 + Int32(d), Int32(n - 1)) }), axis: axis)
@@ -80,6 +91,6 @@ enum Pixels {
             }
             eval(delta)
         }
-        return clip(x.asType(.float32) + delta, min: 0, max: 1)
+        return delta
     }
 }
