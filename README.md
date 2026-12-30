@@ -10,6 +10,7 @@ Built with Swift and Blood. Open source, no account, no analytics, no paid tier.
 
 - **Right-click in Finder.** Select files, pick a tool, and the result lands next to the original. Originals are never changed.
 - **Menu bar.** Drop files, find any tool by name, or say what you want in plain words.
+- **The next step, ready.** A scan arrives and one tap makes it searchable. iPhone photos become JPEGs, and a huge screen recording shrinks to a size you can send. Worked out on your Mac, without AI.
 - **Screen recordings that look finished.** Smooth zooms on your clicks, a camera bubble and a clean background.
 - **Free up space.** Say how much you need. Pocketknife proposes files, you review the list, and only what you confirm goes to the Trash.
 - **AI that sets things up for you to approve.** It finds files, picks the right tool and proposes a cleanup. It never deletes, moves or renames anything itself.
