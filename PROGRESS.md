@@ -144,7 +144,7 @@ Estimate at the start (29 December 2026): about two to three hours of working ti
 
 ### How to run the checks
 
-- `Scripts/test.sh`: 311 tests, side by side. Five are skipped unless asked for, because they use a real subscription, sign-in, Spotlight index or a lot of data. Each has been run and passed for Claude and Copilot.
+- `Scripts/test.sh`: 315 tests, side by side. Five are skipped unless asked for, because they use a real subscription, sign-in, Spotlight index or a lot of data. Each has been run and passed for Claude and Copilot.
 - `PK_FIXTURE=$PWD/build/Check build/Pocketknife.app/Contents/MacOS/Pocketknife --self-check`: the AI tools and recorder, start to finish. Add `--tools` for every conversion, or `--screens` for the tools with a screen of their own.
 - The same with `--click-through FOLDER`: the app clicks its own window and panel, and saves a picture of each step.
 
@@ -158,4 +158,7 @@ All of them work on files they make themselves, in a folder that must not exist 
 - Word to PDF uses macOS's own reading of the file. Headers, footers and automatic page numbers don't come through, and table columns can be narrower than in Word.
 - Compress Images can't reduce the colours of a PNG with soft transparent edges, so those lose pixels sooner to reach a small size.
 - A click sent within a fifth of a second of a page appearing, before the pointer has moved, can be lost. SwiftUI's own buttons do the same. It was seen with made-up clicks only, never with a real mouse.
+- The click-through still misses one press now and then: 2 in about 2,200 when run on its own (opening Base64, unticking a file in Clean Up). The cause isn't known. A plain button lost none of 1,320 in the same conditions, so it may be ours. Someone should try a real mouse.
+- Never run two click-throughs at once. Both send files with the same names to the Trash, and macOS then gives the wrong place about one time in ten. Undo notices and leaves the file in the Trash.
+- If macOS ever moves a file to the Trash without saying where (0 of 1,800 tries), the result doesn't mention that file. `Remover.trash` and `Uninstaller.trash` should say so.
 - Not clicked by a test: the Services menu, the keyboard shortcut, drag and drop, and the sign-in buttons.
