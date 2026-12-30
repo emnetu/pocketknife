@@ -29,6 +29,8 @@ public struct UpscaleModel: Identifiable, Sendable, Equatable, Codable {
     public let cost: Cost
     public let licence: String, credit: String, page: String
 
+    /// Whether it came from a link someone pasted.
+    public var isAdded: Bool { id.hasPrefix("hf-") }
     public var isBuiltIn: Bool { files.allSatisfy { $0.address == nil } }
     public var bytes: Int64 { files.reduce(0) { $0 + $1.bytes } }
 }

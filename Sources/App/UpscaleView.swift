@@ -20,6 +20,7 @@ struct UpscaleView: View {
     @StateObject private var watch = Watch()
     @State private var targeted = false
     @State private var picked: URL?
+    @State private var adding = false
     @Environment(\.accessibilityReduceMotion) private var still
     private var run: Run? { watch.run }
     private var active: Bool { run?.isActive == true }
@@ -46,6 +47,7 @@ struct UpscaleView: View {
         .onChange(of: size) { reset() }.onChange(of: chosen) { reset() }.onChange(of: spot) { trial.clear() }
         .task(id: files.count == 1 ? files.first : nil) { before = nil; if files.count == 1 { before = await Picture.load(files[0], side: 4096) } }
         .task(id: done ? run?.outputs.first : nil) { if done, files.count == 1, let made = run?.outputs.first { after = await Picture.load(made, side: 7680) } }
+        .onChange(of: store.added) { if !store.all.contains(chosen) { chosen = UpscaleModel.curated[0] } }
         .onDisappear { trial.clear() }
     }
     private func reset() { guard !active else { return }; watch.run = nil; after = nil; trial.clear() }
@@ -129,9 +131,11 @@ struct UpscaleView: View {
                         Picker("Make it", selection: $size) { ForEach(UpscaleSize.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented).labelsHidden()
                         outcome
                     }.padding(16).frame(maxWidth: .infinity, alignment: .leading).card()
-                    ForEach(UpscaleModel.curated) { item in
+                    ForEach(store.all) { item in
                         ModelCard(item: item, store: store, on: chosen.id == item.id, best: UpscaleModel.recommended(for: .this, pace: Pace.of).id == item.id, seconds: going.isEmpty ? nil : seconds(item)) { chosen = item }
                     }
+                    Button("Add a model…") { adding = true }.buttonStyle(.link).font(.system(size: 12)).padding(.leading, 14).padding(.bottom, 4)
+                        .popover(isPresented: $adding, arrowEdge: .leading) { AddModel(store: store) { chosen = $0; adding = false } }
                 }.disabled(active).padding(.top, 16).padding(.trailing, 16).padding(.leading, 6)
             }.scrollBounceBehavior(.basedOnSize)
             ending.padding(16).card().padding(.trailing, 16).padding(.leading, 6).padding(.bottom, 16)
@@ -215,7 +219,7 @@ private struct ModelCard: View {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
                         Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 15)).foregroundStyle(on ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.tertiary))
-                        Text(item.name).font(.system(size: 14, weight: .semibold))
+                        Text(item.name).font(.system(size: 14, weight: .semibold)).lineLimit(1).truncationMode(.middle)
                         Spacer(minLength: 0)
                         if item.isBuiltIn { Text("Included").font(.system(size: 11)).foregroundStyle(.secondary) }
                     }
@@ -230,10 +234,11 @@ private struct ModelCard: View {
         .padding(14).opacity(fits ? 1 : 0.6).card(over: over && fits).onHover { over = $0 }
         .overlay { RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(on ? Color.accentColor : .clear, lineWidth: 2) }
         .confirmationDialog("Remove \(item.name)?", isPresented: $asking) {
-            Button("Move to Trash", role: .destructive) { Task { do { try await store.delete(item) } catch { AppModel.shared.notice = error.localizedDescription } } }
+            Button("Move to Trash", role: .destructive) { remove() }
         } message: { Text("Its \(size) goes to the Trash. You can download it again later.") }
     }
 
+    private func remove() { Task { do { try await store.delete(item) } catch { AppModel.shared.notice = error.localizedDescription } } }
     private var size: String { ByteCountFormatter.string(fromByteCount: item.bytes, countStyle: .file) }
     private var facts: String { ["\(size)", "\(item.memory) GB memory", seconds.map(UpscaleView.about)].compactMap { $0 }.joined(separator: "  ·  ") }
     /// Said before the download, not after.
@@ -247,15 +252,63 @@ private struct ModelCard: View {
         case .absent, .failed:
             if case .failed(let why) = state { Text(why).font(.system(size: 11.5)).foregroundStyle(Theme.alert).fixedSize(horizontal: false, vertical: true) }
             if let slow { Text(slow).font(.system(size: 11.5)).foregroundStyle(Theme.alert).fixedSize(horizontal: false, vertical: true) }
-            Button("Download \(size)") { choose(); store.download(item) }.controlSize(.small)
+            HStack { Button("Download \(size)") { choose(); store.download(item) }.controlSize(.small); Spacer(); if item.isAdded { Button("Remove") { remove() }.buttonStyle(.link).font(.system(size: 11.5)) } }
         case .downloading(let part):
             ProgressView(value: part).progressViewStyle(Bar(color: .accentColor)).accessibilityLabel("Downloading \(item.name)")
             HStack { Text("\(ByteCountFormatter.string(fromByteCount: Int64(part * Double(item.bytes)), countStyle: .file)) of \(size)").font(.system(size: 11.5)).foregroundStyle(.secondary).monospacedDigit(); Spacer(); Button("Cancel") { store.cancel(item) }.controlSize(.small) }
         case .paused(let part):
             ProgressView(value: part).progressViewStyle(Bar(color: Color(nsColor: .systemGray)))
-            HStack(spacing: 8) { Text("Stopped at \(Int(part * 100))%").font(.system(size: 11.5)).foregroundStyle(.secondary).monospacedDigit(); Spacer(); Button("Delete") { Task { try? await store.delete(item) } }.controlSize(.small); Button("Resume") { store.download(item) }.controlSize(.small) }
+            HStack(spacing: 8) { Text("Stopped at \(Int(part * 100))%").font(.system(size: 11.5)).foregroundStyle(.secondary).monospacedDigit(); Spacer(); Button("Delete") { remove() }.controlSize(.small); Button("Resume") { store.download(item) }.controlSize(.small) }
         case .checking: HStack(spacing: 6) { ProgressView().controlSize(.mini); Text("Checking the file").font(.system(size: 11.5)).foregroundStyle(.secondary) }
         case .ready: HStack { Label("On this Mac", systemImage: "checkmark").font(.system(size: 11.5)).foregroundStyle(.secondary); Spacer(); Button("Remove…") { asking = true }.buttonStyle(.link).font(.system(size: 11.5)) }
+        }
+    }
+}
+
+/// Pasting a link, seeing what it is, and only then putting it on the list.
+struct AddModel: View {
+    @ObservedObject var store: ModelStore
+    @State var address = ""
+    @State var found: UpscaleModel?
+    @State private var problem: String?
+    @State private var looking = false
+    @FocusState private var typing: Bool
+    let done: (UpscaleModel) -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Add a model").font(.system(size: 15, weight: .semibold))
+                Text("RealPLKSR, SeedVR2 3B and Kandinsky ImageSR 2.0 Flash work here. It has to have safetensors files.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                TextField("Hugging Face link", text: $address, prompt: Text(verbatim: "https://huggingface.co/…")).textFieldStyle(.roundedBorder).labelsHidden().focused($typing).onSubmit(look)
+                Button("Check") { look() }.disabled(address.trimmingCharacters(in: .whitespaces).isEmpty || looking)
+            }
+            if looking { HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Reading what it is").foregroundStyle(.secondary) }.font(.system(size: 12)) }
+            if let problem { Label { Text(problem).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "exclamationmark.triangle") }.font(.system(size: 12)).foregroundStyle(Theme.alert) }
+            if let found {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(found.name).font(.system(size: 13, weight: .semibold)).lineLimit(2)
+                    Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
+                        line("Kind", found.engine)
+                        line("Download", ByteCountFormatter.string(fromByteCount: found.bytes, countStyle: .file))
+                        line("Memory", "\(found.memory) GB" + (found.fits(.this) ? "" : ", and this Mac has \(Mac.this.memory)"))
+                        line("4K picture", UpscaleView.about(found.seconds(width: 3840, height: 2160)))
+                        line("License", found.licence)
+                    }.font(.system(size: 12))
+                    Text("Made by \(found.credit). We haven’t tried this one, so results may vary.").font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                HStack { Spacer(); Button("Add and Download") { do { try store.add(found); store.download(found); done(found) } catch { problem = error.localizedDescription } }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!found.fits(.this)) }
+            }
+        }.padding(18).frame(width: 340).onAppear { typing = true }.onChange(of: address) { found = nil; problem = nil }
+    }
+    private func line(_ name: String, _ value: String) -> some View { GridRow { Text(name).foregroundStyle(.secondary); Text(value).monospacedDigit() } }
+    private func look() {
+        guard !looking else { return }
+        looking = true; problem = nil; found = nil; let asked = address
+        Task {
+            defer { looking = false }
+            do { let model = try await AddedModels.look(asked); if asked == address { found = model } } catch { if asked == address { problem = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription } }
         }
     }
 }

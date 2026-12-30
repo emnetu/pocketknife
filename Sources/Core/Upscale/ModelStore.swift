@@ -9,18 +9,30 @@ public final class ModelStore: ObservableObject {
         case absent, downloading(Double), paused(Double), checking, ready, failed(String)
     }
     public static let shared = ModelStore()
-    private nonisolated static var usual: URL { CLI.support.appendingPathComponent("Models", isDirectory: true) }
+    /// Where downloaded models live. Checks point it somewhere else.
+    nonisolated(unsafe) public static var place: URL?
+    nonisolated static var usual: URL { place ?? CLI.support.appendingPathComponent("Models", isDirectory: true) }
 
     @Published public private(set) var states: [String: State] = [:]
+    /// Models from links people pasted.
+    @Published public private(set) var added: [UpscaleModel] = []
+    public var all: [UpscaleModel] { UpscaleModel.curated + added }
     private var tasks: [String: Task<Void, Never>] = [:]
     private let folder: URL, configuration: URLSessionConfiguration
 
     public init(folder: URL? = nil, configuration: URLSessionConfiguration = .ephemeral) {
         self.folder = folder ?? Self.usual; self.configuration = configuration
-        for model in UpscaleModel.curated { states[model.id] = found(model) }
+        added = AddedModels.saved(in: self.folder)
+        for model in all { states[model.id] = found(model) }
     }
 
     public func state(_ model: UpscaleModel) -> State { states[model.id] ?? found(model) }
+
+    /// Puts a model someone found on the list. Downloading it is a separate step.
+    public func add(_ model: UpscaleModel) throws {
+        guard model.isAdded, !added.contains(where: { $0.id == model.id }) else { return }
+        try AddedModels.save(added + [model], in: folder); added.append(model); states[model.id] = found(model)
+    }
 
     /// Where a model's files are, for the helper. Throws if it isn't here yet.
     public nonisolated static func files(_ model: UpscaleModel, in folder: URL? = nil) throws -> [String: [String]] {
@@ -67,6 +79,8 @@ public final class ModelStore: ObservableObject {
                     done += file.bytes
                     self?.states[model.id] = .downloading(Double(done) / Double(model.bytes))
                 }
+                // What was promised before the download has to be what arrived.
+                if model.isAdded { try AddedModels.check(model, in: home) }
                 end = .ready
             } catch {
                 let stopped = error is CancellationError || (error as? URLError)?.code == .cancelled
@@ -91,6 +105,7 @@ public final class ModelStore: ObservableObject {
         for file in files where file.pathExtension == "part" { try FileManager.default.removeItem(at: file) }
         if files.contains(where: { $0.pathExtension != "part" }) { try FileManager.default.trashItem(at: home, resultingItemURL: nil) }
         states[model.id] = .absent
+        if model.isAdded { added.removeAll { $0.id == model.id }; try AddedModels.save(added, in: folder) }
     }
 
     /// Waits for a download to end. Used by tests.

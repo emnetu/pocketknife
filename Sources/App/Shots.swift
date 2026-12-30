@@ -113,6 +113,23 @@ import SwiftUI
                 AlsoUsing.shared.items = [.init(name: "Xcode", note: "Build files and simulators. Clear them in Xcode’s settings.", size: 21_400_000_000, button: "Open Xcode", app: URL(fileURLWithPath: "/Applications/Xcode.app"), open: finder), .init(name: "App caches", note: "Apps make these again by themselves, and macOS clears them when it needs room.", size: 3_200_000_000, button: "Show in Finder", app: nil, open: finder), .init(name: "Trash", note: "Still takes up room until you empty it.", size: nil, button: "Open Trash", app: nil, open: finder)]
                 await take("also", { model.openTool = Tools.find("free-up-space") }, wait: 1.5); model.openTool = nil; free.state = .idle; AlsoUsing.shared.items = []
             }
+            if only.hasPrefix("upscale"), let tool = Tools.find("upscale-image") {
+                ModelStore.place = folder.deletingLastPathComponent().appendingPathComponent("models")
+                ClickThrough.ready(); model.openTool = nil; await settle(0.3); model.openTool = tool; await settle(1.5); shoot(window, "upscale-empty-\(look)", folder); model.openTool = nil; await settle(0.3)
+                for picture in ["Cheetah", "Large"] where !named(picture).isEmpty {
+                    model.attached = named(picture); model.openTool = tool; await settle(2); shoot(window, "upscale-\(picture)-\(look)", folder)
+                    if picture == "Cheetah" {
+                        _ = await ClickThrough.click(window, "Preview a Part"); await settle(3); shoot(window, "upscale-preview-\(look)", folder)
+                        _ = await ClickThrough.click(window, "Upscale"); await settle(2.5); shoot(window, "upscale-during-\(look)", folder); await settle(8); shoot(window, "upscale-after-\(look)", folder)
+                    }
+                    model.openTool = nil; await settle(0.3)
+                }
+                for (name, view) in [("add", AddModel(store: .shared) { _ in }), ("add-found", AddModel(store: .shared, address: "https://huggingface.co/Phips/4xNature_realplksr_dysample", found: try? await AddedModels.look("https://huggingface.co/Phips/4xNature_realplksr_dysample")) { _ in })] {
+                    let small = NSHostingView(rootView: view.environment(\.controlActiveState, .key)); small.frame.size = small.fittingSize; let box = Aside(contentRect: small.frame, styleMask: [.titled], backing: .buffered, defer: false)
+                    box.isReleasedWhenClosed = false; box.contentView = small; box.setFrameOrigin(.init(x: -4000, y: 100)); box.orderFrontRegardless(); await settle(0.6); shoot(box, "upscale-\(name)-\(look)", folder); box.orderOut(nil)
+                }
+                model.attached = named("Cheetah") + named("Koch") + named("Large"); model.openTool = tool; await settle(2); shoot(window, "upscale-many-\(look)", folder); model.openTool = nil
+            }
             await take("free-up") { model.openTool = Tools.find("free-up-space") }
             await take("sweep") { model.openTool = Tools.find("screenshot-sweep") }
             await take("storage") { model.openTool = Tools.find("storage-explorer") }

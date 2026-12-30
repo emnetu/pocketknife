@@ -90,7 +90,7 @@ public enum Tools {
         tool("convert-images", "Convert Images", "JPEG, PNG, HEIC, WebP or PDF", .images, [.image], .apple, [.menuBar, .window],
              [format([.jpeg, .png, .heic, .webp, .pdf, .tiff]), Setting("quality", "Quality", .range(0.4...1, step: 0.05, unit: "%"), initial: .number(0.85))], verb: "Convert", .ready),
         tool("upscale-image", "Upscale Image", "Larger and sharper, up to 4K and beyond", .images, [.image], .apple, everywhere,
-             [choice("size", "Make it", ["2x": "2x", "4k": "4K", "max": "Max"], first: "4k"), Setting("model", "Model", .words(hint: "fast"), initial: .text("fast"))], verb: "Upscale", .building),
+             [choice("size", "Make it", ["2x": "2x", "4k": "4K", "max": "Max"], first: "4k"), Setting("model", "Model", .words(hint: "fast"), initial: .text("fast"))], verb: "Upscale", .ready),
         tool("compress-images", "Compress Images", "Lighter photos, same size", .images, [.image], .apple, everywhere,
              [Setting("quality", "Quality", .range(0.3...0.95, step: 0.05, unit: "%"), initial: .number(0.7))], verb: "Compress", .ready),
         tool("remove-background", "Remove Background", "Lift the subject out", .images, [.image], .apple, everywhere,

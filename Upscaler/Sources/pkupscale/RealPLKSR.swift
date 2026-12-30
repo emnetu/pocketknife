@@ -1,5 +1,6 @@
 import Foundation
 import MLX
+import MLXFast
 
 /// RealPLKSR: a small network that always enlarges four times. Written from the architecture in spandrel and neosr.
 /// Kim et al., "Partial Large Kernel CNNs for Efficient Super-Resolution", 2024.
@@ -11,7 +12,7 @@ struct RealPLKSR: Upscaler {
     init(_ files: [URL]) throws {
         var w = try Weights(files, as: .float16)
         // The published file keeps PyTorch's order: out, in, height, width.
-        for (name, a) in w.all where a.ndim == 4 && name.hasSuffix("weight") { w.set(name, a.transposed(0, 2, 3, 1)) }
+        for (name, a) in w.all where a.ndim == 4 && name.hasSuffix(".weight") { w.set(name, a.transposed(0, 2, 3, 1)) }
         blocks = w.all.keys.filter { $0.hasSuffix(".lk.conv.weight") }.count
         guard blocks > 0, w.has("feats.0.weight"), w.has("feats.\(blocks + 2).weight"), w["feats.\(blocks + 2).weight"].dim(0) == 3 * Self.scale * Self.scale else { throw Trouble("This isn’t a 4x RealPLKSR model this app can run.") }
         eval(Array(w.all.values)); self.w = w
@@ -33,9 +34,32 @@ struct RealPLKSR: Upscaler {
             x = w.groupNorm("\(n).norm", x, groups: 4, eps: 1e-5) + skip
         }
         x = w.conv("feats.\(blocks + 2)", x) + repeated(input, count: Self.scale * Self.scale, axis: -1)
+        if w.has("to_img.offset.weight") { return sampled(x) }
         let (b, h, wide, _) = x.shape4, s = Self.scale
         return x.reshaped(b, h, wide, 3, s, s).transposed(0, 1, 4, 2, 5, 3).reshaped(b, h * s, wide * s, 3)
     }
+
+    /// The other way some of these models end: each new pixel is read from a spot the model chooses, instead of a fixed one.
+    /// Liu et al., "Learning to Upsample by Learning to Sample", 2023. Four groups of channels, each with its own spot.
+    private func sampled(_ x: MLXArray) -> MLXArray {
+        let (h, wide, c) = (x.dim(1), x.dim(2), x.dim(3)), s = Self.scale
+        let spots = w.conv("to_img.offset", x) * sigmoid(w.conv("to_img.scope", x)) * 0.5 + w["to_img.init_pos"].reshaped(1, 1, 1, -1)
+        let made = Self.sample([x[0], spots[0].asType(.float32)], template: [("T", x.dtype), ("G", 4), ("S", s)], grid: (wide * s, h * s, 4), threadGroup: (32, 8, 1), outputShapes: [[h * s, wide * s, c]], outputDTypes: [x.dtype])[0]
+        return w.conv("to_img.end_conv", made.expandedDimensions(axis: 0))
+    }
+    private static let sample = MLXFast.metalKernel(name: "pk_dysample", inputNames: ["x", "spots"], outputNames: ["out"], source: """
+        int col = thread_position_in_grid.x, row = thread_position_in_grid.y, g = thread_position_in_grid.z;
+        int high = x_shape[0], wide = x_shape[1], all = x_shape[2], each = all / G;
+        int i = row / S, j = col / S, k = g * S * S + (row % S) * S + col % S;
+        const device float* spot = spots + (size_t(i) * wide + j) * (2 * G * S * S);
+        float px = clamp(j + spot[k], 0.0f, float(wide - 1)), py = clamp(i + spot[G * S * S + k], 0.0f, float(high - 1));
+        int x0 = int(px), y0 = int(py), x1 = min(x0 + 1, wide - 1), y1 = min(y0 + 1, high - 1);
+        float fx = px - x0, fy = py - y0;
+        const device T* a = x + (size_t(y0) * wide + x0) * all + g * each; const device T* b = x + (size_t(y0) * wide + x1) * all + g * each;
+        const device T* c = x + (size_t(y1) * wide + x0) * all + g * each; const device T* d = x + (size_t(y1) * wide + x1) * all + g * each;
+        device T* to = out + (size_t(row) * wide * S + col) * all + g * each;
+        for (int n = 0; n < each; n++) to[n] = T(mix(mix(float(a[n]), float(b[n]), fx), mix(float(c[n]), float(d[n]), fx), fy));
+    """)
 
     func upscale(_ picture: MLXArray, width: Int, height: Int, progress: (Double) -> Void) -> MLXArray {
         let small = picture

@@ -24,7 +24,7 @@ private final class FakeSite: URLProtocol, @unchecked Sendable {
             client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
             client?.urlProtocolDidFinishLoading(self); return
         }
-        let from = Self.ignoresRange ? 0 : range.flatMap { Int($0.dropFirst(6).dropLast()) } ?? 0
+        let from = Self.ignoresRange ? 0 : range.flatMap { Int($0.dropFirst(6).prefix { $0 != "-" }) } ?? 0
         let headers = from > 0 ? ["Content-Range": "bytes \(from)-\(data.count - 1)/\(data.count)"] : [:]
         client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: from > 0 ? 206 : 200, httpVersion: nil, headerFields: headers)!, cacheStoragePolicy: .notAllowed)
         send(data, from)
@@ -115,6 +115,71 @@ private final class FakeSite: URLProtocol, @unchecked Sendable {
         #expect(FakeSite.asked.count == 3 && FakeSite.asked[1].hasPrefix("bytes="), "\(FakeSite.asked)")
         for (name, data) in files { #expect(try Data(contentsOf: f.folder.appendingPathComponent("test/\(name)")) == data) }
         try await again.delete(model); #expect(again.state(model) == .absent); #expect(f.names.isEmpty)
+    }
+
+    /// A safetensors file with this list and nothing but zeros in it.
+    private func tensors(_ shapes: [String: [Int]]) -> Data {
+        var at = 0, list: [String: Any] = [:]
+        for (name, shape) in shapes.sorted(by: { $0.key < $1.key }) { let size = shape.reduce(2, *); list[name] = ["dtype": "F16", "shape": shape, "data_offsets": [at, at + size]]; at += size }
+        let header = try! JSONSerialization.data(withJSONObject: list)
+        return withUnsafeBytes(of: UInt64(header.count).littleEndian) { Data($0) } + header + Data(count: at)
+    }
+    private func plksr(out: Int = 48) -> [String: [Int]] {
+        ["feats.0.weight": [8, 3, 3, 3], "feats.0.bias": [8], "feats.3.weight": [out, 8, 3, 3], "feats.3.bias": [out], "feats.1.channel_mixer.0.weight": [16, 8, 3, 3], "feats.1.channel_mixer.0.bias": [16], "feats.1.channel_mixer.2.weight": [8, 16, 3, 3], "feats.1.channel_mixer.2.bias": [8],
+         "feats.1.lk.conv.weight": [2, 2, 17, 17], "feats.1.lk.conv.bias": [2], "feats.1.refine.weight": [8, 8, 1, 1], "feats.1.refine.bias": [8], "feats.1.norm.weight": [8], "feats.1.norm.bias": [8]]
+    }
+
+    @Test func readsOnlyModelLinks() {
+        #expect(AddedModels.place(" https://huggingface.co/Some-One/a.model_4x ") == .init(owner: "Some-One", name: "a.model_4x"))
+        #expect(AddedModels.place("huggingface.co/a/b/blob/main/dir/x.safetensors") == .init(owner: "a", name: "b", revision: "main", file: "dir/x.safetensors"))
+        for bad in ["", "http://huggingface.co/a/b", "https://huggingface.co.evil.com/a/b", "https://evil.com/huggingface.co/a/b", "https://me@huggingface.co/a/b", "https://huggingface.co/datasets/a/b", "https://huggingface.co/a", "https://huggingface.co/a/../b", "https://huggingface.co/a/b%2F..", "file:///etc/passwd"] { #expect(AddedModels.place(bad) == nil, "\(bad)") }
+    }
+
+    @Test func onlyListsThatFitTheirFileAreRead() throws {
+        func read(_ json: String, bytes: Int64 = 1000) throws -> Tensors { try Tensors(header: Data(json.utf8), fileBytes: bytes) }
+        #expect(try read(#"{"__metadata__":{"a":"b"},"x":{"dtype":"F16","shape":[2,3],"data_offsets":[0,12]}}"#).all["x"]?.shape == [2, 3])
+        for bad in [#"{"x":{"dtype":"F16","shape":[2,3],"data_offsets":[0,13]}}"#, #"{"x":{"dtype":"F16","shape":[900,3],"data_offsets":[0,5400]}}"#, #"{"x":{"dtype":"F16","shape":[-2,-3],"data_offsets":[0,12]}}"#, #"{"x":{"dtype":"F16","shape":[4611686018427387904,4,3],"data_offsets":[0,0]}}"#, #"{"x":{"dtype":"PY","shape":[1],"data_offsets":[0,1]}}"#, #"{"x":{"dtype":"F16","shape":[2],"data_offsets":[-4,0]}}"#, "[]", "nonsense"] { #expect(throws: Problem.self, "\(bad)") { try read(bad) } }
+        #expect(throws: Problem.self) { try Tensors.size(Data([255, 255, 255, 255, 255, 255, 255, 127])) }
+    }
+
+    @Test func addsAModelFromALink() async throws {
+        let f = try Fixture(), sha = String(repeating: "a", count: 40), file = tensors(plksr())
+        func page(_ files: [(String, Data)]) -> Data { try! JSONSerialization.data(withJSONObject: ["sha": sha, "cardData": ["license": "mit"], "siblings": files.map { ["rfilename": $0.0, "lfs": ["sha256": SHA256.hash(data: $0.1).map { String(format: "%02x", $0) }.joined(), "size": $0.1.count]] }]) }
+        func look(_ files: [(String, Data)], _ link: String = "https://huggingface.co/someone/model") async -> Result<UpscaleModel, Error> {
+            FakeSite.reset(files.reduce(into: ["model": page(files)]) { $0[($1.0 as NSString).lastPathComponent] = $1.1 })
+            do { return .success(try await AddedModels.look(link, configuration: FakeSite.configuration)) } catch { return .failure(error) }
+        }
+        func refusal(_ files: [(String, Data)]) async -> String { if case .failure(let e) = await look(files) { return "\((e as? Problem)?.errorDescription ?? "\(e)")" }; return "accepted" }
+        #expect(await refusal([("model.pth", file)]).contains("can hide code"))
+        #expect(await refusal([("notes.txt", file)]).contains("no safetensors"))
+        #expect(await refusal([("a.safetensors", tensors(plksr(out: 3)))]).contains("without making them larger"))
+        #expect(await refusal([("a.safetensors", tensors(["x.weight": [4]]))]).contains("isn't a kind"))
+        #expect(await refusal([("a.safetensors", tensors(plksr().merging(["feats.1.extra": [1]]) { a, _ in a }))]).contains("version of RealPLKSR"))
+        #expect(await refusal([("a.safetensors", file), ("b.safetensors", file)]).contains("2 models"))
+        #expect(await refusal([("transformer/0.safetensors", file), ("vae/0.safetensors", file)]).contains("isn't a kind"))
+        #expect(await refusal([("../../a.safetensors", file)]).contains("can't be used"))
+
+        let model = try await look([("a.safetensors", file), ("a.pth", Data("code".utf8))]).get()
+        #expect(model.isAdded && model.family == .realPLKSR && model.licence == "mit" && model.bytes == file.count && model.files[0].name == "model.safetensors" && model.files[0].address?.path == "/someone/model/resolve/\(sha)/a.safetensors")
+        // Only the page and the start of the file were asked for.
+        #expect(FakeSite.asked.count == 3 && FakeSite.asked[1] == "bytes=0-7", "\(FakeSite.asked)")
+        let store = ModelStore(folder: f.folder, configuration: FakeSite.configuration)
+        try store.add(model); try store.add(model); #expect(store.all.count == 4); store.download(model); await store.settle(model); #expect(store.state(model) == .ready)
+        let again = ModelStore(folder: f.folder, configuration: FakeSite.configuration); #expect(again.added == [model] && again.state(model) == .ready)
+        try await again.delete(model); #expect(again.added.isEmpty && ModelStore(folder: f.folder).added.isEmpty)
+        // A list someone has tampered with is ignored.
+        let bad = UpscaleModel(id: model.id, name: "x", engine: "", best: "", family: .realPLKSR, files: [.init("model", "../../x.safetensors", 100, model.files[0].sha256, model.files[0].address?.absoluteString)], memory: 8, cost: model.cost, licence: "", credit: "", page: "")
+        try AddedModels.save([bad], in: f.folder); #expect(AddedModels.saved(in: f.folder).isEmpty)
+    }
+
+    /// Real pages on Hugging Face, read but not downloaded.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["PK_LIVE_MODELS"] != nil)) func readsRealPages() async throws {
+        for (link, family) in [("https://huggingface.co/Phips/4xNature_realplksr_dysample", UpscaleModel.Family.realPLKSR), ("https://huggingface.co/AbstractFramework/seedvr2-3b-8bit", .seedVR2), ("https://huggingface.co/dissembill/seedvr2-3b-mflux-q4/tree/main", .seedVR2), ("huggingface.co/Phips/4xNomosWebPhoto_RealPLKSR/blob/main/4xNomosWebPhoto_RealPLKSR.safetensors", .realPLKSR)] {
+            let model = try await AddedModels.look(link); #expect(model.family == family, "\(link)"); print("LIVE", model.name, model.engine, ModelStore.text(model.bytes), model.memory, model.licence, model.cost, model.files.map(\.name))
+        }
+        for link in ["https://huggingface.co/Phips/1xDeJPG_realplksr_otf", "https://huggingface.co/mlx-community/SeedVR2-3B-mlx", "https://huggingface.co/ByteDance-Seed/SeedVR2-3B", "https://huggingface.co/benc0/SeedVR2-7B-mlx", "https://huggingface.co/no-such-owner-here/nothing", "https://huggingface.co/openai-community/gpt2"] {
+            do { let m = try await AddedModels.look(link); Issue.record("accepted \(m.name)") } catch { print("LIVE", link.split(separator: "/").last!, "->", (error as? LocalizedError)?.errorDescription ?? "\(error)") }
+        }
     }
 
     @Test func aDamagedOrWrongFileIsNeverKept() async throws {

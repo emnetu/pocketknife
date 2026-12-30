@@ -28,7 +28,7 @@ struct UpscaleImages: Engine {
 
 extension UpscaleModel {
     static func find(_ id: String) throws -> UpscaleModel {
-        guard let model = curated.first(where: { $0.id == id }) else { throw Problem("That upscaling model isn't in the app any more. Choose another.") }
+        guard let model = (curated + AddedModels.saved(in: ModelStore.usual)).first(where: { $0.id == id }) else { throw Problem("That upscaling model isn't in the app any more. Choose another.") }
         return model
     }
 }
@@ -142,8 +142,8 @@ public enum Pace {
     /// Whether the time shown comes from this Mac, rather than from a similar one.
     public static func isKnown(_ model: UpscaleModel) -> Bool { store.double(forKey: "upscale.pace.\(model.id)") > 0 }
     static func note(_ model: UpscaleModel, seconds: Double, width: Int, height: Int) {
-        // Small pictures say little about large ones.
-        guard width * height > 500_000 else { return }
+        // Small pictures, and previews of a part, say little about large ones: most of their time is starting up.
+        guard width * height > 3_000_000 else { return }
         let new = seconds / model.seconds(width: width, height: height), old = of(model)
         // One slow run while the Mac was busy shouldn't change the estimate much.
         store.set(isKnown(model) ? min(new, old * 2) * 0.4 + old * 0.6 : min(new, 5), forKey: "upscale.pace.\(model.id)")

@@ -109,6 +109,15 @@ struct ToolScene: View {
                     Still(subject: .cactus, alone: true).frame(width: 150, height: 112).shadow(color: .black.opacity(0.35), radius: on ? 8 : 3, y: on ? 6 : 2).scaleEffect(on ? 1.08 : 1).offset(y: -2)
                 }
             }
+        case "upscale-image":
+            // A soft photo, and everything the glass passes over turns sharp and close.
+            ZStack {
+                still(140, 96, .cactus).blur(radius: 2.6).opacity(0.92)
+                ZStack {
+                    Capsule().fill(tint).frame(width: 13, height: 44).offset(y: 50).rotationEffect(.degrees(-45))
+                    still(140, 96, .cactus).scaleEffect(1.7, anchor: .center).offset(x: on ? 26 : -14, y: 2).frame(width: 68, height: 68).clipShape(.circle).overlay { Circle().strokeBorder(tint, lineWidth: 7) }
+                }.shadow(color: .black.opacity(0.22), radius: 6, y: 4).offset(x: on ? -16 : 10, y: -6)
+            }
         case "resize-images":
             // The same shape, dragged in by its corner.
             ZStack(alignment: .bottomLeading) {

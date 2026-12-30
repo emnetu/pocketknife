@@ -43,6 +43,7 @@ struct FileLook: Equatable, Sendable {
             case "blur-faces": !faces.isEmpty ? (9, faces.count == 1 ? "1 face found" : "\(faces.count) faces found") : (looked ? 0.1 : 4, nil)
             case "remove-background": cutout != nil ? (8, nil) : (looked ? 0.2 : 7, nil)
             case "compress-images": (7.5, nil)
+            case "upscale-image": (max(image.width, image.height) < 1600 ? 7.2 : 4, nil)
             case "resize-images": (6, nil)
             case "beautify-screenshot": (looked && words >= 6 ? 6.5 : 3, nil)
             case "remove-metadata": (4.5, nil)
