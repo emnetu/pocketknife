@@ -45,7 +45,7 @@ import SwiftUI
 
     var isLookingAtFiles: Bool { if case .looking = free.state { true } else { false } }
     var isLookingAtProjects: Bool { if case .looking = projects.state { true } else { false } }
-    var isLooking: Bool { isLookingAtFiles || isLookingAtProjects || login.report == nil }
+    var isLooking: Bool { isLookingAtFiles || isLookingAtProjects || login.report == nil || !slow.isReady }
 
     // MARK: Asking a provider
 
@@ -109,9 +109,10 @@ struct YourMac: View {
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
                     if showsSpace { space.frame(maxWidth: .infinity, alignment: .leading); Divider() }
-                    VStack(spacing: 2) { rows }.padding(8).frame(maxWidth: .infinity)
+                    // The first seconds after opening, when nothing is known yet.
+                    if !showsSpace, !hasRows { quiet(nil, "Looking over this Mac", "What’s running, and what opens when you log in").frame(maxWidth: .infinity, alignment: .leading) }
+                    else { VStack(spacing: 2) { rows }.padding(8).frame(maxWidth: .infinity) }
                 }.fixedSize(horizontal: false, vertical: true)
-                Divider()
                 Advice(found: found)
             }.card()
         }
@@ -139,6 +140,8 @@ struct YourMac: View {
 
     // MARK: Everything else
 
+    /// Whether `rows` has any. What's running always gives one, once it has been looked at twice.
+    private var hasRows: Bool { found.slow.isReady || found.projects.state != .idle || found.recents.access == .allowed || found.login.report.map { !($0.unused + $0.kept).isEmpty } == true }
     @ViewBuilder private var rows: some View {
         let slow = found.slow, old = found.projects.shown
         if slow.isReady {
@@ -230,7 +233,8 @@ private struct Advice: View {
     @EnvironmentObject var model: AppModel
     @AppStorage("home.offersAI", store: Kept.store) private var offers = true
     var body: some View {
-        Group {
+        VStack(spacing: 0) {
+            if ai.provider != nil || offers { Divider() }
             if let provider = ai.provider {
                 if let name = found.asking {
                     strip(ProviderMark(name: name, size: 22), found.isLooking ? "Getting the list ready" : "\(name) is looking over the list", "This can take a minute.") { ProgressView().controlSize(.small); Button("Stop") { found.stop() } }

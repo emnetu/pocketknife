@@ -65,6 +65,7 @@ import SwiftUI
                 ai.stand = nil
                 await take("home-mac-calm", set { Fixtures.slow(.calm); clean.free.state = .nothing; clean.projects.list = .init(); clean.projects.settle(); StartupModel.shared.stage([]) })
                 await take("home-mac-first", set { Recents.shared.access = .unasked; clean.free.state = .idle; clean.projects.state = .idle })
+                await take("home-mac-starting", set { Recents.shared.access = .refused; clean.free.state = .idle; clean.projects.state = .idle; StartupModel.shared.stage([]); SlowModel.shared.unstage() })
                 Recents.shared.access = .allowed; found.unstage(); StartupModel.shared.stage([]); SlowModel.shared.unstage(); clean.free.state = .idle; clean.projects.state = .idle; clean.projects.list = .init(); clean.projects.settle()
             }
             for (name, state) in [("home-first", Recents.Access.unasked), ("home-refused", .refused)] { await take(name, { model.go(.home); Recents.shared.access = state }) }

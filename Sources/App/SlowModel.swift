@@ -64,7 +64,8 @@ import SwiftUI
     private func pace() {
         timer?.invalidate()
         guard !watchers.isEmpty || viewers > 0, !isStaged else { return }
-        let every: TimeInterval = viewers > 0 ? (looks < 3 ? 2 : 5) : ProcessInfo.processInfo.isLowPowerModeEnabled ? 60 : 30
+        // Nothing can be said until the second look, so that one comes soon even when only Home is open.
+        let every: TimeInterval = looks < 2 ? 2 : viewers > 0 ? (looks < 3 ? 2 : 5) : ProcessInfo.processInfo.isLowPowerModeEnabled ? 60 : 30
         let next = Timer(timeInterval: every, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.look(); self?.pace() } }
         next.tolerance = every / 4; RunLoop.main.add(next, forMode: .common); timer = next
     }

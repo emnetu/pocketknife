@@ -775,7 +775,11 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         // Nothing found, and nothing allowed yet.
         ai.stand = nil; found.forget(); CleanUp.shared.free.state = .nothing; CleanUp.shared.projects.list = .init(); CleanUp.shared.projects.settle(); Fixtures.slow(.calm); let calm = await sees(window, "Nothing big to clear"), idle = await sees(window, "Nothing is slowing your Mac down"); check(calm && idle, "Home: says so when nothing was found")
         let little = FreeUpPlan(target: .max, picked: [], others: [Fixtures.others.min { $0.file.size < $1.file.size }!], by: nil); CleanUp.shared.free.state = .ready(FreeUpModel.review(little), "")
-        Recents.shared.access = .unasked; let asks = await sees(window, "Look Through My Files"), claims = words(window).contains { $0.contains("Nothing big to clear") }; check(asks && !claims, "Home: before it may look at files it asks, and claims nothing"); Recents.shared.access = .allowed
+        Recents.shared.access = .unasked; let asks = await sees(window, "Look Through My Files"), claims = words(window).contains { $0.contains("Nothing big to clear") }; check(asks && !claims, "Home: before it may look at files it asks, and claims nothing")
+        // The first seconds after opening, with no folder allowed: something is said, and nothing is claimed.
+        Recents.shared.access = .refused; CleanUp.shared.free.state = .idle; CleanUp.shared.projects.state = .idle; StartupModel.shared.stage([]); SlowModel.shared.unstage()
+        let busy = await sees(window, "Looking over this Mac"), early = words(window).contains { $0.contains("Checked") }; check(busy && !early, "Home: while nothing is known yet it says it’s looking")
+        Fixtures.slow(.calm); let settled = await sees(window, "Nothing is slowing your Mac down"), gone = !words(window).contains { $0.contains("Looking over this Mac") }; check(settled && gone, "Home: then says what it found"); Recents.shared.access = .allowed
     }
     /// Connecting an AI from the pages that use one. The providers' states are made up here, and nothing is signed in to.
     private static func connecting(_ window: NSWindow, _ pictures: URL?) async {
