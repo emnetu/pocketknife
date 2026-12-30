@@ -10,6 +10,8 @@ import SwiftUI
     private(set) var files: [FoundFile] = []
     private(set) var keeping: [String: String] = [:]
     private var remover = Remover()
+    /// Uninstall App has limits of its own, because it moves whole apps.
+    var move: (([FoundFile]) async -> Removal)?
     /// The files that left, so lists can drop them. Empty again after Undo.
     var changed: (Set<String>) -> Void = { _ in }
 
@@ -25,7 +27,7 @@ import SwiftUI
     func confirm() {
         step = .moving
         Task {
-            let removal = await remover.trash(files, keeping: keeping)
+            let removal = if let move { await move(files) } else { await remover.trash(files, keeping: keeping) }
             changed(Set(removal.moved.map(\.original.path)))
             step = .done(removal)
         }

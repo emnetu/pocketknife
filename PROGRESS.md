@@ -9,6 +9,7 @@ Nothing here stops the build. Each item says what stays unproven until it's done
 - **Allow Full Disk Access** only when Free Up Space asks for it.
 - **Claude in a published app.** Anthropic's docs allow a product to run the unmodified Claude Code under its Commercial Terms. Accept those terms, or ask Anthropic, before publishing with the Claude card on.
 - **ChatGPT live test.** Works against recorded replies only. The Codex usage limit resets on 4 January 2027 at 3:23 PM. Sign-in is detected; no live reply has been seen.
+- **Try the Mac tools that need you.** Clean Keyboard and the mouse wheel switch need Accessibility permission. Wi-Fi Password asks for an administrator's password. The rest of the list is under Phase 2.
 - **Apple Developer account**, to sign and notarize a download other people can open.
 - **Say when to push.** The GitHub repo is already public, with only the first commit. Everything since is local.
 
@@ -20,17 +21,19 @@ Estimate at the start (29 December 2026, 6:20 PM): about three hours of working 
 | --- | --- |
 | Finder and file tools: video edits, subtitles, sound, images, PDFs, zip | 24 built |
 | Text and developer tools | 16 built |
-| Mac tools: battery, keep awake, speeds, eject, uninstall and others | Next |
-| Window tools: trim, mark up, sign, redact, organize PDF, batch rename and others | To do |
+| Mac tools: battery, keep awake, speeds, eject, uninstall and others | 17 built, with the gaps listed below |
+| Window tools: trim, mark up, sign, redact, organize PDF, batch rename and others | Next |
 | More AI features, and Apple Intelligence on the Mac itself | To do |
 | New design joined up, each tool clicked through | Waits for the design |
 | README, contributing guide, release build | Waits for the design |
 
-What was checked for the 40 new tools:
+What was checked for the 57 new tools:
 
 - Every engine has tests that open the result and measure it. Text tools are compared with known answers.
 - The 24 file tools were each run inside the app as a Finder request and from the window, and no original changed.
 - The 16 text tools were each opened in a window, filled in and read back.
+- The 17 Mac tools were each opened. Keep Awake, Disk Speed Test, Presentation Mode, Dead Pixel Test, Fix "App Is Damaged" and Uninstall App were used start to finish, the last two on a made-up app. Network Speed Test ran once for real.
+- Not tried on this Mac, because each needs a person or would change a real setting: turning the keyboard off, reversing a mouse wheel, reading a saved Wi-Fi password, changing the display size, switching a login item, resetting a real app's permissions, and the hidden settings on Finder and the Dock. The code behind them is tested as far as it can be without that.
 - Blur Faces was tested on drawn faces only, not on a photo of a person.
 
 ## Phase 1
@@ -82,7 +85,7 @@ Estimate at the start (29 December 2026): about two to three hours of working ti
 
 ### How to run the checks
 
-- `Scripts/test.sh`: 129 tests, side by side. Three are skipped unless asked for, because they use a real subscription, sign-in or Spotlight index. Each has been run and passed for Claude and Copilot.
+- `Scripts/test.sh`: 145 tests, side by side. Four are skipped unless asked for, because they use a real subscription, sign-in, Spotlight index or a lot of data. Each has been run and passed for Claude and Copilot.
 - `PK_FIXTURE=$PWD/build/Check build/Pocketknife.app/Contents/MacOS/Pocketknife --self-check`: the AI tools and recorder, start to finish. Add `--tools` for every conversion, or `--screens` for the tools with a screen of their own.
 - The same with `--click-through FOLDER`: the app clicks its own window and panel, and saves a picture of each step.
 

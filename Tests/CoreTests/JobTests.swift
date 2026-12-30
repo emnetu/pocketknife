@@ -10,8 +10,10 @@ import UniformTypeIdentifiers
 /// A folder of generated files that goes away with the test.
 final class Fixture {
     let folder: URL
+    /// Once, because tests run side by side.
+    private static let helpers: Void = { Helper.folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Vendor/ffmpeg/bin").standardizedFileURL }()
     init() throws {
-        Helper.folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Vendor/ffmpeg/bin").standardizedFileURL
+        _ = Self.helpers
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("pk-tests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }

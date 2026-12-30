@@ -9,7 +9,7 @@ public enum ToolCategory: String, CaseIterable, Codable, Sendable {
 public struct Tool: Identifiable, Sendable {
     public enum Place: Sendable { case finder, menuBar, window }
     public enum Status: Sendable { case ready, building }
-    public enum Engine: String, Sendable { case apple, ffmpeg, disk, ai, recorder, text }
+    public enum Engine: String, Sendable { case apple, ffmpeg, disk, ai, recorder, text, mac }
 
     public let id: String, name: String, summary: String
     public let category: ToolCategory
@@ -143,6 +143,23 @@ public enum Tools {
         tool("unicode-inspector", "Unicode Inspector", "Find hidden and odd characters", .developer, [], .text, [.menuBar, .window], verb: "Inspect", .ready),
         tool("lorem-ipsum", "Lorem Ipsum", "Filler text", .developer, [], .text, [.menuBar, .window],
              [choice("unit", "Make", ["paragraphs": "Paragraphs", "sentences": "Sentences", "words": "Words"]), Setting("count", "How many", .range(1...50, step: 1, unit: ""), initial: .number(3))], verb: "Make", .ready),
+        tool("keep-awake", "Keep Awake", "No sleeping until you say so", .mac, [], .mac, [.menuBar, .window], verb: "Keep awake", .ready),
+        tool("clipboard-history", "Clipboard History", "Get back what you copied earlier", .mac, [], .mac, [.menuBar, .window], verb: "Open", .ready),
+        tool("eject-disks", "Eject All Disks", "Every drive, card and disk image", .mac, [], .mac, [.menuBar, .window], verb: "Eject", .ready),
+        tool("wifi-qr", "Wi-Fi Password & QR", "Let a guest join with their camera", .mac, [], .mac, [.menuBar, .window], verb: "Make", .ready),
+        tool("battery-health", "Battery Health", "How much it holds, and its charge cycles", .mac, [], .mac, [.menuBar, .window], verb: "Check", .ready),
+        tool("network-speed", "Network Speed Test", "Download, upload and delay", .mac, [], .mac, [.menuBar, .window], verb: "Test", .ready),
+        tool("disk-speed", "Disk Speed Test", "How fast a drive reads and writes", .mac, [], .mac, [.menuBar, .window], verb: "Test", .ready),
+        tool("uninstall-app", "Uninstall App", "The app and everything it left behind", .mac, [], .mac, [.menuBar, .window], verb: "Find", .ready),
+        tool("startup-items", "Login & Background Items", "What starts by itself", .mac, [], .mac, [.menuBar, .window], verb: "Open", .ready),
+        tool("presentation-mode", "Presentation Mode", "A clean desktop that stays on", .mac, [], .mac, [.menuBar, .window], verb: "Start", .ready),
+        tool("clean-keyboard", "Clean Keyboard", "Turn the keys off while you wipe them", .mac, [], .mac, [.menuBar, .window], verb: "Start", .ready),
+        tool("dead-pixels", "Dead Pixel Test", "Plain colours over the whole screen", .mac, [], .mac, [.menuBar, .window], verb: "Start", .ready),
+        tool("display-control", "Display Control", "Every size your screens can show", .mac, [], .mac, [.menuBar, .window], verb: "Open", .ready),
+        tool("mouse-fixes", "Mouse Fixes", "Wheel direction and pointer speed", .mac, [], .mac, [.menuBar, .window], verb: "Open", .ready),
+        tool("hidden-settings", "Hidden Settings", "Useful switches macOS doesn't show", .mac, [], .mac, [.menuBar, .window], verb: "Open", .ready),
+        tool("damaged-app", "Fix \u{201C}App Is Damaged\u{201D}", "When macOS won't open a good app", .mac, [], .mac, [.menuBar, .window], verb: "Check", .ready),
+        tool("reset-permissions", "Reset Permissions", "Make an app ask again", .mac, [], .mac, [.menuBar, .window], verb: "Reset", .ready),
     ]
 
     public static let ready = all.filter { $0.status == .ready }

@@ -17,6 +17,7 @@ struct WindowView: View {
             case let tool? where tool.id == "free-up-space": FreeUpView(tool: tool)
             case let tool? where tool.id == "screenshot-sweep": SweepView(tool: tool)
             case let tool? where tool.engine == .text: TextToolView(tool: tool).id(tool.id)
+            case let tool? where tool.engine == .mac: MacToolView(tool: tool).id(tool.id)
             case let tool?: ToolView(tool: tool, queue: model.queue).id(tool.id)
             case nil: home
             }

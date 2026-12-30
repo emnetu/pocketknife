@@ -103,7 +103,8 @@ public struct Remover: Sendable {
             var info = stat()
             guard lstat(file.inTrash.path, &info) == 0, info.st_ino == file.inode, info.st_dev == file.device else { left += 1; continue }
             let frees = info.st_nlink > 1 ? 0 : Disk.storage(file.inTrash.path)?.frees ?? file.frees
-            if unlink(file.inTrash.path) == 0 { freed += frees } else { left += 1 }
+            let isFolder = info.st_mode & S_IFMT == S_IFDIR
+            if isFolder ? (try? FileManager.default.removeItem(at: file.inTrash)) != nil : unlink(file.inTrash.path) == 0 { freed += frees } else { left += 1 }
         }
         return (freed, left)
     }

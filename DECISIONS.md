@@ -2,6 +2,24 @@
 
 Newest first. Each entry: what was chosen, what was rejected, and why.
 
+## Uninstall App matches identifiers, not names
+Every app has an identifier such as `com.example.app`, and only folders named exactly that are ticked. A folder that shares just the app's name is listed but not ticked, because two apps can share a name. A longer identifier that belongs to another installed app is left out.
+
+## "App Is Damaged" never lets a changed app through
+The tool takes the download mark off one app, after a warning. If the files inside don't match the maker's seal, it says to download the app again and offers nothing else.
+
+## Presentation Mode covers the desktop instead of changing it
+A picture of the wallpaper goes over the icons. Rejected the usual hidden Finder setting, which needs Finder to restart and stays on if the app quits.
+
+## Clipboard History is off at first and lives in memory
+Nothing is written to disk, and anything a password manager marks as secret is skipped. The cost is that the list is empty after a restart.
+
+## Network Speed Test uses the test built into macOS
+It talks to Apple's servers and no one else, and the screen says so first. Rejected third-party speed test sites.
+
+## JSON is read by our own code
+macOS's reader loses the order of names and rounds long numbers. Ours keeps both, says which line a mistake is on, and stops at 100 levels deep.
+
 ## Finder's menu keeps five quick actions and a More item
 With over 40 tools, a photo now fits more than a dozen of them. More opens the window with the files in hand, showing only tools that can use them. Rejected a longer menu.
 
