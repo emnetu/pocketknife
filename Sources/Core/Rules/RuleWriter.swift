@@ -45,7 +45,7 @@ public enum RuleWriter {
             - "sort": each file has to be judged, as in "keep my Downloads tidy". Use this whenever the right place depends on the file.
             - "move": everything it's about goes to one folder. Give "into", the id of a folder that's there, or null and "newFolder", a name for a new one in the home folder.
             - "tool": one of the tools runs on each file. Give "tool" and only the settings they asked for.
-            - "ask": it isn't clear, or rules can't do it. Rules can't delete things, send things, run at a set time, or act on what's in a file. Put one short question, or what a rule could do instead, in "reason".
+            - "ask": it isn't clear, or rules can't do it. Rules can't delete things, send things, run at a set time, or act on what's in a file. Put one short question, or what a rule could do instead, in "reason", in at most 30 words.
             "watch": ids of the folders to watch. If they don't say, it's Downloads. "Everything" or "all my new files" means Desktop and Downloads.
             What it's about, all optional:
             - "what": "anything", "files", "folders", "projects" (folders with code), or "repositories" (cloned with Git).
@@ -72,7 +72,7 @@ public enum RuleWriter {
         struct Pair: Decodable { let id: String, value: SettingValue }
         struct Reply: Decodable { let `do`: String, name: String, reason: String, watch: [Int], what: String, endings: [String], kinds: [String], words: [String], into: Int?, newFolder: String?, tool: String?, settings: [Pair], replaces: Bool? }
         guard let reply = try? JSONDecoder().decode(Reply.self, from: data), let what = Rule.Match.What(rawValue: reply.what) else { throw AIFailure.unreadable }
-        if reply.do == "ask" { return .ask(reply.reason.tidy(200)) }
+        if reply.do == "ask" { return .ask(reply.reason.tidy(320)) }
         let known = Set(places), kinds = reply.kinds.compactMap(FileQuery.Kind.init)
         guard !reply.watch.isEmpty, reply.watch.allSatisfy(known.contains), kinds.count == reply.kinds.count else { throw AIFailure.unreadable }
         let endings = reply.endings.map { $0.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ". ")) }.filter { !$0.isEmpty && $0.count < 12 && $0.allSatisfy { $0.isLetter || $0.isNumber } }

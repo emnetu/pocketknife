@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import Registry
 
 /// Watches the folders, waits until each new thing is whole, and does what the rules say. It all happens inside the app: nothing is installed, and nothing runs when Pocketknife is closed.
@@ -12,6 +13,8 @@ public actor RuleRunner {
         public var inUse: @Sendable () -> OpenFiles
         /// Who judges, for rules that need it. Nil means plain rules on this Mac.
         public var provider: @Sendable () async -> AIProvider?
+        /// Whether there's a network at all. Without one, nothing is asked and nothing counts as a failure.
+        public var isOnline: @Sendable () -> Bool = { Online.now }
         /// How many seconds something has to stay exactly the same before it counts as finished.
         public var quietFile = 3.0, quietFolder = 8.0
         public init(place: URL = RuleRunner.place, home: URL = .homeDirectory, limits: Limits = .standard, trash: (@Sendable (URL) throws -> URL)? = nil,
@@ -32,12 +35,12 @@ public actor RuleRunner {
     public struct Waiting: Equatable, Sendable { public let url: URL, why: String }
     public enum News: Sendable { case did([RuleDeed]), asks(RuleQuestion), failed(rule: String, item: String, why: String), paused(Rule) }
 
-    private struct Pending { var item: Arrival, print: UInt64, since: Date, looks = 0, tries = 0, isRetry = false, notBefore = Date.distantPast, why = "Making sure it’s finished" }
+    private struct Pending { var item: Arrival, print: UInt64, since: Date, looks = 0, isRetry = false, notBefore = Date.distantPast, why = "Making sure it’s finished" }
 
     let setup: Setup, hands: RuleHands, file: URL
     private var book = RuleBook(), pending: [String: Pending] = [:], trouble: String?
     private var onChange: (@Sendable (State) -> Void)?, onNews: (@Sendable (News) -> Void)?
-    private var watch: FolderWatch?, loop: Task<Void, Never>?, nap: Task<Void, Never>?, again = false, isStepping = false, isOpen = false, lock: Int32 = -1
+    private var watch: FolderWatch?, loop: Task<Void, Never>?, nap: Task<Void, Never>?, asking: [UUID: (tries: Int, until: Date)] = [:], again = false, isStepping = false, isOpen = false, lock: Int32 = -1
 
     public init(_ setup: Setup = Setup()) {
         self.setup = setup; file = setup.place.appendingPathComponent("rules.json")
@@ -150,7 +153,7 @@ public actor RuleRunner {
         // Paused by hand, what came in meanwhile is left alone. Paused by itself, it catches up.
         if rule.trouble == nil { for folder in rule.folders where !watched.contains(folder.path) { note(folder) } }
         for path in book.stuck.removeValue(forKey: id) ?? [] { let url = URL(fileURLWithPath: path); if let item = Arrival(url) { forget(url); pending[url.path] = Pending(item: item, print: item.fingerprint(), since: .now, isRetry: true) } }
-        change(id) { $0.isPaused = false; $0.trouble = nil; $0.failures = 0 }
+        asking[id] = nil; change(id) { $0.isPaused = false; $0.trouble = nil; $0.failures = 0 }
         save(); rewatch(); wake()
     }
     /// Takes the rule away. What it did stays done, and can still be undone from the list.
@@ -360,18 +363,22 @@ public actor RuleRunner {
 
     private func judge(_ id: UUID, _ items: [Arrival], _ now: Date) async -> [RuleDeed] {
         guard let rule = book.rules.first(where: { $0.id == id }) else { return [] }
-        let picks: [RulePicker.Pick]
-        do { picks = try await RulePicker.pick(items, rule: rule, map: await map(), provider: await setup.provider()) }
+        func hold(_ until: Date, _ why: String) { for item in items { pending[item.url.path]?.notBefore = until; pending[item.url.path]?.why = why } }
+        // New files don't make it ask sooner than it said it would.
+        if let last = asking[id], last.until > now { hold(last.until, "Waiting to try again"); return [] }
+        let picks: [RulePicker.Pick], provider = await setup.provider()
+        if provider != nil, !setup.isOnline() { hold(now + 60, "Waiting for the internet"); return [] }
+        do { picks = try await RulePicker.pick(items, rule: rule, map: await map(), provider: provider) }
         catch {
             // The files are fine. It's the asking that didn't work, so they wait and it's tried again later.
-            let tries = (items.compactMap { pending[$0.url.path]?.tries }.max() ?? 0) + 1
-            for item in items { pending[item.url.path]?.tries = tries; pending[item.url.path]?.notBefore = now + [60, 900, 3_600][min(2, tries - 1)]; pending[item.url.path]?.why = "Waiting to try again" }
+            let tries = (asking[id]?.tries ?? 0) + 1, until = now + [60, 900, 3_600][min(2, tries - 1)]
+            asking[id] = (tries, until); hold(until, "Waiting to try again")
             var paused: Rule?
-            change(id) { rule in rule.failures += 1; if rule.failures >= Rule.mostFailures { rule.isPaused = true; rule.trouble = error.localizedDescription; paused = rule } }
+            if tries >= Rule.mostAsks { asking[id] = nil; change(id) { rule in rule.isPaused = true; rule.trouble = error.localizedDescription; paused = rule } }
             if let paused { for item in items { book.stuck[id, default: []].append(item.url.path); settle(item) }; rewatch(); onNews?(.paused(paused)) }
             return []
         }
-        var done: [RuleDeed] = []; change(id) { $0.failures = 0 }
+        var done: [RuleDeed] = []; asking[id] = nil; change(id) { $0.failures = 0 }
         for (item, pick) in zip(items, picks) {
             // Asking takes a while. The rule may be gone by now, and so may the file.
             guard book.rules.first(where: { $0.id == id })?.isPaused == false else { settle(item); continue }
@@ -412,4 +419,15 @@ public struct Rehearsed: Sendable {
     public let more: Int
     /// Who judged. Nil when no judging was needed, or this Mac's own rules did it.
     public let by: String?
+}
+
+/// Whether this Mac has a network. Taken as yes until macOS says otherwise.
+private final class Online: @unchecked Sendable {
+    private static let one = Online()
+    static var now: Bool { one.lock.withLock { one.isOn } }
+    private let lock = NSLock(), monitor = NWPathMonitor(); private var isOn = true
+    private init() {
+        monitor.pathUpdateHandler = { [weak self] path in guard let self else { return }; self.lock.withLock { self.isOn = path.status == .satisfied } }
+        monitor.start(queue: DispatchQueue(label: "rules.online"))
+    }
 }

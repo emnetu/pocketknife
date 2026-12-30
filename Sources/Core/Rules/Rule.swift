@@ -49,6 +49,8 @@ public struct Rule: Codable, Identifiable, Equatable, Sendable {
 
     public var isFixed: Bool { action != .sort }
     static let mostFailures = 3
+    /// Asking the AI fails for passing reasons, so it's tried over two hours or so.
+    static let mostAsks = 5
 }
 
 // MARK: What a tool may do on its own
