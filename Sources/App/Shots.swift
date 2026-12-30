@@ -100,6 +100,19 @@ import SwiftUI
                 JobQueue.pace = 0; await settle(12); shoot(window, "\(name)-after-\(look)", folder)
             }
             model.openTool = nil
+            // A target size, from opening to done. `size` takes them all, `size-film` just one.
+            for (name, id, file, size) in [("size-film", "compress-video", "Ferry", 10.0), ("size-song", "compress-audio", "Interview", 2), ("size-photo", "compress-images", "IMG_", 0.5), ("size-pdf", "compress-pdf", "Brochure", 1), ("size-tiny", "compress-video", "Ferry", 0.2), ("size-under", "compress-images", "IMG_", 25), ("size-many", "compress-images", "", 1), ("size-default", "compress-video", "Ferry", 5)] as [(String, String, String, Double)] where name.hasPrefix(only) || only.hasPrefix(name) {
+                guard let tool = Tools.find(id) else { continue }
+                ClickThrough.ready(); try? FileManager.default.removeItem(at: out)
+                let kept = model.resultsFolder; model.resultsFolder = out.path; defer { model.resultsFolder = kept }
+                model.openTool = nil; await settle(0.3); model.attached = name == "size-many" ? files.filter { FileKind(url: $0) == .image } : Array(named(file).prefix(1))
+                model.presets = name == "size-default" ? [:] : ["target": .number(size)]; model.openTool = tool; await settle(5); shoot(window, "\(name)-\(look)", folder)
+                if ["size-tiny", "size-under"].contains(name) { continue }
+                _ = await ClickThrough.click(window, tool.verb); let end = Date.now + 60
+                while model.queue.jobs.contains(where: \.isActive), .now < end { await settle(0.3) }
+                await settle(1.5); shoot(window, "\(name)-after-\(look)", folder)
+            }
+            model.openTool = nil
             // Pages with a file in them and the work done.
             for (name, id, file, press) in [("done-redact", "redact", "Downloads/Lease 2026.pdf", "Find Emails, Phones and Cards"), ("done-trim", "trim-video", "Downloads/Conference talk.mov", ""), ("done-summarize", "summarize", "Downloads/Lease 2026.pdf", "Summarize")] where name.hasPrefix(only) || only.hasPrefix(name) {
                 guard let root = Finders.fixture, let tool = Tools.find(id) else { continue }

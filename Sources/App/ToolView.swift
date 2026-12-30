@@ -176,7 +176,7 @@ struct ToolView: View {
                         VStack(alignment: .leading, spacing: 16) {
                             ForEach(tool.settings) { setting in
                                 if setting.id == "format", case .choice(let options) = setting.control { FormatPicker(title: setting.title, options: options, sizes: ahead.formats, trying: ahead.trying, value: binding(setting)) }
-                                else if case .size(let picks) = setting.control { SizePicker(title: setting.title, picks: picks, value: Binding { binding(setting).wrappedValue } set: { sized = true; binding(setting).wrappedValue = $0 }, files: files.map(\.bytes)) }
+                                else if case .size(let picks) = setting.control { sizes(setting, picks) }
                                 else { SettingControl(setting: setting, value: binding(setting)) }
                             }
                         }.padding(16).card().disabled(run?.isActive == true)
@@ -187,6 +187,13 @@ struct ToolView: View {
         }
     }
 
+    private func sizes(_ setting: Setting, _ picks: [Double]) -> some View {
+        let largest = files.map(\.bytes).max() ?? 0
+        return SizeTarget(title: setting.title, bytes: Binding { target.map(TargetSize.bytes) } set: { sized = true; values[setting.id] = $0.map { .number(Double($0) / 1_000_000) } ?? Self.unclear }, original: files.count > 1 ? largest : nil, several: files.count > 1, picks: TargetSize.picks(picks, for: largest).map(TargetSize.bytes))
+    }
+    /// Stands for something typed that isn't a size, which no tool accepts, so nothing can start on it.
+    private static let unclear = SettingValue.number(-1)
+
     /// What you'll get, then what you got, in the same place and the same shape.
     private var ending: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -196,7 +203,7 @@ struct ToolView: View {
                 Label { Text(files.count == 1 ? "Already under \(TargetSize.words(target)). Type a smaller size to go further." : "These are all under \(TargetSize.words(target)) already.").fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "checkmark.circle") }.foregroundStyle(.secondary)
             }
             else if going.isEmpty { Label { Text("These are all \(FileFacts.format(files[0])) already.") } icon: { Image(systemName: "checkmark.circle") }.foregroundStyle(.secondary) }
-            else { Forecast(files: going, entries: ahead.entries, live: Rehearsals.suits(tool, files) && (tool.sizeSetting == nil || target != nil), planned: Rehearsals.plans(tool), running: run.flatMap { $0.isActive ? ($0.progress, $0.jobs.filter { !$0.isActive }.count, $0.jobs.count) : nil }) }
+            else { Forecast(files: going, entries: ahead.entries, live: Rehearsals.suits(tool, files) && (tool.sizeSetting == nil || target != nil), planned: Rehearsals.plans(tool) ? target.map(TargetSize.bytes) : nil, running: run.flatMap { $0.isActive ? ($0.progress, $0.jobs.filter { !$0.isActive }.count, $0.jobs.count) : nil }) }
             if let least, run?.isActive != true { Button("Use \(TargetSize.words(least))") { sized = true; values["target"] = .number(least) }.controlSize(.large) }
             if run == nil, tool.sizeSetting == nil, files.count == 1, already.contains(files[0]) { Text("Already \(FileFacts.format(files[0])), so there’s little to gain.").font(.system(size: 12)).foregroundStyle(.secondary) }
             if let missing { Text(missing).font(.system(size: 12)).foregroundStyle(.secondary) }
@@ -264,8 +271,8 @@ enum Change {
 /// The number, before you press.
 private struct Forecast: View {
     let files: [URL], entries: [URL: Rehearsals.Entry], live: Bool
-    /// Worked out from the length and not made yet, so the size is a ceiling.
-    var planned = false
+    /// The size each file must stay under, when the number comes from its length and nothing has been made yet.
+    var planned: Int64?
     /// How far along it is and how many are done, once it has started.
     let running: (progress: Double, done: Int, all: Int)?
     @Environment(\.accessibilityReduceMotion) private var still
@@ -274,7 +281,7 @@ private struct Forecast: View {
         let knownWas = known.reduce(Int64(0)) { $0 + $1.0 }, knownNow = known.reduce(Int64(0)) { $0 + $1.1 }
         let whole = known.count == files.count, now = whole ? knownNow : knownWas > 0 ? Int64(Double(knownNow) / Double(knownWas) * Double(was)) : 0
         let fresh = files.prefix(Rehearsals.limit).allSatisfy { entries[$0]?.fresh == true }
-        if let running, !live || planned || now == 0 {
+        if let running, !live || planned != nil || now == 0 {
             VStack(alignment: .leading, spacing: 6) {
                 Head(text: running.all > 1 ? "\(running.done) of \(running.all) done" : "Working")
                 Text("\(Int(running.progress * 100))%").font(Theme.Text.outcome).monospacedDigit().contentTransition(.numericText(value: running.progress))
@@ -286,7 +293,7 @@ private struct Forecast: View {
             VStack(alignment: .leading, spacing: 6) {
                 Head(text: running.map { $0.all > 1 ? "\($0.done) of \($0.all) done" : "Working" } ?? "You’ll get")
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    if !whole || planned { Text(whole ? "just under" : "about").font(.system(size: 15, weight: .medium)).foregroundStyle(.secondary) }
+                    if !whole || planned != nil { Text(whole && known.allSatisfy { $0.1 + 1 >= planned ?? 0 } ? "just under" : "about").font(.system(size: 15, weight: .medium)).foregroundStyle(.secondary) }
                     Amount(bytes: now)
                 }
                 Text(Change.words(was, now)).foregroundStyle(.secondary).monospacedDigit().contentTransition(.numericText())
@@ -445,7 +452,7 @@ struct BatchRow: View {
             .animation(still ? nil : Theme.quick, value: job.progress).animation(still ? nil : Theme.quick, value: job.state).onHover { over = $0 }
             .modifier(Carry(url: made))
         }
-        private var note: String { switch job.state { case .waiting: "Waiting"; case .running: "Working"; case .done: [FileFacts.line(job.outputs.first?.url ?? url), job.notes.first].compactMap { $0 }.joined(separator: ". "); default: job.detail } }
+        private var note: String { switch job.state { case .waiting: "Waiting"; case .running: "Working"; case .done: job.notes.first ?? FileFacts.line(job.outputs.first?.url ?? url); default: job.detail } }
     }
 }
 
@@ -518,8 +525,8 @@ struct SettingControl: View {
             let now = value.number ?? range.lowerBound
             ValueSlider(title: setting.title, value: Binding { now } set: { value = .number(min(range.upperBound, max(range.lowerBound, ($0 / step).rounded() * step))) }, range: range) { unit == "%" ? "\(Int(($0 * 100).rounded()))%" : "\($0.formatted()) \(unit)" }
         case .toggle: Toggle(setting.title, isOn: Binding { value.flag ?? false } set: { value = .flag($0) })
-        case .size(let picks): SizePicker(title: setting.title, picks: picks, value: $value)
-        case .edits: EmptyView()
+        // A target needs to know the files, so the tool's own page draws it.
+        case .size, .edits: EmptyView()
         case .words(let hint, let secret):
             let words = Binding { value.text ?? "" } set: { value = .text($0) }
             VStack(alignment: .leading, spacing: 8) {

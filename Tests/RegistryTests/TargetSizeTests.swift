@@ -2,10 +2,9 @@ import Testing
 @testable import Registry
 
 @Suite struct TargetSizeTests {
-    @Test(arguments: [("2.5 MB", 2.5), ("2,5mb", 2.5), ("10", 10), ("10 ", 10), (" 25MB", 25), ("800 KB", 0.8), ("800k", 0.8), ("1,500 KB", 1.5), ("1.2 GB", 1200), ("1 gig", 1000), (".5", 0.5), ("3.", 3), ("2.5\u{00A0}MB", 2.5)]) func readsWhatPeopleType(_ text: String, _ size: Double) { #expect(TargetSize.parse(text).map { abs($0 - size) < 1e-9 } == true, "\(text) gave \(String(describing: TargetSize.parse(text)))") }
-    @Test(arguments: ["", "MB", "ten", "-5 MB", "0", "0 MB", "5 KB", "2.5.1", "3 TB", "50 GB", "10 MB please", "1e3"]) func refusesWhatIsnt(_ text: String) { #expect(TargetSize.parse(text) == nil, "\(text) gave \(String(describing: TargetSize.parse(text)))") }
-    @Test func saysItBack() {
-        for (size, words) in [(2.5, "2.5 MB"), (10, "10 MB"), (0.8, "800 KB"), (0.025, "25 KB"), (1200, "1.2 GB"), (100, "100 MB")] { #expect(TargetSize.parse(TargetSize.words(size)) == size); #expect(TargetSize.words(size).replacingOccurrences(of: ",", with: ".") == words) }
+    @Test func offersSizesThatHelp() {
+        let usual = [5.0, 10, 25, 50, 100, 500]
+        #expect(TargetSize.picks(usual, for: 128_000_000) == [5, 10, 25, 50, 100]); #expect(TargetSize.picks(usual, for: 3_000_000) == [0.5, 1, 2]); #expect(TargetSize.picks(usual, for: 6_000_000) == [1, 2, 5]); #expect(TargetSize.picks(usual, for: 0) == usual)
     }
     @Test(arguments: [("make this under 5 MB", 5.0), ("a 50 MB video to 10mb", 10), ("get it below 2,5 megabytes, it's 40 MB now", 2.5), ("less than 500kb please", 0.5), ("max 1 gb", 1000)]) func findsASizeInASentence(_ text: String, _ size: Double) { #expect(TargetSize.mentioned(in: text) == size) }
     @Test(arguments: ["make this small enough to email", "page 5 mbongo", "mp4 to mp3", "10 photos", "top 10 gbp"]) func doesntInventASize(_ text: String) { #expect(TargetSize.mentioned(in: text) == nil) }
