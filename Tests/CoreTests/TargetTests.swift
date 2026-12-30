@@ -21,18 +21,19 @@ extension Fixture {
     }
 }
 
-@Suite(.serialized) @MainActor struct TargetToolTests {
-    /// Runs a tool at a target and checks the one promise all four make: under it, and not far under.
-    @discardableResult func hit(_ id: String, _ file: URL, _ target: Double, atLeast: Double, _ more: SettingValues = [:]) async throws -> (url: URL, job: Job)? {
-        let before = try Data(contentsOf: file), job = try await finish(id, [file], more.merging(["target": .number(target)]) { $1 })
-        #expect(job.state == .done, "\(file.lastPathComponent) at \(TargetSize.words(target)): \(job.state)"); guard job.state == .done else { return nil }
-        let url = try made(job), part = Double(bytes(url)) / (target * 1_000_000)
-        print("SIZE", file.lastPathComponent, bytes(file), "->", bytes(url), String(format: "%.1f%% of", part * 100), TargetSize.words(target), job.notes)
-        #expect(part < 1 && part > atLeast, "\(file.lastPathComponent): \(bytes(url)) for \(TargetSize.words(target))")
-        #expect(try Data(contentsOf: file) == before, "the original changed")
-        return (url, job)
-    }
+/// Runs a tool at a target and checks the one promise all four make: under it, and not far under.
+@MainActor @discardableResult private func hit(_ id: String, _ file: URL, _ target: Double, atLeast: Double, _ more: SettingValues = [:]) async throws -> (url: URL, job: Job)? {
+    let before = try Data(contentsOf: file), job = try await finish(id, [file], more.merging(["target": .number(target)]) { $1 })
+    #expect(job.state == .done, "\(file.lastPathComponent) at \(TargetSize.words(target)): \(job.state)"); guard job.state == .done else { return nil }
+    let url = try made(job), part = Double(bytes(url)) / (target * 1_000_000)
+    print("SIZE", file.lastPathComponent, bytes(file), "->", bytes(url), String(format: "%.1f%% of", part * 100), TargetSize.words(target), job.notes)
+    #expect(part < 1 && part > atLeast, "\(file.lastPathComponent): \(bytes(url)) for \(TargetSize.words(target))")
+    #expect(try Data(contentsOf: file) == before, "the original changed")
+    return (url, job)
+}
 
+/// Films and sound.
+@Suite(.serialized) @MainActor struct TargetToolTests {
     @Test func filmsLandJustUnder() async throws {
         let f = try Fixture(), film = try await f.film("Film.mp4")
         for target in [8.0, 5, 2.5] { try await hit("compress-video", film, target, atLeast: 0.85) }
@@ -76,6 +77,24 @@ extension Fixture {
         let titles = try await AVURLAsset(url: made.url).load(.commonMetadata).filter { $0.commonKey == .commonKeyTitle }; #expect(try await titles.first?.load(.stringValue) == "Low Tide")
     }
 
+    @Test func forecastsAgreeWithWhatHappens() async throws {
+        let f = try Fixture(), film = try await f.film("Film.mp4", size: "1920x1080", fps: 60, busy: false), video = try #require(Tools.find("compress-video"))
+        let said = try #require(try await Rehearsal.forecast(video, film, ["target": .number(2)])), real = try #require(try await hit("compress-video", film, 2, atLeast: 0.4)); #expect(said.size == 1_999_999); #expect(said.note == real.job.notes.first, "\(String(describing: said.note)) and \(real.job.notes)")
+        await #expect(throws: CantReach.self) { try await Rehearsal.forecast(video, film, ["target": .number(0.03)]) }
+        #expect(try await Rehearsal.forecast(video, film, ["target": .number(500)]) == nil)
+    }
+
+    @Test func brightFilmsStayBright() async throws {
+        let f = try Fixture(), film = f.folder.appendingPathComponent("Sunset.mov")
+        try await FFmpeg.run(["-f", "lavfi", "-i", "testsrc2=s=1920x1080:d=4:r=30,noise=alls=6:allf=t,format=p010le,setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc", "-c:v", "hevc_videotoolbox", "-profile:v", "main10", "-b:v", "30M", "-tag:v", "hvc1", "-color_primaries", "bt2020", "-color_trc", "arib-std-b67", "-colorspace", "bt2020nc", FFmpeg.file(film)])
+        #expect(try await Media.read(film).isHDR)
+        let made = try #require(try await hit("compress-video", film, 3, atLeast: 0.8, ["compatible": .flag(true)])), media = try await Media.read(made.url)
+        #expect(media.isHDR && media.video == "hevc", "\(media)")
+    }
+}
+
+/// Pictures and PDFs, which run beside the films.
+@Suite(.serialized) @MainActor struct TargetPageToolTests {
     @Test func photosLandJustUnderAndKeepTheirDetails() async throws {
         let f = try Fixture()
         for (name, type) in [("Photo.jpg", UTType.jpeg), ("Photo.heic", .heic)] {
@@ -136,13 +155,6 @@ extension Fixture {
         let f = try Fixture(), photo = try f.photo("Photo.png", .png, width: 1200, height: 900, grain: 12), job = try await finish("compress-images", [photo])
         if job.state == .done { #expect(try size(made(job)) == [1200, 900]); #expect(try bytes(made(job)) < bytes(photo)) } else { #expect(why(job).contains("already about as small")) }
         #expect(job.notes.isEmpty)
-    }
-
-    @Test func forecastsAgreeWithWhatHappens() async throws {
-        let f = try Fixture(), film = try await f.film("Film.mp4", size: "1920x1080", fps: 60, busy: false), video = try #require(Tools.find("compress-video"))
-        let said = try #require(try await Rehearsal.forecast(video, film, ["target": .number(2)])), real = try #require(try await hit("compress-video", film, 2, atLeast: 0.4)); #expect(said.size == 1_999_999); #expect(said.note == real.job.notes.first, "\(String(describing: said.note)) and \(real.job.notes)")
-        await #expect(throws: CantReach.self) { try await Rehearsal.forecast(video, film, ["target": .number(0.03)]) }
-        #expect(try await Rehearsal.forecast(video, film, ["target": .number(500)]) == nil)
     }
 }
 
