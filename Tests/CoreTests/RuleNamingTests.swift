@@ -107,7 +107,11 @@ import UniformTypeIdentifiers
     }
 
     @Test(.enabled(if: Writer.macProblem == nil)) func aProjectIsNeverWatchedForNames() async throws {
-        let r = try await RulesHome(); var inside = rule(r); try FileManager.default.createDirectory(at: r.h("Projects/blog/pictures"), withIntermediateDirectories: true)
+        let r = try await RulesHome(); var inside = rule(r)
+        // A loose code file doesn't make Downloads a project, and neither does a home folder kept in Git.
+        for path in ["Home/Downloads/package.json", "Home/.git/HEAD"] { try r.f.put(path, "{}") }
+        try await r.runner.keep(rule(r)); try Self.paper(Self.lease, at: r.h("Downloads/Scan 14.png")); await r.rounds(3); #expect(!r.has("Downloads/Scan 14.png") && r.has("Downloads/package.json"))
+        try FileManager.default.createDirectory(at: r.h("Projects/blog/pictures"), withIntermediateDirectories: true)
         for path in ["Projects/blog", "Projects/blog/pictures"] { inside.folders = [r.h(path)]; await #expect(throws: (any Error).self) { try await r.runner.keep(inside) } }
     }
 }

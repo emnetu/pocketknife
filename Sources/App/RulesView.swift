@@ -55,7 +55,7 @@ private struct SentenceBox: View {
             if let name = ai.provider?.name {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     ProviderMark(name: name, size: 13)
-                    Text("Sends your sentence and folder names to \(name). A rule that judges also sends the names, sizes and dates of files it watches, never what’s in them.").font(Theme.Text.small).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text("Sends your sentence and folder names to \(name). A rule that judges also sends the names, sizes and dates of files it watches, never what’s in them. Naming files reads them on this Mac only.").font(Theme.Text.small).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }.frame(maxWidth: examples ? 440 : .infinity, alignment: .leading)
             }
             if examples {
@@ -176,7 +176,7 @@ private struct RuleCard: View {
             Toggle("Put the original in the Trash", isOn: Binding { replaces } set: { on in rules.change { $0.action = .tool(id: id, settings: settings, replaces: on) } }).font(Theme.Text.body)
         case .name:
             Text(rule.does).font(Theme.Text.body).fixedSize(horizontal: false, vertical: true)
-            Text("Apple’s model on this Mac reads the file or looks at the picture. Nothing is sent. A name that already says what it is stays, and so does one where it isn’t clear.").font(Theme.Text.small).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text("Apple’s model on this Mac reads the file or looks at the picture. What’s in it is never sent. A name that already says what it is stays, and so does one where it isn’t clear.").font(Theme.Text.small).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         case .sort:
             HStack(spacing: 6) { if let provider = ai.provider { ProviderMark(name: provider.name) }; Text(rule.does).font(Theme.Text.body) }
             Text(ai.provider.map { "\($0.name) picks among the folders you have. It gets each new file’s name, folder, size, date and kind, your folder names and a few file names from each, never what’s in them. If it isn’t sure, the file stays and you’re asked once." }
@@ -233,7 +233,7 @@ private struct RuleCard: View {
             FileIcon(url: row.url, size: 28)
             Text(row.url.lastPathComponent).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading).help(row.url.path)
             Image(systemName: "arrow.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(.tertiary).opacity(row.acts ? 1 : 0).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) { Text(text).foregroundStyle(row.acts ? .primary : .secondary).lineLimit(1).truncationMode(.middle); if !why.isEmpty { Text(why).font(Theme.Text.small).foregroundStyle(.secondary).lineLimit(1).help(why) } }.frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 1) { Text(text).foregroundStyle(row.acts ? .primary : .secondary).lineLimit(rule.action == .name ? 3 : 1).truncationMode(.middle).fixedSize(horizontal: false, vertical: true); if !why.isEmpty { Text(why).font(Theme.Text.small).foregroundStyle(.secondary).lineLimit(1).help(why) } }.frame(maxWidth: .infinity, alignment: .leading)
         }.font(Theme.Text.body).padding(.horizontal, 16).padding(.vertical, 7).accessibilityElement(children: .combine)
     }
     private var isConversion: Bool { if case .tool(_, let settings, _) = rule.action { settings["format"] != nil } else { false } }

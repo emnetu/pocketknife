@@ -18,6 +18,7 @@ Built with Swift and Blood. Open source, no account, no analytics, no paid tier.
 - **Put old projects away.** Archive Old Projects packs a project you've stopped using, checks the copy, and leaves a small file in its place. Open that file to get the project back.
 - **AI that sets things up for you to approve.** It finds files, picks the right tool and proposes a cleanup. It never deletes, moves or renames anything itself.
 - **Rules that keep going.** Type "keep my Downloads tidy" or "convert any HEIC I download to JPG". You see the rule and what it would do, and turn it on. The AI only picks among your folders and the app does the moving, shown under the menu bar icon with Undo. If it isn't sure, it asks.
+- **Downloads with real names.** Turn on one switch and `IMG_2041.jpg` or `document(3).pdf` gets a name from what's in it. Apple's model reads it on your Mac, and names that already say something stay. Needs Apple Intelligence.
 
 | | |
 | --- | --- |

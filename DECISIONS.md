@@ -2,6 +2,15 @@
 
 Newest first. Each entry: what was chosen, what was rejected, and why.
 
+## Naming files by what's in them happens on this Mac, whoever is connected
+Thomas wanted downloads to be called what they are. Names from Apple's own model were good enough on made-up papers and stock photos, so what's in a file is never sent, and there's no setting to send it. The new name is a name like any other, so a rule that judges may send it later. It needs macOS 26 with Apple Intelligence, and macOS 27 for photos without words. Without those the switch is off and says why.
+
+## Only names that say nothing are changed
+`IMG_2041`, `document(3)` and `invoice (4)` say nothing about which one it is. `lease 2026` does, so it stays, even if it's wrong. Deciding that a name someone chose is wrong needs more certainty than a small model has. If what's in the file isn't clear, the old name stays too: a name that sounds right and isn't is worse than `IMG_2041`. So every name needs a word from the document or a plain thing in the picture, and a number has to be in the document. A photo gets the day it was taken from its own details.
+
+## Naming goes before every other rule
+So a rule that sorts by name sees the real one. It never runs in a project, where other files count on names. Downloads itself isn't a project, even with a loose `package.json` in it.
+
 ## A yes to a rule is a standing yes, for that rule only
 Everywhere else someone confirms each list. A rule would be pointless if it asked every time, so the card stands in for that: which folders, what sets it off, what it does, and what it would do to what's there now. In return every action is shown, can be undone, and is written down before it happens. A rule can move, convert and make copies. It can't delete, and there's no way to ask for it.
 
@@ -12,7 +21,7 @@ macOS's file events only say "look again". What's new is found by comparing the 
 It has to stay the same for 3 seconds, or 8 for a folder, with no half-downloaded twin beside it, no Git lock in it and no program using it. A finished-looking file next to a stale download from days ago isn't held up.
 
 ## Rules that always do the same thing never ask an AI
-A conversion or a fixed folder is plain app logic. Only a rule that has to judge sends anything, and only it and the sentence box carry the sparkle.
+A conversion or a fixed folder is plain app logic. Only a rule that has to judge sends anything, and only it and the sentence box carry the provider's logo.
 
 ## A rule that judges picks among folders that exist
 It gets the same structure as Organize My Mac and answers with a folder's number. A folder it wasn't sent, or no answer, counts as not sure. Not sure means the file stays and the person is asked once. The answer is remembered for that rule. Rejected letting it make folders by itself, which turns a messy Downloads into a messy everything.

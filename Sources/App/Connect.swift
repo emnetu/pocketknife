@@ -33,7 +33,7 @@ enum AIUse: String, CaseIterable, Identifiable {
         case .freeUp: "Names, folders, sizes and dates of up to 200 files."
         case .slow: "Names, commands, projects and load of programs. Passwords and keys are taken out first."
         case .organize: "Names, folders, sizes, dates and kinds of up to 260 items, and what you ask about them."
-        case .rules: "Your sentence and the names of your folders. Rules that judge also send names, sizes, dates and kinds of new files as they arrive, and a few file names from each folder."
+        case .rules: "Your sentence and the names of your folders. Rules that judge also send names, sizes, dates and kinds of new files as they arrive, and a few file names from each folder. Never what’s in a file: naming files reads them on this Mac. A name it gives is a name like any other after that."
         case .document: "Nothing, unless you pick it for a document. Then the text in it."
         }
     }

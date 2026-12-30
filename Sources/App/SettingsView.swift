@@ -44,7 +44,7 @@ struct SettingsView: View {
                 SuggestionSettings()
             }
         }
-        .formStyle(.grouped).frame(width: 520, height: 500)
+        .formStyle(.grouped).frame(width: 520, height: 560)
         .onAppear { model.checkFinder() }
     }
 }

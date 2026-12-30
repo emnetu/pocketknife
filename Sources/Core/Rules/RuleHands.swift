@@ -39,7 +39,7 @@ extension MoveRecord {
 /// Does what a rule says to one thing. Every step is written down first, and nothing is ever overwritten.
 struct RuleHands: Sendable {
     static let tool = "rules"
-    let logs: URL, limits: Limits, trash: (@Sendable (URL) throws -> URL)?
+    let logs: URL, home: URL, limits: Limits, trash: (@Sendable (URL) throws -> URL)?
 
     /// There was nothing to do, which isn't a failure: the file is already small enough, say.
     struct Nothing: Error {}
@@ -64,14 +64,15 @@ struct RuleHands: Sendable {
     func rename(_ item: Arrival, to stem: String) throws -> MoveRecord {
         let folder = item.url.deletingLastPathComponent(), ext = item.url.pathExtension
         guard stem.caseInsensitiveCompare(item.url.stem) != .orderedSame else { throw Nothing() }
-        guard Self.project(around: folder) == nil else { throw Stuck(errorDescription: "“\(folder.lastPathComponent)” is part of a project now, and names in a project matter to it.") }
+        guard Self.project(around: folder, home: home) == nil else { throw Stuck(errorDescription: "“\(folder.lastPathComponent)” is part of a project now, and names in a project matter to it.") }
         guard let now = Arrival(item.url), now.mark == item.mark, now.fingerprint() == item.fingerprint() else { throw Problem("It changed while it was being read.") }
         return try logged(item) { log in try log.move(item.url, to: Self.free(ext.isEmpty ? stem : "\(stem).\(ext)", isFolder: false, in: folder)) }
     }
     /// The project a folder is, or is somewhere inside of.
-    static func project(around folder: URL) -> Project? {
-        var at = folder.resolvingSymlinksInPath()
-        for _ in 0..<12 where at.path.count > 1 && at.path != URL.homeDirectory.path { if let found = Projects.recognize(at) { return found }; at.deleteLastPathComponent() }
+    /// Downloads and its neighbours aren't one, even with a loose package.json in them. Nor is a home folder kept in Git.
+    static func project(around folder: URL, home: URL) -> Project? {
+        var at = folder.resolvingSymlinksInPath(); let home = home.resolvingSymlinksInPath().path, usual = Set(["Desktop", "Downloads", "Documents", "Pictures", "Movies", "Music"].map { home + "/" + $0 })
+        for _ in 0..<12 where at.path.count > 1 && at.path != home && !usual.contains(at.path) { if let found = Projects.recognize(at) { return found }; at.deleteLastPathComponent() }
         return nil
     }
 

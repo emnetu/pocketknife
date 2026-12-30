@@ -44,7 +44,7 @@ public actor RuleRunner {
 
     public init(_ setup: Setup = Setup()) {
         self.setup = setup; file = setup.place.appendingPathComponent("rules.json")
-        hands = RuleHands(logs: setup.place.appendingPathComponent("Moves", isDirectory: true), limits: setup.limits, trash: setup.trash)
+        hands = RuleHands(logs: setup.place.appendingPathComponent("Moves", isDirectory: true), home: setup.home, limits: setup.limits, trash: setup.trash)
     }
 
     // MARK: Starting and stopping
@@ -128,7 +128,7 @@ public actor RuleRunner {
             guard let tool = Rule.usable.first(where: { $0.id == id }), (try? tool.checked(settings)) != nil else { throw Problem("That tool can’t run by itself.") }
         case .name:
             if let why = Writer.macProblem { throw Problem("Reading files to name them uses Apple’s model on this Mac. \(why)") }
-            for folder in rule.folders { if RuleHands.project(around: folder) != nil { throw Problem("“\(folder.lastPathComponent)” is part of a project. Names in a project matter to it, so rules don’t change them.") } }
+            for folder in rule.folders { if RuleHands.project(around: folder, home: setup.home) != nil { throw Problem("“\(folder.lastPathComponent)” is part of a project. Names in a project matter to it, so rules don’t change them.") } }
         case .sort:
             var home = stat(); guard stat(setup.home.path, &home) == 0 else { throw Problem("Your home folder can’t be found.") }
             for folder in rule.folders { var info = stat(); if stat(folder.path, &info) == 0, info.st_dev != home.st_dev { throw Problem("“\(folder.lastPathComponent)” is on another disk. Rules only move things on the same one.") } }

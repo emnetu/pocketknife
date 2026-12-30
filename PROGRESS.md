@@ -73,6 +73,8 @@ Built on 30 December 2026: the page, the card, the watching, the notice under th
 - `--self-check --screens` with `PK_ONLY=rules` goes from the sentence to Undo, a question, pause and delete. `--shots FOLDER rules` takes the pictures.
 - Claude read four sentences right and sorted six made-up files, one with an instruction in its name. `PK_LIVE_RULES=claude` repeats it in `RuleTests`. ChatGPT and Copilot have not been tried with it.
 - **Not tried:** anyone's real Desktop or Downloads, macOS's own questions about those folders on a first run, a real browser's download, iCloud Drive, an external disk, days of running, and a click with a real mouse on the notice.
+- **Naming by what's in a file** was added the same day, as a rule and as one switch on the page and in Settings. Tested on made-up scans, a PDF, notes, receipts in English and Swedish, an empty page, a broken PDF, files that were already well named, and macOS's own stock photos. Scans and papers got names such as "Receipt Reed Hardware 3 May 2026", photos "Bald Eagle" or "Tennis ball". Weaker ones: "Cookie bite" for a fortune cookie, "Orange flower" for a poppy. Text in a file that asked for a name of its own was ignored.
+- **Not tried with naming:** real downloads, long real contracts, handwriting, other languages than English and Swedish, photos of people, and a Mac without Apple Intelligence. Videos, music, spreadsheets, slides and zips keep their names.
 - **Limits:** only things right inside a watched folder count. It works while Pocketknife is open, and catches up when it opens again. It never makes new folders for a rule that judges.
 
 ### Organize My Mac
