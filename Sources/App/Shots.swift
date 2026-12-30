@@ -63,6 +63,17 @@ import SwiftUI
                 Recents.shared.refresh(); model.go(.home); await settle(5); shoot(window, "steps-home-\(look)", folder)
                 if let slack = Recents.shared.steps.first(where: { $0.kind == .shrink }) { model.take(slack); model.openTool = Tools.find(slack.tool); await settle(2); shoot(window, "steps-slack-\(look)", folder); model.openTool = nil; model.attached = [] }
             }
+            if only.hasPrefix("organize"), let home = try? PretendHome.use(folder.deletingLastPathComponent().appendingPathComponent("organize-\(look)")) {
+                let organize = OrganizeModel.shared, tool = Tools.find("organize-mac"); AIModel.shared.stand = PretendHome.provider()
+                model.openTool = tool; await settle(1.2); shoot(window, "organize-start-\(look)", folder)
+                organize.look(with: AIModel.shared.provider); await settle(2.5); shoot(window, "organize-plan-\(look)", folder)
+                if let id = organize.map?.items.first(where: { $0.name == "website" })?.id { organize.pick(id); organize.ask("What’s in here?", about: id, with: AIModel.shared.provider) }
+                window.setContentSize(.init(width: 860, height: 560)); await settle(1.5); shoot(window, "organize-small-\(look)", folder); window.setContentSize(.init(width: 1060, height: 720))
+                organize.isConfirming = true; await settle(1.5); if let sheet = window.attachedSheet { shoot(sheet, "organize-confirm-\(look)", folder) }
+                organize.apply(); await settle(3); shoot(window, "organize-done-\(look)", folder)
+                if let m = organize.map, m.root.path != home.resolvingSymlinksInPath().path { print("wrong folder") }
+                AIModel.shared.stand = nil; PretendHome.putBack(); model.openTool = nil
+            }
             if "home-drag".hasPrefix(only) || only == "home-drag" {
                 let over = NSHostingView(rootView: NavigationSplitView { Sidebar(queue: model.queue).navigationSplitViewColumnWidth(214) } detail: { HomeView(queue: model.queue).navigationTitle("Home").overlay { Unfolded(held: Array(files.prefix(1))) } }.environmentObject(model).environment(\.controlActiveState, .key))
                 over.sizingOptions = []; over.sceneBridgingOptions = [.toolbars, .title]; let stage = Self.stage(over); await settle(1.6); shoot(stage, "home-drag-\(look)", folder); stage.orderOut(nil)

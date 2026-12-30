@@ -36,7 +36,7 @@ Estimate at the start (29 December 2026, 6:20 PM): about three hours of working 
 | README screenshots | Done in the new design, with made-up files and sample pictures drawn for this |
 | README demo, made with our own recorder | Waiting for one real recording |
 
-That covers every job on the list of 102, in 86 tools. Upscale Image and Compress Audio were added later and make 88, and Archive Old Projects and What's Slowing My Mac make 90. Some do two or three of the jobs, and the 14 developer tools are tabs of one Developer panel, as Thomas asked.
+That covers every job on the list of 102, in 86 tools. Upscale Image and Compress Audio were added later and make 88. Archive Old Projects, Organize My Mac and What's Slowing My Mac make 91. Some do two or three of the jobs, and the 14 developer tools are tabs of one Developer panel, as Thomas asked.
 
 What was checked for the 79 new tools:
 
@@ -63,6 +63,15 @@ Built on 30 December 2026: the page, the list, the card in the menu bar panel an
 - **Checked by looking only:** the real programs on this Mac were read and sorted, and nothing was quit.
 - **Not checked:** memory really running low (the card was seen with a made-up level), a real reply from an AI provider, and quitting a real app that has unsaved work.
 - **Limits:** Docker containers aren't looked at, only programs on the Mac itself. When an editor doesn't say which folders it has open, projects count as open. macOS doesn't say when an app was last used, so that starts when Pocketknife does.
+
+### Organize My Mac
+
+- Tested only on made-up home folders, never on anyone's real files. 3,000 random plans, most of them nonsense, were carried out and undone: every project kept every file, nothing in a system or app folder changed, and Undo restored names, contents, dates and file numbers exactly.
+- One real answer from Claude on a made-up home folder took 29 seconds and gave ten sensible changes. ChatGPT and Copilot have not been tried with it.
+- A made-up home folder with 15,740 items was read in 1 second and planned in a tenth of one. Folders past the fifth level, and ones with over 800 things in them, move whole and aren't listed one by one.
+- `--self-check --screens` with `PK_ONLY=organize-mac` goes from the first press to Undo. `--shots FOLDER organize` takes the pictures.
+- `PK_LIVE_ORGANIZE=claude` and `PK_SCALE=1` repeat the real answer and the timing in `OrganizeTests`.
+- Not tried: iCloud Drive folders, an external disk, and macOS's own questions about the Desktop, Documents and Downloads on a first run.
 
 ### Archive Old Projects
 

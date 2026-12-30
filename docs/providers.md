@@ -9,7 +9,7 @@ The rule for all three: the app starts the provider's own command-line tool, the
 | Tool | Claude Code (`claude`) | Codex CLI (`codex`) | Copilot CLI (`copilot`) |
 | Sign in | `claude auth login` | `codex login` | `copilot login` |
 | Tools off | `--tools ""`, no MCP, no settings, no saved session | Read-only sandbox, web search off, no user config, not saved | `--available-tools ""`, built-in servers off, own `COPILOT_HOME`; any request for a tool is refused |
-| Real answers seen | Ask and Free Up Space | Not yet: usage limit until 4 January 2027 | Ask and Free Up Space |
+| Real answers seen | Ask, Free Up Space and Organize My Mac | Not yet: usage limit until 4 January 2027 | Ask and Free Up Space |
 | Sign-in button tested | Not yet, already signed in | Not yet, already signed in | Not yet, already signed in |
 
 ## Claude
@@ -36,6 +36,7 @@ The CLI also accepts the GitHub CLI's sign-in (`gh`). Signing out would sign the
 - **Ask:** the words typed, plus the name, kind and size of attached files.
 - **Free Up Space**, with AI on: name, folder, size and dates of up to 200 files.
 - **What's Slowing My Mac**, with AI on: for up to 60 programs that aren't in use, the name, command line, project name, ports, and how long it has run and been idle. Passwords, keys, addresses and your user name are taken out first. Programs in use aren't sent.
+- **Organize My Mac**, with AI on: name, folder, size, date and kind of up to 260 folders and files, and the notes typed about the plan. A question sends the same about one item and the names around it.
 - **Summarize** and **Ask a Document:** nothing, unless you pick a provider for that document. Then it gets the document's text, and the screen says so first.
 - **Screenshot Sweep**, name suggestions and every other tool: nothing goes to a provider.
 
