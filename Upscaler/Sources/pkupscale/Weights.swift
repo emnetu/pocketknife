@@ -40,13 +40,29 @@ struct Weights {
         return all["\(name).bias"].map { y + $0 } ?? y
     }
 
-    /// Group normalisation the way PyTorch does it, worked out in full precision.
-    func groupNorm(_ name: String, _ x: MLXArray, groups: Int, eps: Float) -> MLXArray {
-        let (b, h, w, c) = x.shape4
-        var y = x.asType(.float32).reshaped(b, h * w, groups, c / groups).transposed(0, 2, 1, 3).reshaped(b, groups, -1)
-        y = MLXFast.layerNorm(y, eps: eps).reshaped(b, groups, h * w, c / groups).transposed(0, 2, 1, 3).reshaped(b, h, w, c)
-        return (y * self["\(name).weight"] + self["\(name).bias"]).asType(x.dtype)
+    /// Group normalisation the way PyTorch does it, worked out in full precision. `bend` applies silu in the same pass.
+    func groupNorm(_ name: String, _ x: MLXArray, groups: Int, eps: Float, bend: Bool = false) -> MLXArray {
+        let (h, w, c) = (x.dim(1), x.dim(2), x.dim(3)), each = c / groups
+        let sums = Self.sums([x.reshaped(h, w, c)], template: [("T", x.dtype), ("G", groups)], grid: (groups, h, 1), threadGroup: (groups, 1, 1), outputShapes: [[h, groups, 2]], outputDTypes: [.float32])[0]
+        let average = (sums / Float(w * each)).mean(axis: 0), mean = average[0..., 0], spread = rsqrt(average[0..., 1] - mean * mean + eps)
+        let scale = self["\(name).weight"].asType(.float32) * repeated(spread, count: each), shift = self["\(name).bias"].asType(.float32) - repeated(mean, count: each) * scale
+        return bend ? Self.applyBent(x, scale, shift) : Self.apply(x, scale, shift)
     }
+    private static let apply = compile(shapeless: true) { (x: MLXArray, scale: MLXArray, shift: MLXArray) in (x.asType(.float32) * scale + shift).asType(x.dtype) }
+    private static let applyBent = compile(shapeless: true) { (x: MLXArray, scale: MLXArray, shift: MLXArray) in silu(x.asType(.float32) * scale + shift).asType(x.dtype) }
+    /// The sum and the sum of squares of each group in each row. Three to eight times faster than doing it with whole-array steps.
+    private static let sums = MLXFast.metalKernel(name: "pk_group_sums", inputNames: ["x"], outputNames: ["out"], source: """
+        uint row = thread_position_in_grid.y, group = thread_position_in_grid.x, wide = x_shape[1], all = x_shape[2], each = all / G;
+        const device T* p = x + size_t(row) * wide * all + group * each;
+        float sum = 0, squares = 0;
+        for (uint i = 0; i < wide; i++, p += all) {
+            float a = 0, b = 0;
+            for (uint k = 0; k < each; k++) { float v = float(p[k]); a += v; b += v * v; }
+            sum += a; squares += b;
+        }
+        size_t at = (size_t(row) * G + group) * 2;
+        out[at] = sum; out[at + 1] = squares;
+    """)
 }
 
 func silu(_ x: MLXArray) -> MLXArray { x * sigmoid(x) }

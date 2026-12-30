@@ -27,8 +27,8 @@ struct VAE {
     private func at(_ name: String, _ inner: String) -> String { w.has("\(name).\(inner).weight") ? "\(name).\(inner)" : name }
 
     private func resnet(_ n: String, _ x: MLXArray) -> MLXArray {
-        var y = w.conv("\(n).conv1", silu(w.groupNorm("\(n).norm1", x, groups: 32, eps: 1e-6)))
-        y = w.conv("\(n).conv2", silu(w.groupNorm("\(n).norm2", y, groups: 32, eps: 1e-6)))
+        var y = w.conv("\(n).conv1", w.groupNorm("\(n).norm1", x, groups: 32, eps: 1e-6, bend: true))
+        y = w.conv("\(n).conv2", w.groupNorm("\(n).norm2", y, groups: 32, eps: 1e-6, bend: true))
         return y + (w.has("\(n).conv_shortcut.weight") ? w.conv("\(n).conv_shortcut", x) : x)
     }
     private func middle(_ n: String, _ x: MLXArray) -> MLXArray {
@@ -45,7 +45,7 @@ struct VAE {
             for j in 0..<2 { x = resnet("encoder.down_blocks.\(i).resnets.\(j)", x) }
             if i < 3 { x = w.conv("encoder.down_blocks.\(i).downsamplers.0.conv", padded(x, widths: [0, [0, 1], [0, 1], 0]), stride: 2, padding: 0) }
         }
-        x = silu(w.groupNorm(at("encoder.conv_norm_out", "norm"), middle("encoder.mid_block", x), groups: 32, eps: 1e-6))
+        x = w.groupNorm(at("encoder.conv_norm_out", "norm"), middle("encoder.mid_block", x), groups: 32, eps: 1e-6, bend: true)
         return w.conv(at("encoder.conv_out", "conv2d"), x)[.ellipsis, 0..<16].asType(.float32) * scaling
     }
 
@@ -60,7 +60,7 @@ struct VAE {
             else { x = repeated(repeated(x, count: 2, axis: 1), count: 2, axis: 2) }
             x = w.conv("\(n).conv", x)
         }
-        x = silu(w.groupNorm(at("decoder.conv_norm_out", "norm"), x, groups: 32, eps: 1e-6))
+        x = w.groupNorm(at("decoder.conv_norm_out", "norm"), x, groups: 32, eps: 1e-6, bend: true)
         return w.conv(at("decoder.conv_out", "conv2d"), x).asType(.float32)
     }
 }
