@@ -12,7 +12,6 @@ Nothing here stops the build. Each item says what stays unproven until it's done
 - **ChatGPT live test.** Works against recorded replies only. The Codex usage limit resets on 4 January 2027 at 3:23 PM. Sign-in is detected; no live reply has been seen.
 - **Try the Mac tools that need you.** Clean Keyboard and the mouse wheel switch need Accessibility permission. Wi-Fi Password asks for an administrator's password. The rest of the list is under Phase 2.
 - **Try the tools that need your eyes or voice.** Screenshot and Capture Text need Screen Recording permission, Record Audio needs the microphone, and Color Picker needs a click on the screen. Their engines pass with stand-ins.
-- **Apple Developer account**, to sign and notarize a download other people can open. The steps are in `docs/releasing.md`.
 - **Say when to release.** The GitHub repo is public since 30 December 2026. There's no download yet.
 - **Claude's logo.** It stays in the app and the pictures. Anthropic's guidelines ask for approval to use it, and that's still open.
 

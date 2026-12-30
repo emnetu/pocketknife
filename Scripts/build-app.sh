@@ -1,9 +1,8 @@
 #!/bin/bash
 # Builds build/<Name>.app with its Finder extension and helpers.
 #   Scripts/build-app.sh [debug|release]
-# Set SIGN_IDENTITY to a Developer ID to sign for distribution. Without it the app gets a plain
-# ad-hoc signature that runs on this Mac only. macOS ties permissions to the signature, so it can
-# ask for them again after a rebuild.
+# The app gets a plain ad-hoc signature, with no developer account behind it. macOS ties permissions to
+# the signature, so it can ask for them again after a rebuild.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 CONFIG="${1:-release}"
@@ -11,7 +10,6 @@ CONFIG="${1:-release}"
 info() { sed -n "s/.*static let $1 = \"\(.*\)\"/\1/p" Sources/Registry/AppInfo.swift | head -1; }
 NAME="$(info name)"; ID="$(info bundleID)"; SCHEME="$(info urlScheme)"; VERSION="$(info version)"
 BUILD="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
-IDENTITY="${SIGN_IDENTITY:--}"
 
 swift build -c "$CONFIG"
 BIN="$(swift build -c "$CONFIG" --show-bin-path)"
@@ -37,6 +35,8 @@ LIC="$STAGE/Contents/Resources/Licenses"; mkdir -p "$LIC"
 cp LICENSE "$LIC/$NAME-MIT.txt"
 for d in Vendor/ffmpeg/licenses Vendor/blood/licenses Vendor/upscaler/licenses; do if [ -d "$d" ]; then cp "$d"/* "$LIC/"; fi; done
 if [ -f THIRD_PARTY.md ]; then cp THIRD_PARTY.md "$LIC/"; fi
+# Some licences come read-only. Nobody could then clear the mark macOS puts on a download without errors.
+chmod -R u+w "$STAGE"
 
 fill() { sed -e "s/@NAME@/$NAME/g" -e "s/@ID@/$ID/g" -e "s/@SCHEME@/$SCHEME/g" -e "s/@VERSION@/$VERSION/g" -e "s/@BUILD@/$BUILD/g" "$1"; }
 fill Config/App-Info.plist > "$STAGE/Contents/Info.plist"
@@ -44,9 +44,8 @@ fill Config/Finder-Info.plist > "$EXT/Contents/Info.plist"
 plutil -lint -s "$STAGE/Contents/Info.plist" "$EXT/Contents/Info.plist"
 
 sign() { # path identifier [entitlements]
-  local args=(--force --sign "$IDENTITY" --identifier "$2")
+  local args=(--force --sign - --identifier "$2")
   if [ -n "${3:-}" ]; then args+=(--entitlements "$3"); fi
-  if [ "$IDENTITY" != "-" ]; then args+=(--options runtime --timestamp); fi
   codesign "${args[@]}" "$1"
 }
 for h in "$STAGE/Contents/Helpers/"*; do if [ -f "$h" ]; then sign "$h" "$ID.helper.$(basename "$h")"; fi; done
