@@ -75,6 +75,10 @@ import SwiftUI
         }
     }
     func stop() { task?.cancel(); state = .idle }
+    #if DEBUG
+    /// Made-up sizes, for films and pictures.
+    func stage(_ folder: String, _ made: [String: [Node]]) { root = folder; here = folder; children = made; tints = [:]; state = .ready }
+    #endif
 
     func drop(_ paths: Set<String>) {
         for path in paths { children[Self.parent(path)]?.removeAll { $0.path == path } }

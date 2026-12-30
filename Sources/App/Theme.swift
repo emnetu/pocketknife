@@ -44,7 +44,11 @@ enum Theme {
         static let strong = Font.system(size: 13, weight: .semibold)
         static let small = Font.system(size: 11)
     }
+    #if DEBUG
+    static var quick: Animation { Film.slowed(.spring(response: 0.32, dampingFraction: 0.82)) }
+    #else
     static let quick = Animation.spring(response: 0.32, dampingFraction: 0.82)
+    #endif
 
     static func pair(_ light: UInt32, _ dark: UInt32, lightAlpha: Double = 1, darkAlpha: Double = 1) -> Color {
         Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? ns(dark, darkAlpha) : ns(light, lightAlpha) })

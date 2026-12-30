@@ -23,7 +23,7 @@ struct Knife: View {
             handle
         }.compositingGroup().frame(width: 640, height: 640)
     }
-    private func blade(_ top: UInt32, _ bottom: UInt32, _ turn: Double, _ length: Double, _ width: Double) -> some View {
+    func blade(_ top: UInt32, _ bottom: UInt32, _ turn: Double, _ length: Double, _ width: Double) -> some View {
         ZStack {
             if flat { Blade().stroke(.black, lineWidth: 60).blendMode(.destinationOut) }
             Blade().fill(flat ? AnyShapeStyle(.black) : AnyShapeStyle(Self.tone(top, bottom)))
@@ -36,7 +36,7 @@ struct Knife: View {
         .frame(width: width, height: length).shadow(color: .black.opacity(flat ? 0 : 0.18), radius: 12, y: 6)
         .rotationEffect(.degrees(turn), anchor: .bottom).position(x: pivot.x, y: pivot.y - length / 2)
     }
-    private var handle: some View {
+    var handle: some View {
         ZStack {
             if flat { Capsule().stroke(.black, lineWidth: 76).blendMode(.destinationOut) }
             Capsule().fill(flat ? AnyShapeStyle(.black) : AnyShapeStyle(Self.tone(0x3F9BFF, 0x1560E8)))

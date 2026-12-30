@@ -9,6 +9,11 @@ struct ToolScene: View {
     var on = false
     static let size = CGSize(width: 200, height: 124)
     @Environment(\.accessibilityReduceMotion) private var still
+    #if DEBUG
+    static var wake: Animation { Film.slowed(.spring(response: 0.5, dampingFraction: 0.72)) }
+    #else
+    static let wake = Animation.spring(response: 0.5, dampingFraction: 0.72)
+    #endif
 
     var body: some View {
         GeometryReader { g in
@@ -18,7 +23,7 @@ struct ToolScene: View {
                 scene.frame(width: Self.size.width, height: Self.size.height).scaleEffect(s)
             }.frame(width: g.size.width, height: g.size.height).clipped()
         }
-        .animation(still ? nil : .spring(response: 0.5, dampingFraction: 0.72), value: on).accessibilityHidden(true)
+        .animation(still ? nil : Self.wake, value: on).accessibilityHidden(true)
     }
     var tint: Color { Hue.of(tool.id, tool.category).deep }
 

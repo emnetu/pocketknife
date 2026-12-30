@@ -69,6 +69,7 @@ final class FloatingPanel: NSPanel {
             exit(0)
         }
         if let i = CommandLine.arguments.firstIndex(of: "--shots") { let a = CommandLine.arguments; Task { await Shots.run(to: URL(fileURLWithPath: a[i + 1]), only: a.count > i + 2 ? a[i + 2] : ""); exit(0) }; return }
+        if let i = CommandLine.arguments.firstIndex(of: "--film") { let a = CommandLine.arguments; Task { for scene in a.dropFirst(i + 2) { await Film.run(to: URL(fileURLWithPath: a[i + 1]), scene) }; fflush(stdout); exit(0) }; return }
         if CommandLine.arguments.contains("--self-check") { Task { let code = await SelfCheck.run(); fflush(stdout); exit(code) }; return }
         #endif
         SuggestionModel.shared.start()
