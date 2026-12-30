@@ -24,7 +24,9 @@ cp "$SRC/4xNomosWebPhoto_RealPLKSR.safetensors" "$OUT/fast.safetensors"
 
 # SwiftPM's older build system: the newer one compiles MLX's Metal files too, which needs a separate download from Apple.
 cd Upscaler
-build=(swift build -c release --build-system native -j "${POCKETKNIFE_JOBS:-$(sysctl -n hw.perflevel0.logicalcpu)}")
+# Without the maps, MLX's own error messages carry the path of the folder it was built in, and so whose Mac it was.
+map="$ROOT=."
+build=(swift build -Xcc "-ffile-prefix-map=$map" -Xcxx "-ffile-prefix-map=$map" -Xswiftc -file-prefix-map -Xswiftc "$map" -c release --build-system native -j "${POCKETKNIFE_JOBS:-$(sysctl -n hw.perflevel0.logicalcpu)}")
 "${build[@]}"
 cp "$("${build[@]}" --show-bin-path)/pkupscale" "$OUT/pkupscale"
 strip -x "$OUT/pkupscale"
