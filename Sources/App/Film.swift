@@ -196,7 +196,7 @@ import SwiftUI
         Fixtures.findings(); CleanUp.shared.free.state = .ready(review, FreeUpModel.note(plan)); AppModel.shared.openTool = Tools.find("free-up-space")
         let w = await window(WindowView(), grain: 8), wide = 797.0, unit = wide / Double(review.all), left = 238.0, bar = 163.0, end = left + Double(review.total) * unit
         review.reach(0); await settle(0.5)
-        await take("free-up", w, .init(x: 214, y: 52, width: 846, height: 476), grain: 8, rate: 40, slow: 4, from: .init(x: left + 2, y: bar)) { hand in
+        await take("free-up", w, .init(x: 214, y: 52, width: 846, height: 476), grain: 8, rate: 40, slow: 7, from: .init(x: left + 2, y: bar)) { hand in
             await hand.down(); await hand.wait(0.1)
             await hand.move(to: .init(x: end + 3, y: bar), 1.5, bend: 0, dragging: true, ease: { $0 * $0 * (3 - 2 * $0) }); hand.mark("full")
             await hand.wait(0.1); hand.up(); await hand.wait(0.15)

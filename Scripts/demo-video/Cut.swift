@@ -22,6 +22,8 @@ let arrow: (pic: MTLTexture, size: CGSize, hot: CGPoint) = {
 /// A filmed part of the app, hung in the space.
 struct Panel {
     let take: Take; var x: Double, y: Double; let unit: Double, map: [(Double, Double)]; var radius = 14.0
+    /// Where one page of the app gives way to another, and for how long the two blend.
+    var soft: [(Double, Double)] = []
     /// `map` pairs moments of the film with moments of the take.
     func at(_ t: Double) -> Double { if t <= map[0].0 { return map[0].1 }; for (a, b) in zip(map, map.dropFirst()) where t < b.0 { return mix(a.1, b.1, (t - a.0) / (b.0 - a.0)) }; return map.last!.1 }
     /// A point of the window, in the space.
@@ -36,7 +38,9 @@ struct Panel {
         // The app's picture changes once a frame, the way a screen does. The camera and the pointer are what blur.
         let w = take.part.width * unit, h = take.part.height * unit, r = radius * unit
         m.shadow(x: x, y: y + 26 * unit, width: w * 0.97, height: h * 0.97, radius: r, soft: 26 * unit, opacity: opacity)
-        m.film(take, at: at((t * 60 + 1e-6).rounded(.down) / 60), x: x, y: y, width: w, radius: r, opacity: opacity)
+        let now = (t * 60 + 1e-6).rounded(.down) / 60, blend = soft.first { now >= $0.0 && now < $0.0 + $0.1 }
+        if let blend { m.film(take, at: at(blend.0 - 0.02), x: x, y: y, width: w, radius: r, opacity: opacity) }
+        m.film(take, at: at(now), x: x, y: y, width: w, radius: r, opacity: opacity * (blend.map { inOut(part(now, $0.0 - 1 / 60, $0.0 + $0.1)) } ?? 1))
         m.box(x: x, y: y, width: w, height: h, radius: r, colour: .init(1, 1, 1, 0.13), opacity: opacity, line: 0.6 * unit)
         if pointer > 0 { let p = take.pointer(at(t)), q = spot(p.x, p.y); hand(&m, q.x, q.y, unit * 1.55, opacity: pointer, t, press) }
     }
@@ -69,10 +73,13 @@ func B(_ n: Double) -> Double { Beat.at(n) }
 let big = 1920.0 / 846
 
 let free = Take("free-up")
+/// It was filmed slower than the others, so its numbers turn smoothly. `f` is in seconds of a take four times slowed.
+private func f(_ mark: String, _ n: Int, _ more: Double) -> Double { free.mark(mark, n) + more * free.slow / 4 }
+private func f(_ mark: String, _ more: Double) -> Double { f(mark, 0, more) }
 let clean = Panel(take: free, x: 0, y: 0, unit: big, map: [
-    (0, 2.6), (B(4), free.mark("full") + 0.05), (B(4) + 0.35, free.mark("up") + 0.2), (B(5.6), free.mark("up") + 0.5), (B(7.5), free.mark("there")), (B(8) - 0.08, free.mark("down", 1) - 0.12), (B(8), free.mark("down", 1) + 0.12),
+    (0, f("full", -4.55)), (B(4), f("full", 0.05)), (B(4) + 0.35, f("up", 0.2)), (B(5.6), f("up", 0.5)), (B(7.5), f("there", 0)), (B(8) - 0.08, f("down", 1, -0.12)), (B(8), f("down", 1, 0.12)),
     // The question that comes here is cut.
-    (B(8) + 0.08, free.mark("up", 1) - 0.05), (B(9) - 0.05, free.mark("gone") - 0.03), (B(9) + 0.4, free.mark("gone") + 1.3), (B(10) - 0.08, free.mark("freed") - 0.04), (B(10) - 0.06, free.mark("freed") + 0.06), (B(10) + 0.9, free.mark("freed") + 3.1)])
+    (B(8) + 0.08, f("up", 1, -0.05)), (B(9) - 0.05, f("gone", -0.03)), (B(9) + 0.4, f("gone", 1.3)), (B(10) - 0.08, f("freed", -0.04)), (B(10) - 0.06, f("freed", 0.06)), (B(10) + 0.9, f("freed", 3.1))], soft: [(B(10) - 0.07, 0.1)])
 
 let slow = Take("slow")
 let quit = Panel(take: slow, x: 3000, y: 380, unit: big, map: [
@@ -86,12 +93,12 @@ let photo = Panel(take: sharp, x: 3000, y: 2900, unit: 2.2, map: [
 
 let say = Take("rules")
 let rule = Panel(take: say, x: 0, y: 2900, unit: big, map: [
-    (B(48) - 0.6, 0.55), (B(48.2), say.mark("type")), (B(50.9), say.mark("typed")), (B(51), 4.0), (B(51.7), say.mark("there")), (B(52) - 0.08, say.mark("down") - 0.1), (B(52), say.mark("down") + 0.12), (B(52) + 0.08, say.mark("up") - 0.02), (B(52) + 0.2, say.mark("card") - 0.02), (B(53.7) + 0.1, 8.2), (B(53.7) + 0.15, 9.9), (B(56.6), 10.8)])
+    (B(48) - 0.6, 0.55), (B(48.2), say.mark("type")), (B(50.9), say.mark("typed")), (B(51), 4.0), (B(51.7), say.mark("there")), (B(52) - 0.08, say.mark("down") - 0.1), (B(52), say.mark("down") + 0.12), (B(52) + 0.08, say.mark("up") - 0.02), (B(52) + 0.2, say.mark("up") + 0.02), (B(52) + 0.21, say.mark("card") + 0.35), (B(53.7) + 0.1, 8.2), (B(53.7) + 0.15, 9.9), (B(56.6), 10.8)], soft: [(B(52) + 0.21, 0.24)])
 let told = Take("notice", clear: true)
 
 let moved = Take("organize")
 let sorted = Panel(take: moved, x: 0, y: 5400, unit: big, map: [
-    (B(40) - 0.5, 0.6), (B(42.8), 0.9), (B(43.8), moved.mark("there")), (B(44) - 0.08, moved.mark("down") - 0.1), (B(44), moved.mark("down") + 0.14), (B(44) + 0.08, moved.mark("up") - 0.02), (B(45) - 0.07, moved.mark("done") - 0.02), (B(45) + 0.75, moved.mark("done") + 3.2), (B(48), 8.6)])
+    (B(40) - 0.5, 0.6), (B(42.8), 0.9), (B(43.8), moved.mark("there")), (B(44) - 0.08, moved.mark("down") - 0.1), (B(44), moved.mark("down") + 0.14), (B(44) + 0.08, moved.mark("up") - 0.02), (B(44) + 0.13, moved.mark("go") - 0.03), (B(44) + 0.14, moved.mark("go") + 0.08), (B(45) - 0.07, moved.mark("done") - 0.02), (B(45) + 0.75, moved.mark("done") + 3.2), (B(48), 8.6)], soft: [(B(44) + 0.14, 0.12)])
 
 // MARK: The wall of tools
 
@@ -173,13 +180,14 @@ let middle = [
 let later = [
     // Organize
     Hold(from: B(40), to: B(42.7), a: sorted.view(637, 196, across: 880, yaw: 0.05, pitch: 0.025, up: (478, 210, 530)), b: sorted.view(637, 198, across: 855, yaw: 0.02, pitch: 0.015, up: (482, 210, 516)), sharp: 2.3),
-    Hold(from: B(43.9), to: B(47), a: sorted.view(637, 478, across: 880, yaw: -0.02, up: (760, 470, 560)), b: sorted.view(637, 396, across: 780, yaw: 0.0, up: (637, 330, 680)), sharp: 2.2),
+    Hold(from: B(43.9), to: B(tall ? 44.3 : 47), a: sorted.view(637, 478, across: 880, yaw: -0.02, up: (760, 470, 560)), b: sorted.view(637, 396, across: 780, yaw: 0.0, up: (756, 468, 556)), sharp: 2.2)]
+    + (tall ? [Hold(from: B(45.5), to: B(47), a: sorted.view(637, 0, across: 1, up: (637, 372, 760)), b: sorted.view(637, 0, across: 1, up: (637, 370, 730)), sharp: 2.2)] : []) + [
     // Say it once.
     Hold(from: B(48), to: B(52.4), a: rule.view(637, 316, across: 675, yaw: 0.05, pitch: 0.025, up: (637, 292, 590)), b: rule.view(637, 319, across: 640, yaw: 0.0, pitch: 0.01, up: (637, 297, 560)), sharp: 2.3),
     Hold(from: B(53.8), to: B(56.5), a: rule.view(790, 190, across: 540, yaw: -0.03, pitch: 0.02, up: (806, 190, 465)), b: rule.view(794, 194, across: 508, yaw: -0.02, pitch: 0.015, up: (810, 192, 448)), sharp: 2.2),
     Hold(from: B(57.9), to: B(60.7), a: View(x: 500, y: tall ? 4300 : 4270, near: tall ? 0.92 : 1.42, yaw: 0.06, pitch: 0.02), b: View(x: 500, y: tall ? 4300 : 4270, near: tall ? 1.0 : 1.54, yaw: 0.0), sharp: 2.3),
     // The race
-    Hold(from: B(62), to: B(69.6), a: View(x: tall ? 0 : -40, y: 10480, near: tall ? 0.97 : 1.04, yaw: 0.05, pitch: 0.02), b: View(x: tall ? 0 : -40, y: 10480, near: tall ? 1.05 : 1.15, yaw: -0.01), sharp: 2.3),
+    Hold(from: B(62), to: B(69.6), a: View(x: tall ? 0 : -40, y: 10480, near: tall ? 0.97 : 1.04, yaw: 0.05, pitch: 0.02), b: View(x: tall ? 0 : -40, y: 10480, near: tall ? 1.05 : 1.11, yaw: -0.01), sharp: 2.3),
     // The words
     Hold(from: B(71), to: B(76) - 0.02, a: View(x: 3000, y: 12500, near: 0.98, yaw: 0.07), b: View(x: 3000, y: 12500, near: 1.07, yaw: 0.0), sharp: 2.3)]
 /// The same stretch, this many seconds sooner.
@@ -231,7 +239,7 @@ func moment(_ now: Double, _ frame: CGSize) -> Moment {
     // Organize
     if !short {
         let sortUp = sorted.spot(236, 52); sorted.draw(&m, t, on: B(38.7)...(B(48) + 0.1), pointer: part(t, B(42.7), B(43.1)) * (1 - part(t, B(44.4), B(44.8))), press: [B(44)])
-        title(&m, "Claude suggests. You decide.", t, at: B(40) - 0.2, until: tall ? B(42.7) : .infinity, x: sortUp.x, y: sortUp.y - 66, size: 118, gap: 0.09, left: true, wrap: 122)
+        title(&m, "Claude suggests. You decide.", t, at: B(40) - 0.2, until: B(tall ? 42.7 : 45), x: sortUp.x, y: sortUp.y - 66, size: 118, gap: 0.09, left: true, wrap: 122)
     }
 
     // Upright, the app's own words are small, so a few more go above them.
