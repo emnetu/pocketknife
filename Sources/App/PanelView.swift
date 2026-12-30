@@ -24,12 +24,12 @@ struct PanelView: View {
                     AnswerView(ask: ask, compact: true)
                     Notice()
                 } else {
-                    if model.attached.isEmpty, let item = recents.items.first, recents.access == .allowed { Newest(item: item, open: open) }
+                    if model.attached.isEmpty, let item = recents.items.first, recents.access == .allowed { Newest(item: item, step: steps.first { $0.files.contains(item.url) }, open: open) }
                     tray
                     if model.attached.isEmpty { quick }
                     Notice()
                     if !queue.jobs.isEmpty { recent }
-                    if model.attached.isEmpty { SuggestionsView() }
+                    if model.attached.isEmpty { SuggestionsView(steps: steps.filter { step in !step.files.contains { $0 == recents.items.first?.url } }) }
                 }
             }.padding(12)
             Divider()
@@ -47,6 +47,8 @@ struct PanelView: View {
         .onAppear { typing = true; recents.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: .panelOpened)) { _ in typing = true; recents.refresh() }
     }
+
+    private var steps: [NextStep] { recents.waiting(queue) }
 
     private var field: some View {
         HStack(spacing: 10) {
@@ -146,23 +148,28 @@ struct PanelView: View {
 /// The file that just landed, with its likeliest next step. A click on it shows everything that fits.
 private struct Newest: View {
     let item: Recents.Item
+    /// When it very likely needs something, that takes the place of the usual button, with the reason.
+    var step: NextStep?
     var open: (Tool?) -> Void
     @EnvironmentObject var model: AppModel
     @State private var look: FileLook?
     var body: some View {
-        HStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) { HStack(spacing: 12) {
             Button { model.attached = [item.url]; model.attachedFromClipboard = false } label: {
                 HStack(spacing: 12) {
                     Thumbnail(url: item.url, size: 52).frame(width: 64, height: 46)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.what == "Download" ? item.url.lastPathComponent : "New \(item.what.lowercased())").font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.middle)
-                        Text(item.date.formatted(.relative(presentation: .named)).capitalizedFirst).font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1)
+                        Text(step?.why ?? item.date.formatted(.relative(presentation: .named)).capitalizedFirst).font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1)
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }.contentShape(.rect)
             }.buttonStyle(.plain).help("See everything that fits").accessibilityLabel(item.url.lastPathComponent)
-            if let first = Likely.with(item.url, look).first {
+            if let step { StepClose(step: step) }
+            else if let first = Likely.with(item.url, look).first {
                 Button(first.title) { first.act(model); if model.attached == [item.url] { open(model.openTool) } }.fixedSize()
             }
+        }
+            if let step { Button(step.title) { model.take(step) }.padding(.leading, 76) }
         }
         .padding(10).card()
         .task(id: item.url) { look = nil; if FileKind(url: item.url) == .image { look = await FileLook.quick(item.url)?.full() } }

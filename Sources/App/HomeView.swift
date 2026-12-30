@@ -15,6 +15,7 @@ struct HomeView: View {
     @Environment(\.accessibilityReduceMotion) private var still
     private let tick = NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
 
+    private var steps: [NextStep] { Array(recents.waiting(queue).prefix(3)) }
     private var results: [Job] { queue.jobs.filter { !$0.outputs.isEmpty && $0.canUndo } }
 
     var body: some View {
@@ -24,6 +25,7 @@ struct HomeView: View {
                 if !model.attached.isEmpty { InHand().id(model.attached) }
                 else {
                     latest
+                    if !steps.isEmpty { StepRow(steps: steps) }
                     if recents.access == .allowed { ThisMac(recents: recents) }
                     if !results.isEmpty { shelf }
                     VStack(alignment: .leading, spacing: 12) {
@@ -44,14 +46,16 @@ struct HomeView: View {
     }
     private func take(_ files: [URL]) { model.attached = files; model.attachedFromClipboard = false }
 
+    private func card(_ item: Recents.Item) -> NextStep? { steps.first { $0.files.contains(item.url) } }
+
     @ViewBuilder private var latest: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(recents.access == .allowed && !recents.items.isEmpty ? "Your latest" : "Start with a file").font(Theme.Text.page)
             switch recents.access {
             case .allowed where !recents.items.isEmpty:
                 HStack(spacing: 14) {
-                    Latest(item: recents.items[0], big: true)
-                    if recents.items.count > 1 { LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) { ForEach(recents.items.dropFirst().prefix(4)) { Latest(item: $0) } } }
+                    Latest(item: recents.items[0], card: card(recents.items[0]), big: true)
+                    if recents.items.count > 1 { LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) { ForEach(recents.items.dropFirst().prefix(4)) { Latest(item: $0, card: card($0)) } } }
                 }.fixedSize(horizontal: false, vertical: true)
             case .allowed: Invitation(title: "Drop anything here", note: "New screenshots and downloads will show up in this spot, ready to work on.")
             case .unasked: Invitation(title: "Your newest screenshot, download and recording, ready to work on", note: "macOS will ask about your Desktop and Downloads. Nothing leaves this Mac.", button: "Show My Latest Files") { recents.allow() }
@@ -73,6 +77,7 @@ struct HomeView: View {
 /// One recent file, seen properly, with what you'd likely do to it on the card.
 struct Latest: View {
     let item: Recents.Item
+    var card: NextStep?
     var big = false
     @EnvironmentObject var model: AppModel
     @State private var look: FileLook?
@@ -88,7 +93,7 @@ struct Latest: View {
                     Text(item.url.lastPathComponent).font(.system(size: big ? 15 : 12, weight: .semibold)).lineLimit(1).truncationMode(.middle)
                     Text("\(item.what), \(item.date.formatted(.relative(presentation: .named)))").font(.system(size: big ? 12 : 11)).foregroundStyle(.secondary).lineLimit(1)
                 }
-                HStack(spacing: 6) { ForEach(Likely.with(item.url, look).prefix(big ? 2 : 1)) { action in Button { action.act(model) } label: { Label(action.title, systemImage: action.symbol).lineLimit(1) } }; Spacer(minLength: 0) }.controlSize(big ? .large : .small)
+                HStack(spacing: 6) { ForEach(Likely.with(item.url, look, card: card).prefix(big ? 2 : 1)) { action in Button { action.act(model) } label: { Label(action.title, systemImage: action.symbol).lineLimit(1) } }; Spacer(minLength: 0) }.controlSize(big ? .large : .small)
             }.padding(big ? 14 : 10)
         }
         .clipShape(.rect(cornerRadius: 14, style: .continuous)).card(14, over: over).onHover { over = $0 }

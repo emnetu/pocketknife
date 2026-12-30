@@ -16,7 +16,46 @@ import SwiftUI
     @Published var stale: (count: Int, size: Int64) = (0, 0)
     /// The largest of the old downloads.
     @Published var biggest: [URL] = []
-    private var looking = false
+    private var looking = false, stepping = false
+    /// What arrived while the last look was still going.
+    private var later: [NextSteps.Arrival]?
+
+    /// What the newest files would very likely need next. One card each, and at most one of a kind.
+    @Published private(set) var steps: [NextStep] = []
+    @AppStorage("suggest.steps", store: Kept.store) private(set) var suggests = true
+    /// Files whose card was waved away or acted on. Numbers macOS gives a file, never its name.
+    @AppStorage("suggest.done", store: Kept.store) private var doneList = ""
+    private var done: Set<String> { Set(doneList.split(separator: " ").map(String.init)) }
+    private func finish(_ marks: [String]) {
+        doneList = (doneList.split(separator: " ").map(String.init).filter { !marks.contains($0) } + marks).suffix(1_000).joined(separator: " ")
+        steps.removeAll { !Set($0.marks).isDisjoint(with: marks) }
+    }
+    /// Never again for these files.
+    func dismiss(_ step: NextStep) { finish(step.marks) }
+    /// Whichever way a file got there, once the tool has run on it there's nothing left to suggest.
+    func finished(_ job: Job) { if job.state == .done, NextSteps.tools.contains(job.tool.id) { finish(job.inputs.compactMap(NextSteps.mark)) } }
+    func suggest(_ on: Bool) { suggests = on; if !on { steps = [] } else if access == .unasked { allow() } else { refresh() } }
+    /// Leaves out files that are being worked on right now.
+    func waiting(_ queue: JobQueue) -> [NextStep] {
+        guard access == .allowed, suggests else { return [] }
+        let busy = Set(queue.jobs.filter(\.isActive).flatMap(\.inputs).map(\.path))
+        return steps.filter { $0.files.allSatisfy { !busy.contains($0.path) } }
+    }
+    private func work(out arrivals: [NextSteps.Arrival]) {
+        guard suggests else { return }
+        guard !stepping else { later = arrivals; return }
+        stepping = true
+        let done = done
+        Task {
+            // The files show first. This follows a moment later.
+            let found = await Task.detached(priority: .utility) { await NextSteps.look(arrivals, done: done) }.value
+            stepping = false
+            // Something may have been waved away while it looked.
+            let since = self.done, now = suggests ? found.filter { since.isDisjoint(with: $0.marks) } : []
+            if steps != now { steps = now }
+            if let more = later { later = nil; work(out: more) }
+        }
+    }
 
     init() { access = Kept.store.bool(forKey: "showsLatest") || Finders.fixture != nil ? .allowed : .unasked }
 
@@ -33,10 +72,11 @@ import SwiftUI
             access = .allowed
             if items != found.items { items = found.items }
             screenshots = found.shots; stale = found.stale; biggest = found.biggest
+            work(out: found.arrivals)
         }
     }
 
-    private struct Found: Sendable { var items: [Item], shots: (Int, Int64), stale: (Int, Int64), biggest: [URL] }
+    private struct Found: Sendable { var items: [Item], shots: (Int, Int64), stale: (Int, Int64), biggest: [URL], arrivals: [NextSteps.Arrival] }
     private static var places: (shots: URL, downloads: URL) {
         if let root = Finders.fixture { return (root.appendingPathComponent("Desktop"), root.appendingPathComponent("Downloads")) }
         let set = UserDefaults(suiteName: "com.apple.screencapture")?.string(forKey: "location").map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath, isDirectory: true) }
@@ -63,7 +103,9 @@ import SwiftUI
         items = (items + rest.prefix(max(0, 5 - items.count))).sorted { $0.date > $1.date }
         // The one shown large is the newest there's something to do with.
         if let i = items.firstIndex(where: { FileKind(url: $0.url) != .other && FileKind(url: $0.url) != .folder }), i > 0 { items.insert(items.remove(at: i), at: 0) }
-        return Found(items: items, shots: (shots.count, shots.reduce(0) { $0 + $1.size }), stale: (old.count, old.reduce(0) { $0 + $1.size }), biggest: old.sorted { $0.size > $1.size }.prefix(3).map(\.url))
+        // One folder can be both, when screenshots are saved to Downloads.
+        let filmed = Set(films.map(\.url)), arrivals = (desk ?? []).map { NextSteps.Arrival(url: $0.url, date: $0.date, isRecording: filmed.contains($0.url)) } + (places.shots.path == places.downloads.path ? [] : loads.map { .init(url: $0.url, date: $0.date) })
+        return Found(items: items, shots: (shots.count, shots.reduce(0) { $0 + $1.size }), stale: (old.count, old.reduce(0) { $0 + $1.size }), biggest: old.sorted { $0.size > $1.size }.prefix(3).map(\.url), arrivals: arrivals)
     }
     /// The newest few files of one format, from the two folders someone has let the app look in.
     static func newest(_ ext: String) async -> [URL] {
@@ -110,14 +152,16 @@ import SwiftUI
 /// The one or two things someone is likeliest to want done to a file.
 struct Likely: Identifiable {
     let title: String, symbol: String
+    var tool: String?
     let act: @MainActor (AppModel) -> Void
     var id: String { title }
 
-    @MainActor static func with(_ url: URL, _ look: FileLook?) -> [Likely] {
-        func tool(_ id: String, _ title: String) -> Likely? { Tools.find(id).map { t in Likely(title: title, symbol: t.symbol) { $0.begin(t, [url]) } } }
+    /// `card` is the next step already offered for this file nearby, which isn't said twice.
+    @MainActor static func with(_ url: URL, _ look: FileLook?, card: NextStep? = nil) -> [Likely] {
+        func tool(_ id: String, _ title: String) -> Likely? { Tools.find(id).map { t in Likely(title: title, symbol: t.symbol, tool: id) { $0.begin(t, [url]) } } }
         func turn(_ format: Format) -> Likely? {
             guard !format.matches(url.pathExtension), let t = Tools.converter(for: FileKind(url: url)) else { return nil }
-            return Likely(title: "Make \(format.title)", symbol: t.symbol) { $0.begin(t, [url], ["format": .text(format.rawValue)], now: true) }
+            return Likely(title: "Make \(format.title)", symbol: t.symbol, tool: t.id) { $0.begin(t, [url], ["format": .text(format.rawValue)], now: true) }
         }
         let all: [Likely?] = switch FileKind(url: url) {
         case .image: [look.map { $0.words >= 6 } == true ? Likely(title: "Copy Text", symbol: "text.viewfinder") { $0.copyText(url) } : nil, turn(.jpeg), look.map { $0.faces.count == 1 && $0.cutout != nil } == true ? tool("remove-background", "Remove Background") : nil, tool("convert-images", "Convert"), tool("compress-images", "Compress")]
@@ -130,11 +174,19 @@ struct Likely: Identifiable {
         }
         let some = all.compactMap { $0 }
         // "Make JPEG" already says convert.
-        return Array((some.contains { $0.title.hasPrefix("Make ") } ? some.filter { $0.title != "Convert" } : some).prefix(2))
+        let said = some.contains { $0.title.hasPrefix("Make ") } ? some.filter { $0.title != "Convert" } : some, rest = said.filter { $0.tool == nil || $0.tool != card?.tool }
+        return Array((rest.isEmpty ? said : rest).prefix(2))
     }
 }
 
 extension AppModel {
+    /// Sets the step's tool up with its files and settings, in the window.
+    func take(_ step: NextStep) {
+        guard let tool = Tools.find(step.tool) else { return }
+        attachedFromClipboard = false
+        begin(tool, step.files, step.settings.filter { id, _ in tool.settings.contains { $0.id == id } }, now: step.startsAtOnce)
+        showTool(tool)
+    }
     /// Opens a tool with files in it, and starts it if there's nothing left to choose.
     func begin(_ tool: Tool, _ files: [URL], _ settings: SettingValues = [:], now: Bool = false) {
         attached = files; presets = settings; startsAtOnce = now; openTool = tool
