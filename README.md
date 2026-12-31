@@ -21,7 +21,11 @@
 
 ## Install
 
-There's no download yet, so you build it from source in Xcode. You need an Apple silicon Mac, macOS 15 or later, and Xcode 27 or later.
+You need an Apple silicon Mac and macOS 15 or later. There are two ways.
+
+### Build it from source
+
+This needs Xcode 27 or later. An app you built yourself opens without a warning from macOS.
 
 1. Get the code:
 
@@ -30,9 +34,23 @@ There's no download yet, so you build it from source in Xcode. You need an Apple
    ```
 
 2. Open `Pocketknife.xcodeproj` in Xcode and choose Product, then Build. The first build also makes the video and upscaling helpers, so it takes several minutes.
-3. Open `Pocketknife.app` in the `build` folder, and follow the card that turns on the Finder menu.
+3. Open `Pocketknife.app` in the `build` folder. [More about building](CONTRIBUTING.md)
 
-An app you built yourself opens without a warning from macOS. [More about building](CONTRIBUTING.md)
+### Download it
+
+1. Get the disk image from the [latest release](https://github.com/emnetu/pocketknife/releases/latest), open it, and drag Pocketknife to Applications.
+2. Open Pocketknife. macOS warns that it can't check the app. Click Done, not Move to Trash.
+3. Open System Settings, then Privacy & Security, and scroll down to Security. Click Open Anyway and confirm. The button is there for about an hour after you tried to open the app.
+
+Or, instead of steps 2 and 3, run this in Terminal. It removes the "downloaded" mark from Pocketknife only, and then the app opens normally:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Pocketknife.app
+```
+
+**Why the warning?** macOS warns about any downloaded app that Apple hasn't checked, which Apple calls notarizing. That needs a paid Apple Developer membership. Pocketknife is a free open-source project, so it isn't notarized. The warning doesn't mean macOS found something wrong, but it does mean you're trusting us. You can [read the source](https://github.com/emnetu/pocketknife) or build it yourself instead.
+
+Either way, follow the card in the app that turns on the Finder menu.
 
 ## AI and privacy
 
