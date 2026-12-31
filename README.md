@@ -21,7 +21,7 @@
 
 ## Install
 
-You need an Apple silicon Mac and macOS 15 or later. There are two ways.
+You need a Mac with Apple silicon (M1 or later) and macOS 15 or later. It doesn't run on Intel Macs. So far it has only been tried on macOS 27. There are two ways to get it.
 
 ### Build it from source
 

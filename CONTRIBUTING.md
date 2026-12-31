@@ -55,7 +55,7 @@ If a change shows in the README pictures, `Scripts/readme-pictures.sh` takes the
 1. Add it to `Sources/Registry/Tools.swift` as unfinished, so it stays hidden.
 2. Write its engine in `Sources/Core`, with a test that opens the result and looks inside. That a file exists proves little.
 3. Run it from every place it appears, on a real file.
-4. Mark it ready. The tool count in the app follows by itself. Add its name to `docs/tools.md` and change the count in `README.md`. A test checks both.
+4. Mark it ready. Add its name to `docs/tools.md`. A test checks that.
 
 ## Rules that don't bend
 

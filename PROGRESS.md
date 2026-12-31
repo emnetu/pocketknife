@@ -13,7 +13,6 @@ Nothing here stops the build. Each item says what stays unproven until it's done
 - **Try the Mac tools that need you.** Clean Keyboard and the mouse wheel switch need Accessibility permission. Wi-Fi Password asks for an administrator's password. The rest of the list is under Phase 2.
 - **Try the tools that need your eyes or voice.** Screenshot and Capture Text need Screen Recording permission, Record Audio needs the microphone, and Color Picker needs a click on the screen. Their engines pass with stand-ins.
 - **Connect your AI apps.** Open Settings, AI, Connect to AI apps. Until then no real app has been connected with the buttons.
-- **Say when to release.** The GitHub repo is public since 30 December 2026. There's no download yet.
 - **Claude's logo.** It stays in the app and the pictures. Anthropic's guidelines ask for approval to use it, and that's still open.
 
 ## Phase 2
@@ -36,6 +35,7 @@ Estimate at the start (29 December 2026, 6:20 PM): about three hours of working 
 | Connect to AI apps: Claude, Claude Code, Codex and Cursor can use 19 of the tools, and suggest cleanups you approve | Built, see below |
 | New design joined up, each tool clicked through | Done, in light and dark |
 | Contributing guide, packaging script, release steps, README text | Done. A fresh clone builds. `Scripts/package.sh` makes the disk image |
+| First release, 0.1.0 | 30 December 2026, for Apple silicon and macOS 15 or later. Only run on macOS 27 so far |
 | README screenshots | Done in the new design, with made-up files and sample pictures drawn for this |
 | README demo, made with our own recorder | Waiting for one real recording |
 
