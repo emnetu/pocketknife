@@ -33,6 +33,8 @@
 
 **What's Slowing My Mac.** Says whether memory, the processor or the graphics is the problem, what each program is, and what's left over from work you've closed. What you're using is never offered.
 
+**Download Video in the size you want.** Paste a link and it shows the sizes that video really comes in, up to 4K, with how big each one is. If your Mac can't play the site's 4K file as it is, it says so first and converts it after the download.
+
 **Rules.** Type "keep my Downloads tidy" or "convert any HEIC I download to JPG". You see what the rule would do before you turn it on. A rule can move, convert or name new files, and each step has Undo. If it isn't sure, it asks.
 
 ![Rules, with a question about one file, the switch that names downloads, two rules and what they did](pictures/rules.png)

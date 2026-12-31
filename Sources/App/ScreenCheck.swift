@@ -339,9 +339,11 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         let files = FileManager.default, before = (Downloader.ytdlp, Downloader.deno, Downloader.place, Downloader.installed), old = root.appendingPathComponent("old-yt-dlp"), home = URL(string: "http://localhost:\(port)")!
         defer { (Downloader.ytdlp, Downloader.deno, Downloader.place, Downloader.installed) = before }
         func script(_ text: String, _ place: URL) { try? files.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true); try? Data("#!/bin/bash\n\(text)\n".utf8).write(to: place); chmod(place.path, 0o755) }
+        // A film in three sizes, the way yt-dlp describes one.
+        let sizes = "{\"formats\":[" + [("401", 3840, 2160, 701_544_095), ("299", 1920, 1080, 282_209_171), ("298", 1280, 720, 159_981_757)].map { "{\"format_id\":\"\($0.0)\",\"width\":\($0.1),\"height\":\($0.2),\"vcodec\":\"avc1\",\"acodec\":\"none\",\"filesize\":\($0.3)}" }.joined(separator: ",") + "]}"
         let stuck = "echo 'ERROR: [youtube] abc: The page needs to be reloaded.' >&2; exit 1"
         script("[ \"$1\" = --version ] && echo 2025.09.05 && exit; \(stuck)", old)
-        for (id, version, text) in [("deno", "v2.9.10", "echo 'deno 2.9.10'"), ("yt-dlp", "2026.12.12", "[ \"$1\" = --version ] && echo 2026.12.12 && exit; case \"$*\" in *watch*) ;; *) \(stuck);; esac; while [ $# -gt 0 ]; do [ \"$1\" = -P ] && cp '\(clip.path)' \"$2/Harbour film.mp4\"; shift; done")] {
+        for (id, version, text) in [("deno", "v2.9.10", "echo 'deno 2.9.10'"), ("yt-dlp", "2026.12.12", "[ \"$1\" = --version ] && echo 2026.12.12 && exit; case \"$*\" in *' -J '*sizes*) echo '\(sizes)'; exit;; *' -J '*) exit 1;; esac; case \"$*\" in *watch*) ;; *) \(stuck);; esac; while [ $# -gt 0 ]; do [ \"$1\" = -P ] && cp '\(clip.path)' \"$2/Harbour film.mp4\"; shift; done")] {
             let place = site.appendingPathComponent("\(id)/\(version)"), box = root.appendingPathComponent("box-\(id)"), zip = place.appendingPathComponent("\(id).zip")
             try? files.createDirectory(at: place, withIntermediateDirectories: true); script(text, box.appendingPathComponent(id))
             _ = try? await Helper.run(URL(fileURLWithPath: "/usr/bin/ditto"), ["-ck", box.path, zip.path])
@@ -356,6 +358,11 @@ private final class CheckHost: NSHostingView<AnyView> { override func acceptsFir
         check(asks && all.contains("from September 2025") && !all.contains("reloaded"), "Download Video: an old downloader is explained in plain words\(asks ? "" : ": \(words(window).prefix(12))")"); photo(window, "download-video-old", pictures)
         await press(window, "Update and Try Again"); let saved = await sees(window, "Harbour film.mp4", seconds: 25)
         check(saved && Downloader.own(Downloader.ytdlp)?.version == "2026.12.12", "Download Video: one press updates it and saves the video\(saved ? "" : ": \(words(window).prefix(12))")"); photo(window, "download-video-updated", pictures)
+        // The sizes this video really has take the place of the general ones, and what was picked last time still counts.
+        Kept.store.set(1080, forKey: "download.quality"); defer { Kept.store.removeObject(forKey: "download.quality") }
+        await open(window, "download-video"); let general = await sees(window, "Up to 1080p"); type(window, "https://example.com/watch?sizes"); let real = await sees(window, "1080p, 282", seconds: 15)
+        check(general && real, "Download Video: the sizes this video has are offered\(general && real ? "" : ": \(words(window).prefix(12))")"); photo(window, "download-video-sizes", pictures)
+        await press(window, "Download"); let told = await sees(window, "so it’s saved in", seconds: 25); check(told, "Download Video: it says which size was saved\(told ? "" : ": \(words(window).prefix(12))")"); photo(window, "download-video-saved", pictures)
         // One that's already the newest doesn't send people round in circles.
         await open(window, "download-video"); type(window, "https://example.com/other"); await press(window, "Download"); _ = await sees(window, "Update and Try Again", seconds: 15); await press(window, "Update and Try Again"); let ends = await sees(window, "even with the newest downloader", seconds: 15)
         check(ends && !words(window).contains("Update and Try Again"), "Download Video: when the newest can't either, it says so"); photo(window, "download-video-stuck", pictures)

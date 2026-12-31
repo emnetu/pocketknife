@@ -29,10 +29,16 @@ struct CaptureToolView: View {
 /// A finished file, with the ways on from it.
 private struct SavedFile: View {
     let url: URL
+    var note: String?
     @EnvironmentObject var model: AppModel
     var body: some View {
         HStack {
-            FileIcon(url: url); Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle); Spacer()
+            FileIcon(url: url)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                if let note { Text(note).font(Theme.Text.small).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true) }
+            }
+            Spacer()
             if FileKind(url: url) == .image { Button("Mark Up") { model.attached = [url]; model.openTool = Tools.find("mark-up") } }
             Button("Open") { NSWorkspace.shared.open(url) }
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
@@ -203,21 +209,30 @@ private struct WebScreen: View {
 
 private struct DownloadScreen: View {
     let folder: URL
-    @StateObject private var run = Runner<URL>()
+    @StateObject private var run = Runner<Download.Saved>()
     @State private var address = ""
     @State private var soundOnly = false
+    /// The largest size wanted. It stays for the next video, which may not come in that size.
+    @AppStorage("download.quality", store: Kept.store) private var quality = Download.most
+    /// The sizes this video comes in. Nil until the site has been asked, empty if it didn't say.
+    @State private var sizes: [Download.Size]?
+    @State private var isAsking = false
     @State private var helper = Download.helper()
     /// Set when a newer downloader, or a first one, is worth trying.
     @State private var want: Download.Want?
     @State private var isUpdating = false
+    @State private var isConverting = false
     var body: some View {
         Rows {
             TextField("Link to the video", text: $address).textFieldStyle(.plain).font(.system(size: 15)).onSubmit { save() }
-            Toggle("Only the sound", isOn: $soundOnly)
+            if !soundOnly, !isFile { choice.disabled(run.isBusy) }
+            Toggle("Only the sound", isOn: $soundOnly).disabled(run.isBusy)
+            if !soundOnly, let chosen, chosen.way != .asItIs { Hint(chosen.way == .converted ? "This Mac can’t play this video’s \(chosen.name) as it is, so it’s converted after the download. A long video takes a while." : "QuickTime Player can’t play this video’s \(chosen.name) on this Mac. Some other players can.") }
             Hint("Save only what's yours or what you have permission to keep.")
             if run.isBusy {
                 if isUpdating { Hint("Getting the newest downloader. Your video is next.") }
-                HStack { ProgressView(value: run.progress).accessibilityLabel(isUpdating ? "Getting the newest downloader" : "Downloading"); Button("Stop") { run.stop() } }
+                if isConverting { Hint("Downloaded. Converting it so it plays on this Mac.") }
+                HStack { ProgressView(value: run.progress).accessibilityLabel(isUpdating ? "Getting the newest downloader" : isConverting ? "Converting" : "Downloading"); Button("Stop") { run.stop() } }
             } else if let want {
                 Label(want.localizedDescription, systemImage: want.hasOne ? "arrow.triangle.2.circlepath" : "arrow.down.circle").fixedSize(horizontal: false, vertical: true)
                 Button(want.hasOne ? "Update and Try Again" : "Get It and Try Again") { save(updating: true) }.main()
@@ -225,16 +240,47 @@ private struct DownloadScreen: View {
                 if !want.said.isEmpty { DisclosureGroup("What yt-dlp said") { Hint(want.said).textSelection(.enabled) }.font(.system(size: 12)).foregroundStyle(Theme.quiet).isBare() }
             } else { Button("Download") { save() }.main().disabled(address.isEmpty) }
             ProblemText(text: run.problem)
-            if let made = run.value { SavedFile(url: made) }
+            if let made = run.value { SavedFile(url: made.url, note: made.note) }
         }
-        .onChange(of: address) { want = nil }
+        .onChange(of: address) { want = nil; sizes = nil }
+        .task(id: address) { await ask() }
         .onDisappear { run.stop() }
     }
+
+    @ViewBuilder private var choice: some View {
+        if let sizes, sizes.count == 1, let only = sizes.first {
+            HStack(spacing: 12) { Text("Quality"); Spacer(minLength: 8); Text("\(label(only)), the only one it comes in").foregroundStyle(Theme.quiet) }
+        } else {
+            HStack(spacing: 8) {
+                Pick("Quality", selection: Binding { chosen?.lines ?? quality } set: { quality = $0 == sizes?.first?.lines ? Download.most : $0 }) {
+                    if let sizes, !sizes.isEmpty { ForEach(sizes, id: \.lines) { Text(label($0)).tag($0.lines) } }
+                    else { ForEach(Set([Download.most, 1080, 720, quality]).sorted(by: >), id: \.self) { Text($0 == Download.most ? "Best, up to 4K" : "Up to \(Download.name($0))").tag($0) } }
+                }
+                if isAsking { ProgressView().controlSize(.small).help("Checking which sizes this video comes in").accessibilityLabel("Checking which sizes this video comes in") }
+            }
+        }
+    }
+    private func label(_ size: Download.Size) -> String { size.way == .converted || size.bytes == nil ? size.name : "\(size.name), \(size.bytes!.formatted(.byteCount(style: .file)))" }
+    private var chosen: Download.Size? { sizes.flatMap { Download.pick(quality, from: $0) } }
+    private var isFile: Bool { (try? WebAddress.read(address)).map(Download.isFile) ?? false }
     private var isTheirs: Bool { Downloader.own(Downloader.ytdlp) == nil }
+
+    /// Finds out which sizes there are, once the link has stopped changing. A bare site name is someone still typing.
+    private func ask() async {
+        isAsking = false
+        guard let link = try? WebAddress.read(address), link.path.count > 1 || link.query() != nil, !Download.isFile(link), let helper = Download.helper() else { return }
+        do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+        isAsking = true
+        let found = try? await Download.sizes(link, helper: helper)
+        guard !Task.isCancelled else { return }
+        sizes = found ?? []; isAsking = false
+    }
+
     private func save(updating: Bool = false) {
         guard !address.isEmpty, !run.isBusy else { return }
-        let address = address, soundOnly = soundOnly, folder = folder, run = run
-        run.value = nil; isUpdating = updating
+        // Sizes an old downloader couldn't find, a new one may.
+        let address = address, soundOnly = soundOnly, folder = folder, run = run, quality = quality, sizes = updating ? nil : sizes
+        run.value = nil; isUpdating = updating; isConverting = false
         run.run {
             let link = try WebAddress.read(address), show: @Sendable (Double) -> Void = { done in Task { @MainActor in run.progress = done } }
             let stuck = Problem("The site still won't hand over this video, even with the newest downloader. Check that it plays in your browser, or try again another day.")
@@ -244,7 +290,7 @@ private struct DownloadScreen: View {
                 guard isNew else { throw stuck }
             }
             do {
-                let made = try await Download.save(link, soundOnly: soundOnly, in: folder, helper: Download.helper(), progress: show)
+                let made = try await Download.save(link, soundOnly: soundOnly, limit: quality, sizes: sizes, in: folder, helper: Download.helper(), converting: { Task { @MainActor in isConverting = true; run.progress = 0 } }, progress: show)
                 await MainActor.run { want = nil }
                 return made
             } catch let found as Download.Want {

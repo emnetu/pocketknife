@@ -36,6 +36,6 @@ In Settings, AI, Connect to AI apps, you can let Claude, Claude Code, Codex or C
 
 - **Web Page to PDF** opens the page you give it.
 - **Network Speed Test** measures your connection with Apple's test.
-- **Download Video** uses [yt-dlp](https://github.com/yt-dlp/yt-dlp) for videos on web pages. It isn't part of the app. If you press the button for it, the app fetches yt-dlp and [Deno](https://deno.com), which it needs, from their official GitHub pages.
+- **Download Video** uses [yt-dlp](https://github.com/yt-dlp/yt-dlp) for videos on web pages. It isn't part of the app. If you press the button for it, the app fetches yt-dlp and [Deno](https://deno.com), which it needs, from their official GitHub pages. When you paste a link to a page, it asks that site which sizes the video comes in. Nothing is downloaded until you press Download.
 - **Upscale Image** comes with one model. It fetches others from Hugging Face only if you press Download or add one from a link. Your pictures are never sent anywhere.
 - **Translate** may ask macOS to download a language once.

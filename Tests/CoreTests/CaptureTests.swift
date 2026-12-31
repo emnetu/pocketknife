@@ -92,9 +92,9 @@ final class LocalSite: @unchecked Sendable {
     @Test func videosAreDownloaded() async throws {
         let f = try Fixture(), clip = try Data(contentsOf: await film(f)), site = try await LocalSite(["/Trip.mp4": ("video/mp4", clip), "/page": ("text/html", Data("<p>No video</p>".utf8))]), out = f.folder.appendingPathComponent("Out")
         let link = try WebAddress.read(site.base + "/Trip.mp4"), page = try WebAddress.read(site.base + "/page")
-        let direct = try await Download.save(link, soundOnly: false, in: out, helper: nil); #expect(try Data(contentsOf: direct) == clip && direct.lastPathComponent == "Trip.mp4")
-        let sound = try await Download.save(link, soundOnly: true, in: out, helper: nil), media = try await Media.read(sound); #expect(media.video == nil && media.audio == "aac")
-        do { _ = try await Download.save(page, soundOnly: false, in: out, helper: nil); Issue.record("a page was saved") } catch { #expect(error.localizedDescription.contains("yt-dlp")) }
+        let direct = try await Download.save(link, soundOnly: false, in: out, helper: nil).url; #expect(try Data(contentsOf: direct) == clip && direct.lastPathComponent == "Trip.mp4")
+        let sound = try await Download.save(link, soundOnly: true, in: out, helper: nil).url, media = try await Media.read(sound); #expect(media.video == nil && media.audio == "aac")
+        do { _ = try await Download.save(page, soundOnly: false, in: out, helper: nil).url; Issue.record("a page was saved") } catch { #expect(error.localizedDescription.contains("yt-dlp")) }
         #expect(try FileManager.default.contentsOfDirectory(atPath: out.path).count == 2)
         let asked = Download.arguments(link, soundOnly: false, into: out); #expect(asked.suffix(2) == ["--", link.absoluteString] && asked.contains("--ignore-config"))
         #expect(Download.why("WARNING: x\nERROR: [generic] Unsupported URL: http://a")?.contains("No video") == true); #expect(Download.why("ERROR: [youtube] abc: Private video. Sign in")?.contains("signed in") == true)
@@ -103,8 +103,55 @@ final class LocalSite: @unchecked Sendable {
         #expect(Download.why("ERROR: [youtube] abc: Sign in to confirm you’re not a bot.") == nil)
         #expect(Downloader.month("2025.09.05") == "September 2025" && Downloader.month("9.1") == nil && Downloader.month("2025.13.05") == nil)
         guard let helper = Downloader.installed.first(where: { FileManager.default.isExecutableFile(atPath: $0.path) }) else { return }
-        let other = try await Download.save(link, soundOnly: false, in: out, helper: helper); #expect(other.pathExtension == "mp4"); #expect(try await Media.read(other).width == 320)
-        do { _ = try await Download.save(page, soundOnly: false, in: out, helper: helper); Issue.record("a page was saved") } catch { print("LIVE yt-dlp:", error.localizedDescription) }
+        let other = try await Download.save(link, soundOnly: false, in: out, helper: helper).url; #expect(other.pathExtension == "mp4"); #expect(try await Media.read(other).width == 320)
+        do { _ = try await Download.save(page, soundOnly: false, in: out, helper: helper).url; Issue.record("a page was saved") } catch { print("LIVE yt-dlp:", error.localizedDescription) }
+    }
+
+    /// What yt-dlp says about a video, cut down to what's read.
+    private func reply(_ formats: [(String, Int, Int, String, String)], entries: Bool = false) -> Data {
+        let list = formats.map { "{\"format_id\":\"\($0.0)\",\"width\":\($0.1),\"height\":\($0.2),\"fps\":24,\"vcodec\":\"\($0.3)\",\"acodec\":\"\($0.4)\",\"protocol\":\"https\",\"filesize\":1000000}" }
+        let sound = "{\"format_id\":\"140\",\"width\":null,\"vcodec\":\"none\",\"acodec\":\"mp4a.40.2\",\"abr\":129.5,\"filesize\":500000}", video = "{\"title\":\"Film\",\"formats\":[\((list + [sound]).joined(separator: ","))]}"
+        return Data((entries ? "{\"entries\":[null,\(video)]}" : video).utf8)
+    }
+
+    private final class Counter: @unchecked Sendable { private let lock = NSLock(); private var n = 0; func add() { lock.withLock { n += 1 } }; var count: Int { lock.withLock { n } } }
+
+    @Test func sizesAreReadTheWayPeopleKnowThem() throws {
+        #expect([(3840, 2160), (3840, 1608), (4096, 2160), (1920, 804), (1080, 1920), (1440, 1080), (854, 480), (320, 180)].map { Download.lines($0.0, $0.1) } == [2160, 2160, 2160, 1080, 1080, 1080, 480, 180])
+        let film = reply([("160", 256, 144, "avc1.4D400C", "none"), ("18", 640, 360, "avc1.42001E", "mp4a.40.2"), ("248", 1920, 1080, "vp9", "none"), ("137", 1920, 1080, "avc1.640028", "none"), ("399", 1920, 1080, "av01.0.08M.08", "none"),
+                          ("313", 3840, 2160, "vp9", "none"), ("401", 3840, 2160, "av01.0.12M.08", "none"), ("571", 7680, 4320, "av01.0.16M.08", "none"), ("1/best --exec", 2560, 1440, "vp9", "none")])
+        // The same film on a Mac that plays AV1, and on one that doesn't.
+        let new = Download.sizes(in: film, hasAV1: true), old = Download.sizes(in: film, hasAV1: false)
+        #expect(new.map(\.id) == ["401", "137", "18"] && new.map(\.name) == ["4K", "1080p", "360p"] && new.allSatisfy { $0.way == .asItIs } && new.map(\.bytes) == [1_500_000, 1_500_000, 1_000_000])
+        #expect(old.map(\.id) == ["313", "137", "18"] && old.map(\.way) == [.converted, .asItIs, .asItIs])
+        #expect([Download.most, 1440, 1080, 720, 240].map { Download.pick($0, from: new)?.lines } == [2160, 1080, 1080, 360, 360] && Download.pick(1080, from: []) == nil)
+        #expect(Download.sizes(in: reply([("a", 1280, 720, "avc1", "none")], entries: true), hasAV1: true).map(\.lines) == [720])
+        #expect(Download.sizes(in: reply([("a", 7680, 4320, "av01", "none"), ("b", 256, 144, "avc1", "none")]), hasAV1: true).map(\.lines) == [144] && Download.sizes(in: Data("null".utf8), hasAV1: true).isEmpty)
+
+        let link = try WebAddress.read("https://example.com/watch"), space = URL(fileURLWithPath: "/tmp/x"), asked = Download.arguments(link, soundOnly: false, size: new[1], limit: 1080, into: space), whole = Download.arguments(link, soundOnly: false, size: new[2], into: space)
+        #expect(asked.contains("137+ba[acodec^=mp4a]/137+ba/137/bv*+ba/b") && asked.contains("res:1080,ext:mp4:m4a") && whole.contains("18/bv*+ba/b") && asked.contains("--ignore-config") && !Download.arguments(link, soundOnly: true, size: new[0], into: space).contains("-S"))
+        #expect(Download.Saved(url: space, lines: 720, missed: 1080).note == "This video doesn’t come in 1080p, so it’s saved in 720p." && Download.Saved(url: space, lines: 2160).note == "Saved in 4K." && Download.Saved(url: space).note == nil)
+    }
+
+    /// A site that only has VP9, which QuickTime Player can't open. It's asked for the size that was picked, and the film is made playable.
+    @Test func theChosenSizeIsSavedAndPlays() async throws {
+        let f = try Fixture(), out = f.folder.appendingPathComponent("Out"), web = f.folder.appendingPathComponent("web.webm"), told = f.folder.appendingPathComponent("told"), program = f.folder.appendingPathComponent("bin/yt-dlp"), link = try WebAddress.read("https://example.com/watch")
+        try await FFmpeg.run(["-f", "lavfi", "-i", "testsrc2=s=1280x720:d=1:r=24", "-f", "lavfi", "-i", "sine=d=1", "-c:v", "libvpx-vp9", "-cpu-used", "8", "-b:v", "1M", "-c:a", "libopus", FFmpeg.file(web)])
+        #expect(await Download.opens(web) == false)
+        try FileManager.default.createDirectory(at: program.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let json = String(decoding: reply([("313", 3840, 2160, "vp9", "none"), ("247", 1280, 720, "vp9", "none")]), as: UTF8.self)
+        try Data("#!/bin/bash\ncase \"$*\" in *' -J '*) echo '\(json)'; exit;; esac; echo \"$*\" >> '\(told.path)'; while [ $# -gt 0 ]; do [ \"$1\" = -P ] && cp '\(web.path)' \"$2/Harbour.webm\"; shift; done\n".utf8).write(to: program); chmod(program.path, 0o755)
+
+        let sizes = try await Download.sizes(link, helper: program); #expect(sizes.map(\.lines) == [2160, 720] && sizes[0].way == .converted)
+        #expect(try await Download.sizes(WebAddress.read("https://example.com/Trip.mp4"), helper: program).isEmpty)
+        let turned = Counter(), made = try await Download.save(link, soundOnly: false, limit: 720, sizes: sizes, in: out, helper: program, converting: { turned.add() })
+        let media = try await Media.read(made.url)
+        #expect(made.url.lastPathComponent == "Harbour.mp4" && made.lines == 720 && made.missed == nil && made.opens && turned.count == 1 && media.video == "h264" && media.audio == "aac" && media.width == 1280)
+        #expect(await Download.opens(made.url))
+        // Not looked up first, and in a size this video doesn't have.
+        let other = try await Download.save(link, soundOnly: false, limit: 1080, in: out, helper: program); #expect(other.note == "This video doesn’t come in 1080p, so it’s saved in 720p.")
+        let asked = try String(contentsOf: told, encoding: .utf8); #expect(asked.components(separatedBy: "-f 247+ba").count == 3)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: out.path).sorted() == ["Harbour 2.mp4", "Harbour.mp4"])
     }
 
     /// A pretend program in a zip, the way its maker's page would hand it over.
@@ -137,7 +184,7 @@ final class LocalSite: @unchecked Sendable {
         }
         let link = try WebAddress.read("https://example.com/watch")
         #expect(Download.helper() == theirs)
-        do { _ = try await Download.save(link, soundOnly: false, in: out); Issue.record("saved") } catch let want as Download.Want { #expect(want == .init(hasOne: true, from: "September 2025", said: "abc: The page needs to be reloaded.")); #expect(want.localizedDescription.contains("is from September 2025.")) }
+        do { _ = try await Download.save(link, soundOnly: false, in: out).url; Issue.record("saved") } catch let want as Download.Want { #expect(want == .init(hasOne: true, from: "September 2025", said: "abc: The page needs to be reloaded.")); #expect(want.localizedDescription.contains("is from September 2025.")) }
 
         // Nothing that doesn't match its checksum, has none, or isn't what it says is ever kept or used.
         for (zip, sum) in [(first, String(repeating: "0", count: 64)), (first, nil), (liar, hex(liar))] as [(Data, String?)] {
@@ -147,7 +194,7 @@ final class LocalSite: @unchecked Sendable {
         }
         let one = try await site("2026.12.12", first, sum: hex(first)); #expect(try await Downloader.update()); #expect(try await Downloader.update() == false); _ = one
         #expect(Downloader.own(Downloader.ytdlp)?.version == "2026.12.12" && Downloader.own(Downloader.deno)?.version == "v2.9.10")
-        let made = try await Download.save(link, soundOnly: false, in: out); #expect(made.lastPathComponent == "Harbour.mp4" && FileManager.default.contentsEqual(atPath: made.path, andPath: clip.path))
+        let made = try await Download.save(link, soundOnly: false, in: out).url; #expect(made.lastPathComponent == "Harbour.mp4" && FileManager.default.contentsEqual(atPath: made.path, andPath: clip.path))
         // The next one takes the old one's place. The copy the person installed is as it was.
         let two = try await site("2027.01.02", second, sum: hex(second).uppercased()); #expect(try await Downloader.update()); _ = two
         #expect(try FileManager.default.contentsOfDirectory(atPath: Downloader.place.appendingPathComponent("yt-dlp").path) == ["2027.01.02"])
@@ -158,10 +205,23 @@ final class LocalSite: @unchecked Sendable {
     @Test(.enabled(if: ProcessInfo.processInfo.environment["PK_LIVE_VIDEO"] != nil)) func aFreeFilmIsSavedForReal() async throws {
         let f = try Fixture(), out = f.folder.appendingPathComponent("Out"), before = Downloader.place, link = try WebAddress.read("https://www.youtube.com/watch?v=SkVqJ1SGeL0"); defer { Downloader.place = before }
         Downloader.place = f.folder.appendingPathComponent("Downloader")
-        if Download.helper() != nil { do { _ = try await Download.save(link, soundOnly: true, in: out); print("LIVE: the installed copy still works") } catch { print("LIVE before:", error.localizedDescription) } }
+        if Download.helper() != nil { do { _ = try await Download.save(link, soundOnly: true, in: out).url; print("LIVE: the installed copy still works") } catch { print("LIVE before:", error.localizedDescription) } }
         let start = Date(); #expect(try await Downloader.update()); print("LIVE fetched in", Date().timeIntervalSince(start), Downloader.own(Downloader.ytdlp)?.version ?? "", Downloader.own(Downloader.deno)?.version ?? "")
-        let sound = try await Download.save(link, soundOnly: true, in: out), video = try await Download.save(link, soundOnly: false, in: out)
+        let sound = try await Download.save(link, soundOnly: true, in: out).url, video = try await Download.save(link, soundOnly: false, in: out).url
         let heard = try await Media.read(sound), seen = try await Media.read(video)
         #expect(heard.video == nil && heard.audio == "aac" && seen.video != nil && seen.audio != nil && seen.width >= 1280); print("LIVE saved:", sound.lastPathComponent, video.lastPathComponent, seen.width, seen.video ?? "")
+
+        // "The Daily Dweebs", another of Blender's open films, comes in 8K. Every size asked for is the size that's saved, and it opens here.
+        let large = try WebAddress.read("https://www.youtube.com/watch?v=RJnKaAtBPhA"), sizes = try await Download.sizes(large); print("LIVE sizes:", sizes.map { "\($0.name) \($0.id) \($0.way) \($0.bytes ?? 0)" })
+        #expect(sizes.map(\.lines) == [2160, 1440, 1080, 720, 480, 360])
+        for limit in [2160, 1080, 720] {
+            let made = try await Download.save(large, soundOnly: false, limit: limit, sizes: sizes, in: out), media = try await Media.read(made.url), opens = await Download.opens(made.url)
+            print("LIVE", limit, media.width, media.height, media.video ?? "", media.audio ?? "", opens, made.note ?? "", Download.size(made.url)); #expect(made.lines == limit && opens && made.opens)
+            // The other tools can read it too.
+            if limit == 2160 { let still = f.folder.appendingPathComponent("still.png"); try await FFmpeg.run(["-ss", "10", "-i", FFmpeg.file(made.url), "-frames:v", "1", FFmpeg.file(still)]); #expect(try await Media.read(still).width == 3840) }
+        }
+        // As on a Mac without AV1: the other kind is fetched, and converted.
+        let start4K = Date(), older = Download.Size(lines: 2160, bytes: nil, way: .converted, id: "313", hasSound: false), made = try await Download.save(large, soundOnly: false, sizes: [older], in: out), media = try await Media.read(made.url)
+        print("LIVE converted:", media.width, media.video ?? "", media.audio ?? "", Date().timeIntervalSince(start4K), "s"); #expect(made.lines == 2160 && made.opens && media.video == "hevc")
     }
 }

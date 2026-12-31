@@ -344,6 +344,14 @@ A file in the startup folders doesn't mean it runs: System Settings can hold it 
 ## Battery Health leads with the real figure
 It was a drawing over four rows of text, and the drawing said 88% on every Mac. The figure is now the page, with macOS's own verdict beside it, then charge cycles against what the battery is made for, and the charge now. Temperature is gone, since there's nothing to do about it.
 
+## Download Video asks which sizes there are, and stops at 4K
+Until now it took the largest MP4 a site had, without a word. For one of Blender's films that was 8K. Now a pasted link is looked up first, which took about three seconds, and the page offers the sizes that video has. If that fails, it offers "up to" 4K, 1080p and 720p, and the size is read from the saved file either way, never assumed.
+- Sizes go by the names people use. A wide film of 3840 by 1608 is 4K, and a phone video of 1080 by 1920 is 1080p.
+- For each size it takes the version this Mac can play, then the smoothest, then the one that plays on the most other devices. Up to 1080p on YouTube that's H.264. Above that it's AV1 on Macs with a chip that plays it (this M3 Pro does), and VP9 on the others. QuickTime Player can't open VP9, so that one is converted to HEVC, and the page says so before the download starts.
+- Whether a saved file opens is asked of macOS itself. If it doesn't and can't be converted, the page says that too.
+- FFmpeg here reads AV1 only through the chip, so the other video tools failed on such files. They now try again that way. Rejected adding an AV1 library: building it needs tools that Xcode doesn't come with.
+- A link to a playlist saves its first video. Before, it fetched all of them and kept the largest.
+
 ## Organize My Mac gives the room to the trees
 A card said "click anything above" until something was picked. It now appears once something is, and until then changing the plan takes one line. A tree draws all its rows up to 400 of them. A lazy list guesses the height of rows it hasn't drawn, and jumping to a picked one left a gap.
 

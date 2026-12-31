@@ -55,33 +55,57 @@ public enum Download {
         }
     }
 
-    static func arguments(_ address: URL, soundOnly: Bool, deno: URL? = nil, into space: URL) -> [String] {
-        // Sound that's already in the right format is kept as it is, not converted from another one.
-        // Settings people keep for yt-dlp could run other programs or save elsewhere, so they're left out. After "--" nothing counts as an option.
-        ["--ignore-config", "--no-playlist", "--no-mtime", "--newline", "--progress", "--no-colors", "--progress-template", "download:PK %(progress._percent_str)s", "--match-filters", "!is_live", "--ffmpeg-location", Helper.folder.path,
-         "-P", space.path, "-o", "%(title).150B.%(ext)s"] + (deno.map { ["--js-runtimes", "deno:" + $0.path] } ?? []) + (soundOnly ? ["-f", "ba[ext=m4a]/ba/b", "-x", "--audio-format", "m4a"] : ["-S", "ext:mp4:m4a", "--merge-output-format", "mp4/mkv"]) + ["--", address.absoluteString]
+    /// Settings people keep for yt-dlp could run other programs or save elsewhere, so they're left out. A link to a list means its first video.
+    static let always = ["--ignore-config", "--no-playlist", "--playlist-items", "1", "--no-colors", "--match-filters", "!is_live"]
+    static let surroundings = ["PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", "HOME": NSHomeDirectory(), "LANG": "en_US.UTF-8"]
+    /// The app's own yt-dlp is told where the app's own Deno is.
+    static func js(_ helper: URL) -> [String] {
+        guard Downloader.own(Downloader.ytdlp)?.program == helper, let deno = Downloader.own(Downloader.deno)?.program else { return [] }
+        return ["--js-runtimes", "deno:" + deno.path]
     }
 
-    public static func save(_ address: URL, soundOnly: Bool, in folder: URL, helper: URL? = helper(), progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> URL {
+    static func arguments(_ address: URL, soundOnly: Bool, size: Size? = nil, limit: Int = most, into space: URL) -> [String] {
+        // Sound that's already in the right format is kept as it is, not converted from another one.
+        // "res" is the shorter side. It only decides when the sizes couldn't be looked up, or the chosen one is gone by now.
+        let exact = size.map { $0.hasSound ? "\($0.id)/" : "\($0.id)+ba[acodec^=mp4a]/\($0.id)+ba/\($0.id)/" } ?? ""
+        let what = soundOnly ? ["-f", "ba[acodec^=mp4a]/ba[ext=m4a]/ba/b", "-x", "--audio-format", "m4a"] : ["-f", exact + "bv*+ba/b", "-S", "res:\(limit),ext:mp4:m4a", "--merge-output-format", "mp4/mkv"]
+        // After "--" nothing counts as an option.
+        return always + ["--no-mtime", "--newline", "--progress", "--progress-template", "download:PK %(progress._percent_str)s", "--ffmpeg-location", Helper.folder.path,
+                         "-P", space.path, "-o", "%(title).150B.%(ext)s"] + what + ["--", address.absoluteString]
+    }
+
+    /// `limit` is the largest size wanted. `sizes` is what `sizes(_:)` found, if it was asked before. `converting` is called if the film has to be made playable first, and `progress` then starts again.
+    public static func save(_ address: URL, soundOnly: Bool, limit: Int = most, sizes: [Size]? = nil, in folder: URL, helper: URL? = helper(), converting: @escaping @Sendable () -> Void = {}, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> Saved {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let space = try Placer.workspace(near: folder)
         defer { try? FileManager.default.removeItem(at: space) }
-        guard let helper else { return try await direct(address, soundOnly: soundOnly, space, folder, progress) }
-        let own = Downloader.own(Downloader.ytdlp), deno = own?.program == helper ? Downloader.own(Downloader.deno)?.program : nil
+        guard let helper else { return Saved(url: try await direct(address, soundOnly: soundOnly, space, folder, progress)) }
+        var known = sizes ?? []
+        // If this fails, the download either works anyway or says why.
+        if sizes == nil, !soundOnly { do { known = try await Self.sizes(address, helper: helper) } catch is HelperFailed {} }
         do {
-            try await Helper.run(helper, arguments(address, soundOnly: soundOnly, deno: deno, into: space), environment: ["PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", "HOME": NSHomeDirectory(), "LANG": "en_US.UTF-8"], folder: space) { line in
+            try await Helper.run(helper, js(helper) + arguments(address, soundOnly: soundOnly, size: pick(limit, from: known), limit: limit, into: space), environment: surroundings, folder: space) { line in
                 if line.hasPrefix("PK "), let part = Double(line.dropFirst(3).trimmingCharacters(in: .whitespaces).dropLast()) { progress(part / 100) }
             }
         } catch let failed as HelperFailed {
             if let why = why(failed.message) { throw Problem(why) }
-            let version = if let own, own.program == helper { own.version as String? } else { await Downloader.version(of: helper) }
+            let own = Downloader.own(Downloader.ytdlp), version = if let own, own.program == helper { own.version as String? } else { await Downloader.version(of: helper) }
             throw Want(hasOne: true, from: version.flatMap(Downloader.month), said: said(failed.message))
         }
         let made = try FileManager.default.contentsOfDirectory(at: space, includingPropertiesForKeys: [.fileSizeKey]).filter { !["part", "ytdl", "temp"].contains($0.pathExtension) }
-        guard let file = made.max(by: { size($0) < size($1) }) else { throw Problem("Nothing was saved. Live videos can't be downloaded until they've ended.") }
-        return try Placer.place(file, in: folder, name: Placer.safe(file.stem, or: "Video"), extension: file.pathExtension)
+        guard var file = made.max(by: { size($0) < size($1) }) else { throw Problem("Nothing was saved. Live videos can't be downloaded until they've ended.") }
+        let name = Placer.safe(file.stem, or: "Video")
+        guard !soundOnly, let media = try? await Media.read(file), media.video != nil else { return Saved(url: try Placer.place(file, in: folder, name: name, extension: file.pathExtension)) }
+        var opens = await opens(file)
+        if !opens {
+            converting()
+            if let better = try await playable(file, media, in: space, progress: progress) { file = better; opens = true }
+        }
+        // Read from the file itself, so it's never just what was hoped for.
+        let lines = lines(media.width, media.height)
+        return Saved(url: try Placer.place(file, in: folder, name: name, extension: file.pathExtension), lines: lines, missed: limit != most && lines != limit && !isFile(address) ? limit : nil, opens: opens)
     }
-    private static func size(_ url: URL) -> Int { (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0 }
+    static func size(_ url: URL) -> Int { (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0 }
 
     private static func last(_ message: String) -> String { message.split(separator: "\n").last { $0.hasPrefix("ERROR:") }.map(String.init) ?? "" }
     static func said(_ message: String) -> String { String(last(message).replacing(#/^ERROR:\s*(\[[^\]]+\]\s*)?/#, with: "").prefix(240)) }

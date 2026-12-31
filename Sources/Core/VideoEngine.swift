@@ -137,6 +137,11 @@ enum FFmpeg {
                 progress(min(1, max(0, time / 1_000_000 / length)))
             }
         } catch let failure as HelperFailed {
+            // FFmpeg reads AV1, which many web videos use, only with help from the chip. Everything else does better without.
+            if failure.message.contains("hardware accelerated AV1") {
+                guard !arguments.contains("-hwaccel") else { throw Problem("This video is in AV1, a format this Mac can't read.") }
+                return try await run(arguments.flatMap { $0 == "-i" ? ["-hwaccel", "videotoolbox", "-i"] : [$0] }, length: length, progress: progress)
+            }
             let reason = failure.message.split(separator: "\n").last.map(String.init) ?? "no reason given"
             throw Problem(reason.contains("No space left") ? "There isn't enough space on the disk." : "This file couldn't be converted (\(reason)).")
         }

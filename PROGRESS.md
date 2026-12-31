@@ -57,7 +57,8 @@ What was checked for the 79 new tools:
 - Transcribe was tested on a computer voice, not a person in a noisy room, and only in English. The version for macOS 15 is written but has never run, because this Mac has 27.
 - Batch Rename and Organize Downloads were tested on swapped names, taken names, folders renamed with the files in them, and files replaced after the preview. Both came back with Undo.
 - Screenshot and Capture Text ran with a stand-in for macOS's screenshot program. Coordinate Picker ran without covering the screen. Record Audio and Color Picker were only opened.
-- Web Page to PDF and Download Video were tested against a small web server on this Mac, never on a real site.
+- Web Page to PDF was tested against a small web server on this Mac, never on a real site.
+- Download Video saved a free Blender film from YouTube in 4K, 1080p and 720p, each in the size asked for and playable. A one-minute 4K film in VP9 was fetched and converted in 60 seconds while other work was running (`PK_LIVE_VIDEO=1 Scripts/test.sh`). Not tried: a Mac that can't play AV1, sites other than YouTube, HDR, and a long film. In the app itself, only pretend sites were used.
 - Blur Faces was tested on drawn faces only, not on a photo of a person.
 
 ### What's Slowing My Mac
