@@ -39,7 +39,7 @@ Estimate at the start (29 December 2026, 6:20 PM): about three hours of working 
 | README screenshots | Done in the new design, with made-up files and sample pictures drawn for this |
 | README demo, made with our own recorder | Waiting for one real recording |
 
-That covers every job on the list of 102, in 86 tools. Upscale Image and Compress Audio were added later and make 88. Archive Old Projects, Organize My Mac and What's Slowing My Mac make 91, and Rules makes 92. Some do two or three of the jobs, and the 14 developer tools are tabs of one Developer panel, as Thomas asked.
+That covers every job on the list of 102. The app has 105 tools: 91 with a page of their own, and 14 developer tools that are tabs of one Developer panel, as Thomas asked. Some do two or three of the jobs. Upscale Image, Compress Audio, Archive Old Projects, Organize My Mac, What's Slowing My Mac and Rules were added later and are in that count.
 
 What was checked for the 79 new tools:
 

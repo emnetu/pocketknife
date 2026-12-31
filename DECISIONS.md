@@ -11,7 +11,7 @@ People expect to open a project and press Build. `Pocketknife.xcodeproj` has one
 ## Other AI apps can use the tools, through a small program of its own
 Thomas wanted "blur the faces in this photo" to work from Claude, Codex or Cursor. The AI app starts `pocketknife-mcp`, which sits inside the app, and talks to it over a pipe. There's no port, no account and nothing running in the background. Rejected a switch on the main app, because one mistake there would open a second copy with someone's real rules. It understands both the current form of the protocol and the older one with a handshake, since apps use both.
 
-## Nineteen tools for AI apps, not ninety-two
+## Nineteen tools for AI apps, not all of them
 An AI can already change case or read JSON, and every tool in the list costs it attention. So only work on pictures, video, sound and PDFs is there, with duplicates and storage. Names and settings come from the registry. Converting is one tool for every kind of file. Clipboard History, passwords, permissions, and anything that quits, renames or changes a setting are left out altogether. Text comes back to the AI app, or goes into a file and stays out of the answer.
 
 ## An AI app can only suggest a cleanup

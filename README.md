@@ -1,6 +1,6 @@
 # Pocketknife
 
-92 everyday tools for your Mac, in one free app. Convert a video, merge PDFs, cut out a background or clear out old files, from the menu bar or a right-click in Finder. The tools work on your Mac, and your files stay there.
+100+ everyday tools for your Mac, in one free app. Convert a video, merge PDFs, cut out a background or clear out old files, from the menu bar or a right-click in Finder. The tools work on your Mac, and your files stay there.
 
 ![The Pocketknife window, with your latest files and what you can do with each one](docs/pictures/home.png)
 
