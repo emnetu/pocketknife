@@ -80,7 +80,7 @@ enum SmallAsk {
         }
         guard let tool = fit.first(where: { $0.name == (try? said.value(String.self, forProperty: "tool")) }) else { return .unsure("None of the tools for these files does that.") }
         var settings: [[String: Any]] = []
-        let open = tool.settings.filter { setting in if setting.isSecret { return false }; return switch setting.control { case .choice, .toggle: true; default: false } }
+        let open = tool.settings.filter { setting in if setting.isSecret || setting.only != nil { return false }; return switch setting.control { case .choice, .toggle: true; default: false } }
         if !open.isEmpty {
             // "Usual" keeps the tool's own setting, so a small model doesn't change what nobody mentioned.
             let picked = try await answer(open.map { setting in

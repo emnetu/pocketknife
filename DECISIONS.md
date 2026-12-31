@@ -352,6 +352,9 @@ Until now it took the largest MP4 a site had, without a word. For one of Blender
 - FFmpeg here reads AV1 only through the chip, so the other video tools failed on such files. They now try again that way. Rejected adding an AV1 library: building it needs tools that Xcode doesn't come with.
 - A link to a playlist saves its first video. Before, it fetched all of them and kept the largest.
 
+## Joined videos take the largest clip's size
+Merge Videos used the first clip's size, so a 720p clip at the front shrank a 4K one without a word. The largest clip now sets the size, the shape and the frames a second, wherever it is in the list. If several are equally large, the first of them does. 4K, 1080p and 720p can be chosen instead, and nothing is enlarged past the largest clip. The page says what size comes out before and after. Convert Video offers the same GIF widths as Video to GIF, and only shows them once GIF is picked.
+
 ## Organize My Mac gives the room to the trees
 A card said "click anything above" until something was picked. It now appears once something is, and until then changing the plan takes one line. A tree draws all its rows up to 400 of them. A lazy list guesses the height of rows it hasn't drawn, and jumping to a picked one left a gap.
 

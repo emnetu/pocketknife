@@ -77,7 +77,8 @@ func loudness(_ url: URL, from: Double, for length: Double) async throws -> Doub
         let f = try Fixture(), a = try await f.clip("A.mp4", seconds: 1, colour: "red"), b = try await f.clip("B.mov", seconds: 1.5, size: "300x500", sound: false, colour: "blue"), c = try await f.clip("C.mp4", seconds: 1, size: "1280x720", colour: "lime")
         let job = try await finish("merge-videos", [a, b, c]); #expect(job.state == .done, "\(job.state)"); guard job.state == .done else { return }
         let file = try made(job), media = try await Media.read(file)
-        #expect(file.lastPathComponent == "A merged.mp4"); #expect(abs(media.duration - 3.5) < 0.15, "\(media.duration)"); #expect(media.width == 640 && media.height == 360 && media.audio == "aac")
+        #expect(file.lastPathComponent == "A merged.mp4"); #expect(abs(media.duration - 3.5) < 0.15, "\(media.duration)"); // The largest clip sets the size, wherever it is in the list.
+        #expect(media.width == 1280 && media.height == 720 && media.audio == "aac" && job.notes == ["The video is 1280 × 720."]); #expect(await MergeVideos.outcome([a, b, c], [:]) == "1280 × 720")
         for (time, expected) in [(0.5, [1, 0, 0]), (1.7, [0, 0, 1]), (3.0, [0, 1, 0])] as [(Double, [Double])] {
             let still = f.folder.appendingPathComponent("at\(time).png"); try await FFmpeg.run(["-ss", "\(time)", "-i", FFmpeg.file(file), "-frames:v", "1", FFmpeg.file(still)])
             let seen = try color(still, 0.5, 0.5); #expect(close(seen, expected, 0.15), "\(time): \(seen)")
@@ -85,6 +86,29 @@ func loudness(_ url: URL, from: Double, for length: Double) async throws -> Doub
         // The clip without sound is silent, and the next one's sound starts on time.
         let (first, quiet, last) = (try await loudness(file, from: 0.1, for: 0.7), try await loudness(file, from: 1.3, for: 0.9), try await loudness(file, from: 2.7, for: 0.6))
         #expect(first > -30 && quiet < -60 && last > -30, "\(first) \(quiet) \(last)")
+    }
+
+    @Test func joinedVideosComeInTheSizeChosen() async throws {
+        func clip(_ w: Int, _ h: Int, _ rate: String = "30") -> Media { var m = Media(); m.video = "h264"; m.width = w; m.height = h; m.rate = rate; return m }
+        func size(_ clips: [Media], _ choice: String?) -> [Int] { let f = MergeVideos.frame(clips, size: choice); return [f.width, f.height] }
+        let small = clip(1280, 720, "24"), large = clip(3840, 2160, "60"), tall = clip(1080, 1920), wide = clip(1920, 1080), odd = clip(853, 481)
+        #expect(size([small, large], "largest") == [3840, 2160] && size([small, large], nil) == [3840, 2160] && MergeVideos.frame([small, large], size: nil).clip.rate == "60")
+        #expect(size([small, large], "1080") == [1920, 1080] && size([small, large], "720") == [1280, 720] && size([small, wide], "2160") == [1920, 1080])
+        // The first of two equals decides which way up it is.
+        #expect(size([tall, wide], nil) == [1080, 1920] && size([wide, tall], nil) == [1920, 1080] && size([tall, small], "720") == [720, 1280] && size([odd, odd], nil) == [852, 480])
+
+        let f = try Fixture(), a = try await f.clip("A.mp4", seconds: 1), b = try await f.clip("B.mp4", seconds: 1, size: "1920x1080"), job = try await finish("merge-videos", [a, b], ["size": .text("720")])
+        #expect(job.state == .done && job.notes == ["The video is 1280 × 720."], "\(job.state)"); let media = try await Media.read(made(job)); #expect(media.width == 1280 && media.height == 720)
+        // Larger than H.264 goes.
+        let huge = try await f.clip("Huge.mp4", seconds: 0.2, size: "7680x4320", extra: ["-c:v", "hevc_videotoolbox"]), whole = try await finish("merge-videos", [a, huge]); #expect(whole.state == .done, "\(whole.state)")
+        if whole.state == .done { let m = try await Media.read(made(whole)); #expect(m.width == 7680 && m.video == "hevc") }
+        #expect(await MergeVideos.outcome([a], [:]) == nil)
+    }
+
+    @Test func aGIFFromConvertVideoHasAWidth() async throws {
+        let f = try Fixture(), clip = try await f.clip("Clip.mp4", seconds: 1, size: "1280x720")
+        for (settings, width) in [(["format": .text("gif")], 720), (["format": .text("gif"), "width": .text("480")], 480)] as [(SettingValues, Int)] { let m = try await Media.read(made(try await finish("convert-video", [clip], settings))); #expect(m.width == width && m.video == "gif") }
+        let tool = try #require(Tools.find("convert-video")); #expect(tool.shown(tool.defaults).map(\.id) == ["format"] && tool.shown(["format": .text("gif")]).map(\.id) == ["format", "width"])
     }
 
     @Test func hdrAndOrdinaryClipsCanBeJoined() async throws {

@@ -319,7 +319,7 @@ private struct ExampleRow: View {
 extension Tool {
     /// The settings in words, such as "JPEG, quality 60%".
     func summary(of values: SettingValues) -> String {
-        settings.compactMap { setting in
+        shown(values).compactMap { setting in
             guard let value = values[setting.id] else { return nil }
             switch setting.control {
             case .choice(let options): return options.first { $0.id == value.text }?.title

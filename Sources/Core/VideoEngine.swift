@@ -8,7 +8,7 @@ struct ConvertVideo: Engine {
         for (i, input) in work.inputs.enumerated() {
             let media = try await Media.read(input)
             let out = work.scratch(format.fileExtension)
-            let arguments = try media.arguments(for: format)
+            let arguments = try format == .gif ? media.gifArguments(width: work.settings["width"]?.text.flatMap(Int.init) ?? 720) : media.arguments(for: format)
             let count = Double(work.inputs.count)
             try await FFmpeg.run(["-i", FFmpeg.file(input)] + arguments + [FFmpeg.file(out)], length: media.duration) { work.progress((Double(i) + $0) / count) }
             made.append(Made(out, name: input.stem, from: input))
@@ -70,7 +70,7 @@ struct Media: Equatable, Sendable {
         case .webm:
             return streams + ["-vf", Self.even, "-c:v", "libvpx-vp9", "-crf", "32", "-b:v", "0", "-row-mt", "1", "-cpu-used", "4", "-pix_fmt", "yuv420p", "-c:a", "libopus", "-b:a", "128k"]
         case .gif:
-            return gif(width: 720, fps: 15)
+            return try gifArguments(width: 720)
         case .mp3:
             return try sound(for: .mp3)
         default: throw Problem("Videos can't be converted to \(format.title).")
@@ -81,6 +81,11 @@ struct Media: Equatable, Sendable {
 extension Media {
     /// Video encoders need even sizes. This trims at most one row or column.
     static let even = "crop=trunc(iw/2)*2:trunc(ih/2)*2"
+
+    func gifArguments(width: Int) throws -> [String] {
+        guard video != nil else { throw Problem("This file has no picture to convert.") }
+        return gif(width: width, fps: 15)
+    }
 
     func gif(width: Int, fps: Int) -> [String] {
         ["-an", "-filter_complex", "[0:V:0]fps=\(fps),scale='min(\(width),iw)':-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4", "-loop", "0"]

@@ -43,6 +43,8 @@ struct ToolView: View {
     /// Whether a picture of the file has been tried for, so its icon stands in only once there isn't one.
     @State private var looked = false
     @State private var seam = 0.5
+    /// The size several clips come out in as one video, before it's made.
+    @State private var joined: String?
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
@@ -67,6 +69,7 @@ struct ToolView: View {
         .onChange(of: files) { watch.run = nil; suggest(); rehearse() }
         .onChange(of: values) { if run?.isActive != true { watch.run = nil; seam = min(seam, 1) == 0 ? 0.5 : seam; rehearse() } }
         .task(id: files.count == 1 ? files.first : nil) { before = nil; after = nil; looked = false; seam = 0.5; if files.count == 1 { before = await Picture.load(files[0]); looked = !Task.isCancelled } }
+        .task(id: tool.id == "merge-videos" ? files.map(\.path) + [values["size"]?.text ?? ""] : []) { let size = tool.id == "merge-videos" ? await MergeVideos.outcome(files, values) : nil; if !Task.isCancelled { joined = size } }
         .task(id: shownAfter) { if let shownAfter { let new = await Picture.load(shownAfter); if let new { after = new } } }
     }
     private func rehearse() { ahead.update(tool, tool.sizeSetting == nil ? files : target == nil ? [] : going, values) }
@@ -176,7 +179,7 @@ struct ToolView: View {
                 VStack(spacing: 14) {
                     if !tool.settings.isEmpty {
                         VStack(alignment: .leading, spacing: 16) {
-                            ForEach(tool.settings) { setting in
+                            ForEach(tool.shown(values)) { setting in
                                 if setting.id == "format", case .choice(let options) = setting.control { FormatPicker(title: setting.title, options: options, sizes: ahead.formats, trying: ahead.trying, value: binding(setting)) }
                                 else if case .size(let picks) = setting.control { sizes(setting, picks) }
                                 else { SettingControl(setting: setting, value: binding(setting)) }
@@ -208,6 +211,7 @@ struct ToolView: View {
             else { Forecast(files: going, entries: ahead.entries, live: Rehearsals.suits(tool, files) && (tool.sizeSetting == nil || target != nil), planned: Rehearsals.plans(tool) ? target.map(TargetSize.bytes) : nil, running: run.flatMap { $0.isActive ? ($0.progress, $0.jobs.filter { !$0.isActive }.count, $0.jobs.count) : nil }) }
             if let least, run?.isActive != true { Button("Use \(TargetSize.words(least))") { sized = true; values["target"] = .number(least) }.controlSize(.large) }
             if run == nil, tool.sizeSetting == nil, files.count == 1, already.contains(files[0]) { Text("Already \(FileFacts.format(files[0])), so there’s little to gain.").font(.system(size: 12)).foregroundStyle(.secondary) }
+            if let joined, !done { Text("The video will be \(joined).").font(.system(size: 12)).foregroundStyle(.secondary) }
             if let missing { Text(missing).font(.system(size: 12)).foregroundStyle(.secondary) }
             place
             if done, let run {

@@ -173,6 +173,18 @@ import SwiftUI
                 await settle(1.5); shoot(window, "\(name)-after-\(look)", folder)
             }
             model.openTool = nil
+            // Two clips of different sizes made into one, and a video on its way to a GIF.
+            if "joins".hasPrefix(only) || only.hasPrefix("joins"), let root = Finders.fixture {
+                let clips = [("Small", "1280x720"), ("Large", "3840x2160")].map { (root.appendingPathComponent("\($0.0).mp4"), $0.1) }
+                try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+                for (url, size) in clips { _ = try? await Helper.run(Helper.url("ffmpeg"), ["-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=\(size):d=1:r=30", "-c:v", "h264_videotoolbox", "-pix_fmt", "yuv420p", url.path]) }
+                ClickThrough.ready(); try? FileManager.default.removeItem(at: out)
+                let kept = model.resultsFolder; model.resultsFolder = out.path; defer { model.resultsFolder = kept }
+                model.openTool = nil; await settle(0.3); model.attached = clips.map(\.0); model.openTool = Tools.find("merge-videos"); await settle(3); shoot(window, "joins-\(look)", folder)
+                _ = await ClickThrough.click(window, "Merge"); await settle(5); shoot(window, "joins-after-\(look)", folder)
+                model.openTool = nil; await settle(0.3); model.attached = [clips[0].0]; model.presets = ["format": .text("gif")]; model.openTool = Tools.find("convert-video"); await settle(4); shoot(window, "joins-gif-\(look)", folder)
+                model.openTool = nil; await settle(0.3); model.attached = [clips[0].0]; model.openTool = Tools.find("convert-video"); await settle(3); shoot(window, "joins-mp4-\(look)", folder); model.openTool = nil
+            }
             // Pages with a file in them and the work done.
             for (name, id, file, press) in [("done-redact", "redact", "Downloads/Lease 2026.pdf", "Find Emails, Phones and Cards"), ("done-trim", "trim-video", "Downloads/Conference talk.mov", ""), ("done-summarize", "summarize", "Downloads/Lease 2026.pdf", "Summarize")] where name.hasPrefix(only) || only.hasPrefix(name) {
                 guard let root = Finders.fixture, let tool = Tools.find(id) else { continue }

@@ -44,9 +44,11 @@ public struct Setting: Sendable, Identifiable {
         case edits
     }
     public let id: String, title: String, control: Control, initial: SettingValue
+    /// The one format it's about, if it does nothing for the others.
+    public let only: Format?
 
-    public init(_ id: String, _ title: String, _ control: Control, initial: SettingValue) {
-        self.id = id; self.title = title; self.control = control; self.initial = initial
+    public init(_ id: String, _ title: String, _ control: Control, initial: SettingValue, only: Format? = nil) {
+        self.id = id; self.title = title; self.control = control; self.initial = initial; self.only = only
     }
 
     public var isSecret: Bool { switch control { case .words(_, true), .edits: true; default: false } }

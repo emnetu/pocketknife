@@ -44,6 +44,12 @@ public struct Tool: Identifiable, Sendable {
 
     public var defaults: SettingValues { Dictionary(uniqueKeysWithValues: settings.map { ($0.id, $0.initial) }) }
 
+    /// The settings that make a difference with these values. The width of a GIF means nothing for an MP4.
+    public func shown(_ values: SettingValues) -> [Setting] {
+        let format = (values["format"] ?? defaults["format"])?.text
+        return settings.filter { $0.only == nil || $0.only?.rawValue == format }
+    }
+
     public struct BadSetting: Error, Equatable { public let id: String }
 
     /// Fills in what’s missing and refuses anything this tool doesn't offer.
@@ -65,9 +71,9 @@ public enum Tools {
              [edits, Setting("quick", "Faster, but cuts less exactly", .toggle, initial: .flag(false))], verb: "Save", .ready),
         tool("compress-video", "Compress Video", "Down to the size you choose", .video, [.video], .ffmpeg, everywhere,
              [target([5, 10, 25, 50, 100, 500]), Setting("compatible", "Plays on older devices", .toggle, initial: .flag(false))], verb: "Compress", .ready),
-        tool("convert-video", "Convert Video", "MP4, MOV, WebM or GIF", .video, [.video], .ffmpeg, [.menuBar, .window], [format([.mp4, .mov, .gif, .mp3, .webm])], verb: "Convert", .ready),
+        tool("convert-video", "Convert Video", "MP4, MOV, WebM or GIF", .video, [.video], .ffmpeg, [.menuBar, .window], [format([.mp4, .mov, .gif, .mp3, .webm]), choice("width", "GIF width", gifWidths, first: "720", only: .gif)], verb: "Convert", .ready),
         tool("video-to-gif", "Video to GIF", "A loop, ready to paste", .video, [.video], .ffmpeg, everywhere,
-             [choice("width", "Width", ["480": "480", "720": "720", "1080": "1080"], first: "720"), choice("fps", "Frames a second", ["10": "10", "15": "15", "25": "25"], first: "15")], verb: "Make GIF", .ready),
+             [choice("width", "Width", gifWidths, first: "720"), choice("fps", "Frames a second", ["10": "10", "15": "15", "25": "25"], first: "15")], verb: "Make GIF", .ready),
         tool("trim-audio", "Trim Audio", "Cut a recording down", .audio, [.audio], .ffmpeg, everywhere, [edits], verb: "Save", .ready),
         tool("extract-audio", "Extract Audio", "Save just the sound", .audio, [.video], .ffmpeg, everywhere, [format([.m4a, .mp3, .wav, .flac])], verb: "Extract", .ready),
         tool("mute-video", "Mute Video", "The same video, silent", .video, [.video], .ffmpeg, everywhere, verb: "Mute", .ready),
@@ -75,7 +81,8 @@ public enum Tools {
              [choice("speed", "Speed", ["0.25": "0.25x", "0.5": "0.5x", "0.75": "0.75x", "1.25": "1.25x", "1.5": "1.5x", "2": "2x", "4": "4x"], first: "1.5")], verb: "Change Speed", .ready),
         tool("resize-video", "Resize & Rotate Video", "New size, shape or direction", .video, [.video], .ffmpeg, [.menuBar, .window],
              [choice("size", "Size", ["keep": "Keep", "2160": "4K", "1080": "1080p", "720": "720p", "480": "480p"], first: "1080"), choice("shape", "Crop to", ["keep": "Keep", "wide": "16:9", "square": "Square", "tall": "9:16", "post": "4:5"]), choice("turn", "Turn", ["none": "Leave", "left": "Left", "right": "Right", "half": "Half turn", "mirror": "Mirror"])], verb: "Save Video", .ready),
-        tool("merge-videos", "Merge Videos", "Clips joined end to end", .video, [.video], .ffmpeg, everywhere, minimum: 2, verb: "Merge", .ready),
+        tool("merge-videos", "Merge Videos", "Clips joined end to end", .video, [.video], .ffmpeg, everywhere,
+             [choice("size", "Size", ["largest": "Largest clip", "2160": "4K", "1080": "1080p", "720": "720p"])], minimum: 2, verb: "Merge", .ready),
         tool("replace-audio", "Replace Audio", "New sound for a video", .video, [.video, .audio], .ffmpeg, everywhere,
              [Setting("keep", "Keep the old sound underneath", .toggle, initial: .flag(false))], minimum: 2, verb: "Replace Sound", .ready),
         tool("extract-frames", "Extract Frames", "Stills from a video", .video, [.video], .ffmpeg, [.menuBar, .window],
@@ -231,8 +238,10 @@ public enum Tools {
         Setting("format", "Convert to", .choice(formats.map { .init($0.rawValue, $0.title) }), initial: .text(formats[0].rawValue))
     }
 
-    private static func choice(_ id: String, _ title: String, _ options: KeyValuePairs<String, String>, first: String? = nil) -> Setting {
-        Setting(id, title, .choice(options.map { .init($0.key, $0.value) }), initial: .text(first ?? options[0].key))
+    private static let gifWidths: KeyValuePairs<String, String> = ["480": "480", "720": "720", "1080": "1080"]
+
+    private static func choice(_ id: String, _ title: String, _ options: KeyValuePairs<String, String>, first: String? = nil, only: Format? = nil) -> Setting {
+        Setting(id, title, .choice(options.map { .init($0.key, $0.value) }), initial: .text(first ?? options[0].key), only: only)
     }
 
     private static func tool(_ id: String, _ name: String, _ summary: String, _ category: ToolCategory, _ accepts: Set<FileKind>, _ engine: Tool.Engine,

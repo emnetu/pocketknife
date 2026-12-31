@@ -116,19 +116,35 @@ struct ReshapeVideo: Engine {
     }
 }
 
-struct MergeVideos: Engine {
-    func run(_ work: Work) async throws -> [Made] {
+public struct MergeVideos: Engine {
+    /// The clip that sets the shape and the frames a second, and the size of the finished video. The largest clip sets it, or the first of several that large.
+    /// A chosen size is the shorter side. Nothing is enlarged past the largest clip, because that only makes a bigger file.
+    static func frame(_ clips: [Media], size: String?) -> (clip: Media, width: Int, height: Int) {
+        let clip = clips.dropFirst().reduce(clips[0]) { $1.width * $1.height > $0.width * $0.height ? $1 : $0 }, side = min(clip.width, clip.height)
+        let part = size.flatMap(Int.init).map { min(1, Double($0) / Double(max(side, 1))) } ?? 1
+        return (clip, Int((Double(clip.width) * part).rounded()) / 2 * 2, Int((Double(clip.height) * part).rounded()) / 2 * 2)
+    }
+    /// The size these would come out in, such as "3840 × 2160". Nil if one of them can't be read.
+    public static func outcome(_ files: [URL], _ settings: SettingValues) async -> String? {
+        var clips: [Media] = []
+        for file in files { guard let media = try? await Media.read(file), media.video != nil else { return nil }; clips.append(media) }
+        guard clips.count > 1 else { return nil }
+        let frame = frame(clips, size: settings["size"]?.text)
+        return "\(frame.width) × \(frame.height)"
+    }
+
+    public func run(_ work: Work) async throws -> [Made] {
         guard let first = work.inputs.first, work.inputs.count > 1 else { throw Problem("Choose at least two videos to join.") }
         var clips: [Media] = []
         for input in work.inputs { let m = try await Media.read(input); try m.needPicture(input); clips.append(m) }
-        let w = clips[0].width / 2 * 2, h = clips[0].height / 2 * 2, rate = clips[0].rate
+        let (lead, w, h) = Self.frame(clips, size: work.settings["size"]?.text), rate = lead.rate
         guard w > 0, h > 0 else { throw Problem("“\(first.lastPathComponent)” can't be read.") }
         // HDR stays only if every clip has it. Mixing them would leave some washed out.
         let hdr = clips.allSatisfy { $0.isHDR && $0.transfer == clips[0].transfer }, sound = clips.contains { $0.audio != nil }
         var graph = "", ends = ""
         for (i, clip) in clips.enumerated() {
             let colour = !hdr && clip.isHDR ? "scale=out_transfer=bt709:out_primaries=bt709:out_color_matrix=bt709:out_range=tv," : ""
-            // The first clip sets the frame. Others fit inside it, on black.
+            // Clips of another shape fit inside the frame, on black.
             graph += "[\(i):V:0]\(colour)scale=\(w):\(h):force_original_aspect_ratio=decrease:flags=lanczos,pad=\(w):\(h):(ow-iw)/2:(oh-ih)/2,setsar=1,fps=\(rate),format=\(hdr ? "p010le" : "yuv420p"),settb=AVTB[v\(i)];"
             if sound {
                 graph += (clip.audio == nil ? "anullsrc=r=48000:cl=stereo,atrim=duration=\(clip.duration)" : "[\(i):a:0]aresample=48000,aformat=channel_layouts=stereo,apad,atrim=duration=\(clip.duration)") + "[a\(i)];"
@@ -136,15 +152,17 @@ struct MergeVideos: Engine {
             ends += "[v\(i)]" + (sound ? "[a\(i)]" : "")
         }
         graph += ends + "concat=n=\(clips.count):v=1:a=\(sound ? 1 : 0)[v]" + (sound ? "[a]" : "")
-        var how = clips[0]
+        var how = lead
         how.isHDR = hdr
         let out = work.scratch("mp4")
         var arguments = work.inputs.flatMap { ["-i", FFmpeg.file($0)] }
         arguments += ["-filter_complex", graph, "-map", "[v]"]
         if sound { arguments += ["-map", "[a]"]; arguments += Media.sound }
-        arguments += how.picture; arguments += Media.quickStart; arguments.append(FFmpeg.file(out))
+        // The older format stops at 4K.
+        arguments += max(w, h) > 4096 && !hdr ? ["-c:v", "hevc_videotoolbox", "-pix_fmt", "yuv420p", "-q:v", "65", "-tag:v", "hvc1"] : how.picture
+        arguments += Media.quickStart; arguments.append(FFmpeg.file(out))
         try await FFmpeg.run(arguments, length: clips.map(\.duration).reduce(0, +), progress: work.progress)
-        return [Made(out, name: "\(first.stem) merged", from: first)]
+        return [Made(out, name: "\(first.stem) merged", from: first, note: "The video is \(w) × \(h).")]
     }
 }
 
